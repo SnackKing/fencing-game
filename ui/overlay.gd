@@ -62,7 +62,7 @@ func _draw() -> void:
 			panel(48,765,421,269)
 			var a = app.world.a
 			var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
-			var lines := ["POINT CONTROL     /     240 Hz","Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],"Flex   %.1f mm     Contact   %.1f N"%[w.beam.bend.length()*1000,w.contact],"Button   %.2f mm     %.1f N"%[w.button.travel*1000,w.button.force],"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]]
+			var lines := ["POINT CONTROL     /     240 Hz","Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],"Flex   %.1f mm     Contact   %.1f N"%[maxf(w.load_contact.sag,w.beam.bend.length())*1000,w.contact],"Button   %.2f mm     %.1f N"%[w.button.travel*1000,w.button.force],"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]]
 			for i in lines.size(): text_at(Vector2(72,806+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
 			for foot in [a.front,a.rear]:
 				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)

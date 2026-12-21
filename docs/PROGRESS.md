@@ -19,3 +19,9 @@ This is a playable engineering build. Competitive realism and all V1 criteria ha
 ## Blade contact follow-up
 
 Reproduced a missed parry on the original build. The prior-frame array aliased the live curve, and the closest-point helper missed interior intersections at the simulated segment scale. Preserved independent history, added scale-aware swept span tests and applied constraint corrections to wrist and bending state. The new tests cover moving contacts, sustained opposition, fixed arc length, unopposed thrust, successful deflection and late defense. Native suite passed 77 checks and 1,329 integration assertions. Updated the local signed Mac build and verified independent headless boot. Rebuilt and integrity-checked the Windows archive without running it on Windows. Human playtesting and real-world calibration of contact strength remain open.
+
+## Flèche, point pressure and equipment
+
+A flèche tap now survives a step, bounce or recovery. Shift moves the hand and Ctrl accelerates by default. Wheel reversal is configurable, including for existing macOS settings. Replaced the conical guard with a round shell and modeled a padded red, white and gray glove. The pressure model keeps the point on the contact surface and bends the blade at fixed arc length. Forward travel stops at the estimated 0.18 m shortening limit. Retraction and retreat unload the blade.
+
+Native validation passed 282 simulation checks and 1,332 integration assertions, including 32 pressure trials and a mid-step G tap. The seeded match completed 10–15. Inspected native views for both hands and measured 8.804 ms p99 in the short 1080p test. The refreshed Mac app passed signature verification and an independent startup check. The Windows archive passed its integrity check. Windows execution, physical control feel and instrumented validation of the bend limit remain open.

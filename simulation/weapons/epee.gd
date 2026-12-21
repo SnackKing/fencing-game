@@ -1,9 +1,12 @@
 extends RefCounted
+const Compression = preload("res://simulation/weapons/compression.gd")
 const Beam = preload("res://simulation/weapons/beam.gd")
 const TipSwitch = preload("res://simulation/weapons/button.gd")
 const Command = preload("res://controllers/command.gd")
 var cfg = preload("res://simulation/default.tres")
 var beam: Beam
+var load_contact: Compression
+var free_tip := Vector3.ZERO
 var button := TipSwitch.new()
 var side: float
 var handed: float
@@ -36,6 +39,7 @@ func _init(facing := 1.0, hand := 1.0, is_french := false, spans := 0) -> void:
 	grip = 0.115 if french else 0.065
 	beam = Beam.new(spans,grip)
 	points.resize(beam.n+1)
+	load_contact = Compression.new(beam.n)
 
 func tip() -> Vector3:
 	return points[beam.n]
@@ -46,6 +50,7 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
 	old = points.duplicate()
 	var wanted := clampf((c.extension-extension)*24,-c.speed,c.speed)
 	drive = move_toward(drive,wanted,dt*22*(1.0-0.1*fatigue))
+	if load_contact.blocked: drive = minf(0,drive)
 	extension = clampf(extension+drive*dt,0,1)
 	offset = offset.move_toward(c.hand,dt*1.75)
 	roll = move_toward(roll,c.roll,dt*6)
@@ -88,6 +93,9 @@ func rebuild_curve() -> void:
 		var dy := lateral*(beam.shape[i]-beam.shape[i-1])
 		points[i] = points[i-1]+(axis*dx+dy).normalized()*dx
 
+	free_tip = tip()
+	load_contact.bend(points,cfg.blade_length)
+
 func shape_at(fraction: float) -> float:
 	var x := clampf(fraction,0,1)*beam.n
 	var i := mini(int(x),beam.n-1)
@@ -96,6 +104,16 @@ func shape_at(fraction: float) -> float:
 # Apply the position constraint to the same degrees of freedom that receive
 # the impulse. Reconstructing the curve keeps the guard anchored and arc length fixed.
 func project_contact(j: Vector3, fraction: float) -> void:
+	if load_contact.part>=0 and load_contact.sag>0.0001:
+		# A loaded endpoint cannot follow a free-tip correction. Resolve
+		# transverse pressure by rotating the arch about its chord instead.
+		var chord := (load_contact.anchor-guard).normalized()
+		var lateral := chord.cross(load_contact.plane).normalized()
+		var lever := load_contact.sag*pow(sin(PI*fraction),2)
+		var rotation := clampf(j.dot(lateral)*lever/(beam.mass*pow(load_contact.sag,2)),-0.15,0.15)
+		load_contact.plane = load_contact.plane.rotated(chord,rotation)
+		load_contact.bend(points,cfg.blade_length)
+		return
 	var local := Vector2(j.dot(right),j.dot(up))
 	angle += local.rotated(-roll)*(grip+cfg.blade_length*fraction)/beam.inertia
 	beam.bend += local*shape_at(fraction)/beam.mass
@@ -105,7 +123,14 @@ func project_contact(j: Vector3, fraction: float) -> void:
 
 func impulse(j: Vector3, fraction: float, dt: float) -> void:
 	var local := Vector2(j.dot(right),j.dot(up))
-	beam.velocity += local*shape_at(fraction)/beam.mass
-	omega += local.rotated(-roll)*(grip+cfg.blade_length*fraction)/beam.inertia
-	recoil += (j*0.045).limit_length(0.015)
+	# With the endpoint supported, the target takes the share of an
+	# impact proportional to its distance from the hand. Do not excite
+	# the free cantilever mode through a pinned point.
+	var hand_share := 1.0
+	if load_contact.part>=0 and load_contact.shortening>0.006:
+		hand_share = 1.0-fraction
+	else:
+		beam.velocity += local*shape_at(fraction)/beam.mass
+	omega += local.rotated(-roll)*hand_share*(grip+cfg.blade_length*fraction)/beam.inertia
+	recoil += (j*hand_share*0.045).limit_length(0.015)
 	contact = maxf(contact,j.length()/dt)

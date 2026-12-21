@@ -23,7 +23,7 @@ var r1: Vector3
 var elapsed := 0.0
 var duration := 0.0
 var lead := true
-var linked := false
+var queued_attack := ""
 var lean := 0.0
 var crouch := 0.0
 var weight := 0.5
@@ -32,6 +32,8 @@ var targets := []
 var footfall := false
 var lift := 0.0
 var stride: Vector3
+var stopped: bool:
+	get: return w.load_contact.blocked
 
 func _init(facing := 1.0, handed := 1.0, french := false) -> void:
 	side = facing
@@ -65,19 +67,27 @@ func walk(c: Command,dt: float) -> void:
 	footfall = false
 	if phase=="lunged":
 		if c.move.y<0: begin("recover",rear+stride,rear,0.45)
-		elif c.move.y>0: begin("recover",front,front-stride,0.42,false)
+		elif c.move.y>0 and not stopped:
+			begin("recover",front,front-stride,0.42,false)
+			if c.fleche: queued_attack = "fleche"
 	elif phase=="ready":
 		origin = center
-		if c.lunge or linked:
-			linked = false
+		var request := queued_attack
+		queued_attack = ""
+		if c.lunge: request = "lunge"
+		if c.fleche: request = "fleche"
+		if stopped and (request or c.move.y>0): return
+		if request=="lunge":
 			begin("lunge",front+forward*c.depth,rear,0.32)
-		elif c.fleche:
-			begin("cross",front,rear+forward*1.32,0.37,false)
+		elif request=="fleche":
+			begin("cross",front,rear+forward*1.32,0.32,false)
 		elif c.move or c.bounce:
 			var delta := (c.move.y*forward+c.move.x*Vector3.RIGHT*side)*c.length
 			begin("hop" if c.bounce else "step",front+delta,rear+delta,(0.23 if c.explosive else 0.355)*sqrt(c.length/0.36),c.move.y>=0)
-	elif phase=="step" and c.lunge and lead:
-		linked = true
+	elif phase in ["step","hop","recover"]:
+		# A press lasts one tick. Retain it until the moving foot plants.
+		if c.fleche: queued_attack = "fleche"
+		elif c.lunge and lead: queued_attack = "lunge"
 	if phase in ["ready","lunged"]: return
 	elapsed += dt
 	var u := minf(1,elapsed/duration)
@@ -104,6 +114,37 @@ func walk(c: Command,dt: float) -> void:
 			"cross": begin("run",rear+stride,rear,0.24)
 			"run": begin("brake",front+forward*0.43,rear+forward*0.43,0.28)
 			_: phase = "ready"
+
+# Arrest a closing step at the blade's mechanical stop. The feet finish
+# planting around the stopped pelvis instead of resuming a stale stride.
+func limit_advance(amount: float) -> void:
+	queued_attack = ""
+	if amount>0:
+		var correction := -forward*amount
+		center += correction
+		front += correction
+		rear += correction
+		start += correction
+		f0 += correction
+		r0 += correction
+		f1 += correction
+		r1 += correction
+		for name in joints: joints[name] += correction
+		for capsule in targets:
+			capsule[0] += correction
+			capsule[1] += correction
+		w.palm += correction
+		w.guard += correction
+		w.points[0] = w.guard
+		w.last_base += correction
+		w.requested += correction
+		w.free_tip += correction
+		velocity = velocity.slide(forward)
+	if phase=="lunge":
+		phase = "lunged"
+		front.y = 0
+	elif phase not in ["ready","lunged","plant"] and (f1+r1-2*center).dot(forward)>0:
+		begin("plant",center+stride*0.5,center-stride*0.5,0.16)
 
 func step(c: Command,dt: float) -> void:
 	var before := center

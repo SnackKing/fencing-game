@@ -18,6 +18,14 @@ func _init(mode := -1,hand := 1.0,french := false,enemy := 1.0,grip := false) ->
 	if mode>=0:
 		drills = Drills.new(mode)
 		drills.place(a,b)
+		if mode==2:
+			# Start with the mannequin's blade lowered and both arms in pose.
+			# Otherwise opposite hands spawn overlapping before aim settles.
+			var neutral := Command.new()
+			var lowered := drills.step(0)
+			for i in 120:
+				a.step(neutral,DT)
+				b.step(lowered,DT)
 
 func step(c: Command,d: Command,active := true) -> void:
 	tick += 1
@@ -32,6 +40,10 @@ func step(c: Command,d: Command,active := true) -> void:
 			collision.solve(a.w,b.w,DT)
 			hits[0] = target_test.sample(a,b,DT)
 			if not drills or drills.mode>=3: hits[1] = target_test.sample(b,a,DT)
+		else:
+			# Keep existing contacts physical through Halte and withdrawal.
+			if a.w.load_contact.part>=0: target_test.sample(a,b,DT)
+			if b.w.load_contact.part>=0: target_test.sample(b,a,DT)
 	if drills:
 		for i in 2:
 			if hits[i]>=0:

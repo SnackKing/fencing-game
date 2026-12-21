@@ -1,4 +1,5 @@
 extends SceneTree
+const Controls = preload("res://tests/controls.gd")
 const Main = preload("res://core/main.gd")
 const Prefs = preload("res://core/preferences.gd")
 const Human = preload("res://input/human.gd")
@@ -38,6 +39,16 @@ func exercise() -> void:
 	var game := Main.new()
 	root.add_child(game)
 	check(game.menu.page=="Home","menu")
+	# A circular rim projects to an ellipse in the first-person camera.
+	# Measure the model itself in the blade frame.
+	var vertices: PackedVector3Array = game.player.weapon.bowl.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rim := PackedVector3Array()
+	for p in vertices:
+		if absf(Vector2(p.x,p.y).length()-0.067)<0.000001: rim.append(p)
+	var spacing_error := 0.0
+	for i in rim.size():
+		spacing_error = maxf(spacing_error,absf(rim[i].distance_to(rim[i-1])-0.134*sin(PI/rim.size())))
+	check(rim.size()>=64 and spacing_error<0.000001,"circular 134 mm rolled rim")
 	game.start(0,0)
 	var e := InputEventMouseButton.new()
 	e.button_index = 1
@@ -52,6 +63,17 @@ func exercise() -> void:
 	game.resume()
 	game.restart()
 	check(game.world.tick==0,"reset")
+	# Exercise a short key tap inside a held advance through the real input loop.
+	game.human.keys = Human.new().keys
+	game._input(Controls.key(KEY_W))
+	for i in 20: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_G))
+	game._input(Controls.key(KEY_G,false))
+	for i in 95: game._physics_process(World.DT)
+	check(game.world.a.phase=="cross","G during advance reaches flèche crossover")
+	game._input(Controls.key(KEY_W,false))
+	for i in 200: game._physics_process(World.DT)
+	check(game.world.a.phase=="ready" and game.world.a.center.z< -1.1,"flèche run and brake")
 	game.start(-1,0)
 	for i in 820: game._physics_process(World.DT)
 	check(game.ref.phase=="Fence","command sequence")

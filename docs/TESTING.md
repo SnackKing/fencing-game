@@ -23,3 +23,13 @@ Run `./tools/check`. tests/contact.gd sweeps through span interiors at 24 m/s us
 tests/parry.gd feeds an identical thrust to two athletes 1.84 m apart and changes only the timing of a hand and point sweep. The original build recorded contact at tick 57 but still scored at tick 69. The corrected build moved the attacking point from x = −44 mm in the open trial to −305 mm in the parried trial at tick 68, with no guard impact. The timely parry prevented activation through withdrawal. Both open and late cases scored at tick 68. This is a controlled gameplay regression, not a measured deflection target.
 
 The updated native run passed 77 simulation checks and 1,329 integration assertions. B vs C completed 8–15 at tick 38,889. The weapon benchmark at 16/24/32 spans measured 25/34/44 μs median and 218/248/264 μs p99. Earlier frame timings predate this fix.
+
+## Sustained pressure, flèche and equipment
+
+Run `./tools/check`. The native run passed 282 simulation checks and 1,332 integration assertions. The seeded B vs C bout ended 10–15 at tick 39,016. For 16/24/32 spans the weapon benchmark measured 27/37/47 μs median and 265/276/296 μs p99.
+
+- tests/pressure.gd exercises 32 mannequin trials covering both athletes' handedness, both player grips, walking, thrusting, lunging and flèche. The tests hold an advance past the first touch and measure torso clearance, span lengths, the blade root, maximum loss of reach and continued movement. Each trial scored once before withdrawal. A retracted arm could hit again, and backward footwork released the stop. A low oblique hit also cleared the hip and retained support through Halt.
+- tests/controls.gd covers modifier separation, both wheel polarities, settings migration and G during a step or bounce. tests/integration.gd sends a short G tap with W held into the game input loop, checks crossover and run-out, and measures rim spacing at a 67 mm radius.
+- Native Metal previews were inspected with both hands at rest and under pressure. The 1080p render test measured 6.901 ms median, 8.229 ms p95 and 8.804 ms p99 over 360 frames in a 1920 × 918 window. This was a short run. Physical wheel direction, control comfort and fencing feel still need a player check.
+
+For a manual retest, hold W in Precision and tap G mid-step. Then extend in Mannequin, advance with the point on the jacket, hold forward, withdraw and hit again. Confirm one activation per distinct thrust. Check Shift plus mouse separately from Ctrl plus W and test both directions of the wheel.

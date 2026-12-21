@@ -38,6 +38,8 @@ func positions(world: World,reset: bool,exit_side := -1) -> void:
 
 func halt(world: World,why: String,reset := true,exit_side := -1) -> void:
 	reason = why
+	world.a.queued_attack = ""
+	world.b.queued_attack = ""
 	positions(world,reset,exit_side)
 	enter("Halt",0.65,"Halte !")
 

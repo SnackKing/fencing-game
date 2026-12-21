@@ -1,5 +1,5 @@
 extends RefCounted
-var data := {"hand":0,"grip":0,"sensitivity":1.0,"stride":0.36,"depth":0.74,"fov":73.0,"mask":1,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
+var data := {"hand":0,"grip":0,"sensitivity":1.0,"reverse_wheel":int(OS.get_name()=="macOS"),"stride":0.36,"depth":0.74,"fov":73.0,"mask":1,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
 var keys := preload("res://input/human.gd").new().keys
 var file := "user://settings.cfg"
 
@@ -9,8 +9,17 @@ func read() -> void:
 	for k in data: data[k] = cfg.get_value("preferences",k,data[k])
 	for k in keys: keys[k] = cfg.get_value("bindings",k,keys[k])
 
+	# Migrate the original default pair together, leaving custom bindings alone.
+	if cfg.get_value("metadata","bindings_version",1)<2:
+		if keys.hand==KEY_CTRL and keys.quick==KEY_SHIFT:
+			keys.hand = KEY_SHIFT
+			keys.quick = KEY_CTRL
+		if keys.more!=-MOUSE_BUTTON_WHEEL_UP or keys.less!=-MOUSE_BUTTON_WHEEL_DOWN:
+			data.reverse_wheel = 0
+
 func save() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("metadata","bindings_version",2)
 	for k in data: cfg.set_value("preferences",k,data[k])
 	for k in keys: cfg.set_value("bindings",k,keys[k])
 	cfg.save(file)

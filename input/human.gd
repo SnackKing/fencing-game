@@ -1,18 +1,26 @@
 extends RefCounted
 const Command = preload("res://controllers/command.gd")
 var c := Command.new()
-var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_SHIFT,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_CTRL,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-4,"less":-5,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
+var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_CTRL,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_SHIFT,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-MOUSE_BUTTON_WHEEL_UP,"less":-MOUSE_BUTTON_WHEEL_DOWN,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
 var down := {}
 var sensitivity := 1.0
 var stride := 0.36
 var depth := 0.74
 var wheel := 0.0
+var reverse_wheel := OS.get_name()=="macOS"
 var rapid := false
 
 static func code(e: InputEvent) -> int:
 	if e is InputEventKey: return e.keycode
 	if e is InputEventMouseButton: return -e.button_index
 	return 0
+
+# The mapping is its own inverse for event handling, labels and rebinding.
+static func wheel_code(k: int,reverse: bool) -> int:
+	if reverse:
+		if k==-MOUSE_BUTTON_WHEEL_UP: return -MOUSE_BUTTON_WHEEL_DOWN
+		if k==-MOUSE_BUTTON_WHEEL_DOWN: return -MOUSE_BUTTON_WHEEL_UP
+	return k
 
 func event(e: InputEvent) -> String:
 	if e is InputEventMouseMotion:
@@ -26,7 +34,7 @@ func event(e: InputEvent) -> String:
 		return ""
 	var k := code(e)
 	if not k or e.is_echo(): return ""
-	var action = keys.find_key(k)
+	var action = keys.find_key(wheel_code(k,reverse_wheel))
 	if action == null: return ""
 	if not e.is_pressed():
 		down.erase(action)

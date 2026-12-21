@@ -68,6 +68,7 @@ func configure() -> void:
 	var p := prefs.data
 	human.keys = prefs.keys
 	human.sensitivity = p.sensitivity
+	human.reverse_wheel = bool(p.reverse_wheel)
 	human.stride = p.stride
 	human.depth = p.depth
 	sound.volume = p.volume

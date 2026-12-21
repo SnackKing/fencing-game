@@ -19,3 +19,6 @@ extends Resource
 @export var tip_preload := 5.8
 @export var spring_rate := 1550.0
 @export var tissue_rate := 1500.0
+# Estimated travel after the button bottoms out, in metres of lost reach.
+@export var max_shortening := 0.18
+@export var tip_radius := 0.004
