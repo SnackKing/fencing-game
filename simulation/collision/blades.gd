@@ -1,7 +1,18 @@
 extends RefCounted
-## Swept span pairs. Distance can close no faster than the sum of
-## the greatest endpoint speeds, even as the closest features change.
+## Swept span pairs. Each iteration advances to the earliest possible
+## closure along the current separating normal.
 const Weapon = preload("res://simulation/weapons/epee.gd")
+class Contact:
+	var time: float
+	var normal: Vector3
+	var motion: Vector3
+	var location: Vector3
+	var gap: float
+	var depth: float
+	# Local span parameters become whole-blade fractions in first_contact.
+	var fa: float
+	var fb: float
+
 var sliding := 0.0
 var normal_force := 0.0
 var location := Vector3.ZERO
@@ -16,36 +27,51 @@ func bounds(w: Weapon) -> Array[AABB]:
 		boxes.append(box.grow(0.007))
 	return boxes
 
-func sweep(a: Vector3,b: Vector3,c: Vector3,d: Vector3,da: Vector3,db: Vector3,dc: Vector3,dd: Vector3,r: float) -> Array:
-	var bound := maxf(da.length(),db.length())+maxf(dc.length(),dd.length())
+func sweep(a: Vector3,b: Vector3,c: Vector3,d: Vector3,da: Vector3,db: Vector3,dc: Vector3,dd: Vector3,r: float) -> Contact:
 	var t := 0.0
 	for iteration in 24:
 		var x := a+da*t
 		var y := b+db*t
 		var z := c+dc*t
 		var h := d+dd*t
-		var pair := Geometry3D.get_closest_points_between_segments(x,y,z,h)
-		var delta := pair[0]-pair[1]
+		# Relative parallel tolerance matters for centimetre-scale spans.
+		var ab := y-x
+		var cd := h-z
+		var offset := x-z
+		var aa := ab.length_squared()
+		var bb := cd.length_squared()
+		var cross := ab.cross(cd)
+		var denom := cross.length_squared()
+		var u := 0.0
+		if denom>1e-10*aa*bb:
+			u = clampf(cd.cross(offset).dot(cross)/denom,0,1)
+		var v := cd.dot(offset+ab*u)/maxf(bb,1e-15)
+		if v<=0 or v>=1:
+			v = clampf(v,0,1)
+			u = clampf(ab.dot(cd*v-offset)/maxf(aa,1e-15),0,1)
+		var delta := offset+ab*u-cd*v
 		var gap := delta.length()-r
 		if gap<0.00002:
-			var u := clampf((pair[0]-x).dot(y-x)/maxf(1e-10,x.distance_squared_to(y)),0,1)
-			var v := clampf((pair[1]-z).dot(h-z)/maxf(1e-10,z.distance_squared_to(h)),0,1)
-			var rel := da.lerp(db,u)-dc.lerp(dd,v)
-			return [t,delta.normalized() if delta.length()>0.00001 else -rel.normalized(),u,v,rel,gap,pair[0]]
-		if gap>bound*(1-t): break
-		t += gap/maxf(1e-9,bound)
-	return []
+			var hit := Contact.new()
+			hit.time = t
+			hit.motion = da.lerp(db,u)-dc.lerp(dd,v)
+			hit.normal = delta.normalized() if delta.length()>0.00001 else -hit.motion.normalized()
+			hit.location = x+ab*u
+			hit.fa = u
+			hit.fb = v
+			hit.gap = gap
+			hit.depth = (t-1)*hit.motion.dot(hit.normal)-gap
+			return hit
+		var normal := delta.normalized()
+		var closing := maxf(dc.dot(normal),dd.dot(normal))-minf(da.dot(normal),db.dot(normal))
+		if closing<=0 or gap>closing*(1-t): break
+		t += gap/closing
+	return null
 
-func solve(a: Weapon,b: Weapon,dt: float) -> bool:
-	normal_force = 0
-	sliding = 0
-	guard_hit = false
-	if a.guard.distance_squared_to(b.guard)>3.7: return false
+func first_contact(a: Weapon,b: Weapon) -> Contact:
 	var boxes := bounds(a)
 	var other := bounds(b)
-	var best := []
-	var fa := 0.0
-	var fb := 0.0
+	var best: Contact
 	for p in boxes.size():
 		for q in other.size():
 			if not boxes[p].intersects(other[q]): continue
@@ -53,10 +79,21 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 				for j in range(q*4,mini(q*4+4,b.beam.n)):
 					var r := 0.012-0.0035*(float(i)/a.beam.n+float(j)/b.beam.n)
 					var hit := sweep(a.old[i],a.old[i+1],b.old[j],b.old[j+1],a.points[i]-a.old[i],a.points[i+1]-a.old[i+1],b.points[j]-b.old[j],b.points[j+1]-b.old[j+1],r)
-					if hit and (not best or hit[0]<best[0] or (hit[0]==best[0] and hit[5]<best[5])):
+					# A separating pair at t=0 must not mask a later strike.
+					if not hit or hit.depth <= 0.000005: continue
+					if not best or hit.time<best.time or (hit.time==best.time and hit.depth>best.depth):
 						best = hit
-						fa = (i+hit[2])/a.beam.n
-						fb = (j+hit[3])/b.beam.n
+						best.fa = (i+hit.fa)/a.beam.n
+						best.fb = (j+hit.fb)/b.beam.n
+	return best
+
+func solve(a: Weapon,b: Weapon,dt: float) -> bool:
+	normal_force = 0
+	sliding = 0
+	guard_hit = false
+	var reach: float = a.cfg.blade_length+b.cfg.blade_length+0.014
+	var travel := a.guard.distance_to(a.old[0])+b.guard.distance_to(b.old[0])
+	if a.guard.distance_to(b.guard)>reach+travel: return false
 	for w in [a,b]:
 		var opponent := b if w==a else a
 		var center := opponent.guard-opponent.axis*0.032
@@ -68,32 +105,31 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 			w.impulse(j,float(i+1)/w.beam.n,dt)
 			opponent.impulse(-j,0,dt)
 			break
-	if not best: return guard_hit
-	var n: Vector3 = best[1]
-	var speed: Vector3 = best[4]/dt
-	var tangent := speed.slide(n)
-	var inv := inverse_mass(a,fa)+inverse_mass(b,fb)
-	var magnitude := clampf((-1.15*speed.dot(n)-0.4*best[5]/dt)/inv,0,0.45)
-	var j := n*magnitude-tangent.normalized()*minf(magnitude*a.cfg.friction,tangent.length()/inv)
-	a.impulse(j,fa,dt)
-	b.impulse(-j,fb,dt)
-	# Project closing motion back to the incident side of the contact.
-	var correction := maxf(0,-best[5]-(1.0-best[0])*best[4].dot(n))/inv
-	project(a,fa,n*correction)
-	project(b,fb,-n*correction)
-	location = best[6]
-	normal_force = magnitude/dt
-	sliding = tangent.length()
-	return true
+	# Re-sweep after projection so sliding across a span boundary does not
+	# discard another crossing. Only the residual closing motion is corrected.
+	for iteration in 4:
+		var hit := first_contact(a,b)
+		if not hit: break
+		var n: Vector3 = hit.normal
+		var fa: float = hit.fa
+		var fb: float = hit.fb
+		var inv := inverse_mass(a,fa)+inverse_mass(b,fb)
+		# Velocity is inferred from the whole tick. Reapplying the impact on
+		# each projection would multiply the momentum of a late collision.
+		if iteration==0:
+			var speed: Vector3 = hit.motion/dt
+			var tangent := speed.slide(n)
+			var magnitude := clampf((-1.15*speed.dot(n)-0.4*minf(0,hit.gap)/dt)/inv,0,0.45)
+			var impulse := n*magnitude-tangent.normalized()*minf(magnitude*a.cfg.friction,tangent.length()/inv)
+			a.impulse(impulse,fa,dt)
+			b.impulse(-impulse,fb,dt)
+			location = hit.location
+			normal_force = magnitude/dt
+			sliding = tangent.length()
+		var correction := n*hit.depth/inv
+		a.project_contact(correction,fa)
+		b.project_contact(-correction,fb)
+	return normal_force>0 or guard_hit
 
 func inverse_mass(w: Weapon,f: float) -> float:
-	return 0.5+pow(w.grip+0.9*f,2)/w.beam.inertia+pow(w.beam.shape[roundi(f*w.beam.n)],2)/w.beam.mass
-
-func project(w: Weapon,f: float,j: Vector3) -> void:
-	var v := j*inverse_mass(w,f)
-	var transverse := Vector2(v.dot(w.right),v.dot(w.up))
-	var amount := minf(1,2*f)
-	w.beam.bend += transverse*amount
-	w.recoil += v*(1-amount)
-	for i in w.beam.n+1:
-		w.points[i] += v*minf(1,float(i)/maxf(1,w.beam.n*f))
+	return 0.5+pow(w.grip+w.cfg.blade_length*f,2)/w.beam.inertia+pow(w.shape_at(f),2)/w.beam.mass

@@ -15,3 +15,11 @@ On Apple M1, macOS 26.6.2, Godot 4.8 stable 6b1d9928d, run `./tools/check` after
 | tests/display.gd | 360 measured frames after 70 warm-up frames. Metal Mobile, 1920 × 1080 render texture displayed in a constrained 1920 × 918 window. Median 6.929 ms, p95 8.236 ms and p99 9.024 ms. Short run only. |
 
 The native suite ran without the sandbox certificate lookup warning. Standard sandboxed Godot launches can log a macOS system certificate lookup failure. No network is needed. tests/preview.gd writes native frames to .tools for inspection. Preview frames were inspected for Home, settings, practice and active bout. The display test found a playback shutdown warning, resolved on rerun by stopping audio and draining the mixer before quit. French voice enumeration returned 18 entries. Speech intelligibility, audio mix, input latency, extended frame pacing, Windows behavior and human fencing playtests remain unverified.
+
+## Blade-contact regression
+
+Run `./tools/check`. tests/contact.gd sweeps through span interiors at 24 m/s using 16, 24 and 32 spans, then holds two simulated blades in opposition. A separate YZ intersection calculation tracks their signed lateral gap as the crossing slides. Check the previous curve, loaded duration, both point displacements and arc length on every run.
+
+tests/parry.gd feeds an identical thrust to two athletes 1.84 m apart and changes only the timing of a hand and point sweep. The original build recorded contact at tick 57 but still scored at tick 69. The corrected build moved the attacking point from x = −44 mm in the open trial to −305 mm in the parried trial at tick 68, with no guard impact. The timely parry prevented activation through withdrawal. Both open and late cases scored at tick 68. This is a controlled gameplay regression, not a measured deflection target.
+
+The updated native run passed 77 simulation checks and 1,329 integration assertions. B vs C completed 8–15 at tick 38,889. The weapon benchmark at 16/24/32 spans measured 25/34/44 μs median and 218/248/264 μs p99. Earlier frame timings predate this fix.

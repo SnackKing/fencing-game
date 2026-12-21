@@ -42,7 +42,8 @@ func tip() -> Vector3:
 
 func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
 	contact = 0
-	old = points
+	# Packed arrays alias on assignment. Keep the last solved curve intact for CCD.
+	old = points.duplicate()
 	var wanted := clampf((c.extension-extension)*24,-c.speed,c.speed)
 	drive = move_toward(drive,wanted,dt*22*(1.0-0.1*fatigue))
 	extension = clampf(extension+drive*dt,0,1)
@@ -61,30 +62,50 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
 	var alpha := torque.limit_length(6.8 if french else 8.0)/beam.inertia
 	omega = (omega+alpha*dt).limit_length(8.0)
 	angle += omega*dt
-	axis = Vector3(side*sin(angle.x)*cos(angle.y),sin(angle.y),-side*cos(angle.x)*cos(angle.y))
-	right = axis.cross(Vector3.UP).normalized().rotated(axis,roll)
-	up = right.cross(axis)
-	guard = palm+axis*grip
+	update_frame()
 	var speed := (guard-last_base)/dt
 	var accel := ((speed-base_speed)/dt).limit_length(55) if initialized else Vector3.ZERO
 	last_base = guard
 	base_speed = speed if initialized else Vector3.ZERO
 	var inertial := Vector2(accel.dot(right),accel.dot(up)) + alpha.rotated(roll)*0.88
 	beam.integrate(dt,inertial)
+	rebuild_curve()
+	if not initialized:
+		old = points.duplicate()
+		initialized = true
+
+func update_frame() -> void:
+	axis = Vector3(side*sin(angle.x)*cos(angle.y),sin(angle.y),-side*cos(angle.x)*cos(angle.y))
+	right = axis.cross(Vector3.UP).normalized().rotated(axis,roll)
+	up = right.cross(axis)
+	guard = palm+axis*grip
+
+func rebuild_curve() -> void:
 	points[0] = guard
 	var lateral := right*beam.bend.x+up*beam.bend.y
 	var dx: float = cfg.blade_length/beam.n
 	for i in range(1,beam.n+1):
 		var dy := lateral*(beam.shape[i]-beam.shape[i-1])
 		points[i] = points[i-1]+(axis*dx+dy).normalized()*dx
-	if not initialized:
-		old = points
-		initialized = true
+
+func shape_at(fraction: float) -> float:
+	var x := clampf(fraction,0,1)*beam.n
+	var i := mini(int(x),beam.n-1)
+	return lerpf(beam.shape[i],beam.shape[i+1],x-i)
+
+# Apply the position constraint to the same degrees of freedom that receive
+# the impulse. Reconstructing the curve keeps the guard anchored and arc length fixed.
+func project_contact(j: Vector3, fraction: float) -> void:
+	var local := Vector2(j.dot(right),j.dot(up))
+	angle += local.rotated(-roll)*(grip+cfg.blade_length*fraction)/beam.inertia
+	beam.bend += local*shape_at(fraction)/beam.mass
+	update_frame()
+	last_base = guard
+	rebuild_curve()
 
 func impulse(j: Vector3, fraction: float, dt: float) -> void:
 	var local := Vector2(j.dot(right),j.dot(up))
-	var index := clampi(roundi(beam.n*fraction),0,beam.n)
-	beam.velocity += local*beam.shape[index]/beam.mass
-	omega += local.rotated(-roll)*(grip+0.9*fraction)/beam.inertia
+	beam.velocity += local*shape_at(fraction)/beam.mass
+	omega += local.rotated(-roll)*(grip+cfg.blade_length*fraction)/beam.inertia
 	recoil += (j*0.045).limit_length(0.015)
 	contact = maxf(contact,j.length()/dt)

@@ -14,6 +14,7 @@ func _initialize() -> void:
 	check(Command.new().state().has("tick"), "command serialization")
 	preload("res://tests/weapon.gd").new().run(check)
 	preload("res://tests/contact.gd").new().run(check)
+	preload("res://tests/parry.gd").new().run(check)
 	preload("res://tests/body.gd").new().run(check)
 	preload("res://tests/sandbox.gd").new().run(check)
 	preload("res://tests/rules.gd").new().run(check)
