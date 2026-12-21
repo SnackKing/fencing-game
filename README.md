@@ -6,7 +6,13 @@ Start with Practice and read [controls](docs/CONTROLS.md). See [progress](docs/P
 
 ## Play the local build
 
-Double-click **build/Project Epee.app** on this Mac. The local app is ad hoc signed. Windows users can extract **build/Project-Epee-Windows.zip** and run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git.
+**On this Mac**, switch to Finder, press **Shift–Command–G**, paste `~/Projects/epee-sim/build/` and press Return. Double-click **Project Epee.app**. Finder may hide the `.app` extension. If a chat link opens a folder of files, use Finder or run this command in Terminal from any directory.
+
+```sh
+open "$HOME/Projects/epee-sim/build/Project Epee.app"
+```
+
+The local app is ad hoc signed. Windows users can extract **build/Project-Epee-Windows.zip** and run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
 Choose **Practice → Precision**. Start with the pointer at rest, hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
 
