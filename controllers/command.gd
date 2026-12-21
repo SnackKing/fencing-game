@@ -9,6 +9,7 @@ var roll := 0.0
 var extension := 0.25
 var speed := 2.8
 var move := Vector2.ZERO
+var step_press := 0 # Signed leading edge, independent of a sustained direction.
 var explosive := false
 var bounce := false
 var length := 0.36

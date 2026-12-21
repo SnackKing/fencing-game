@@ -4,21 +4,33 @@
 
 Move the mouse to aim relative to your body. Hold **Shift** and move the mouse to reposition the hand while keeping the aiming reference fixed. Hold **Alt** for the wrist. **Q/E** roll the forearm.
 
+Release Shift to keep the hand in its new position. **Middle-click** to bring it back to center without losing your aim, extension or wrist angle. If you prefer a spring return, turn on **Settings → Center on release**. You can rebind **Center hand** like any other action.
+
 Push the wheel forward to extend a little and pull it back to retract. If the directions feel backward, toggle **Settings → Reverse wheel**. The default is on for macOS natural scrolling and off for Windows. Hold the primary mouse button for rapid extension or the secondary button for rapid retraction. Release to hold the current extension.
 
 ## Footwork
 
-- **W/S** advance or retreat. After a lunge, choose W to recover forward or S to recover backward. Stay lunged by leaving both released.
+- **W/S** advance or retreat. After a lunge, choose W to recover forward or S to recover backward. Hold a direction for continuous steps. Stay lunged by leaving both released.
+- Tap **W twice** or **S twice** for a double advance or retreat. Press the second time before the first step lands. Earlier taps produce a quicker pair. Release the second tap for exactly two steps, or keep holding to continue.
 - **A/D** move sideways. Hold **Ctrl** for explosive footwork, **Space** for bouncing or **X** for shorter steps.
 - **F** lunges. Use **Ctrl+F** for extra depth. You can switch to a deep lunge through the first 45% of the action. Tap F during a forward step to lunge when the step finishes.
-- **G** starts a flèche. You can tap it while holding W, bouncing or recovering. The rear foot crosses when the current action finishes, followed by the run and brake. A held key only triggers once. Choose the passing lane and extend the arm yourself.
+- **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche runs through two footfalls before braking. A held key only triggers once. Choose the passing lane and extend the arm yourself.
 - **C** ducks, **R/V** lean forward or back, and **Z** looks down.
+
+## Blade work
+
+Choose **Practice → Blade work**. Your partner presents a steady blade and uses the same handedness as you. The force and speed readouts hold brief peaks for 0.65 s. **T** restores the starting distance and pose.
+
+- **Beat**. Start in guard and make a short, fast sweep across the partner’s blade. Sweep right if left-handed or left if right-handed in this drill. Stop the sweep and watch their point move. Compare with the same motion made slowly. Blade contact alone never scores.
+- **Flick**. Aim above the forearm. Raise your hand with Shift and let go to hold it high. Take a short step with X + W and extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.
+
+These movements also work in bouts. Use the practice trail and flex readout to learn the timing.
 
 ## Practice and bouts
 
 Use **Practice → Mannequin** to feel blade pressure. Extend into the jacket, then hold W. The blade bows and forward travel stops at full bend. Pull back the arm or retreat to release. In the two target drills, pull away from the board to rearm it. **Tab** toggles practice diagnostics and **T** resets the drill.
 
-**Escape** pauses. **Enter** skips a period break. Wait for Allez before moving or extending. A press during Prêts can earn a false-start card. Aiming alone is safe. Competition hides the practice aiming markers.
+**Escape** pauses. **Enter** skips a period break. Wait for Allez before moving or extending. A press during Prêts can earn a false-start card. Aiming alone is safe. At Allez, use fresh inputs. The previous hand, wrist, point, roll, extension and held controls clear between exchanges. Competition hides the practice aiming markers.
 
 ## Customize
 

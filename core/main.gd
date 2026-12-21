@@ -68,6 +68,7 @@ func configure() -> void:
 	var p := prefs.data
 	human.keys = prefs.keys
 	human.sensitivity = p.sensitivity
+	human.auto_center = bool(p.auto_center)
 	human.reverse_wheel = bool(p.reverse_wheel)
 	human.stride = p.stride
 	human.depth = p.depth
@@ -135,6 +136,8 @@ func resume() -> void:
 func pause() -> void:
 	active = false
 	human.down.clear()
+	human.pending_step = 0
+	if human.auto_center: human.c.hand = Vector2.ZERO
 	menu.show_page("Pause")
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active: pause()
@@ -180,6 +183,9 @@ func _physics_process(dt: float) -> void:
 		record.append(world,ref,c,d)
 		if last_call!=ref.sequence:
 			last_call = ref.sequence
+			if ref.phase=="Halt" or ref.phase=="Fence":
+				human.begin_exchange()
+				bot.begin_exchange()
 			sound.call_ref(ref.subtitle)
 			if ref.phase=="Finished":
 				active = false

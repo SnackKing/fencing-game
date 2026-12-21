@@ -2,7 +2,7 @@ extends RefCounted
 const World = preload("res://simulation/world.gd")
 const Command = preload("res://controllers/command.gd")
 func run(test: Callable) -> void:
-	for id in 5:
+	for id in World.Drills.NAMES.size():
 		var world := World.new(id)
 		var c := Command.new()
 		for i in 400:

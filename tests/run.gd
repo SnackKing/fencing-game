@@ -17,6 +17,7 @@ func _initialize() -> void:
 	preload("res://tests/parry.gd").new().run(check)
 	preload("res://tests/pressure.gd").new().run(check)
 	preload("res://tests/controls.gd").new().run(check)
+	preload("res://tests/blade_work.gd").new().run(check)
 	preload("res://tests/body.gd").new().run(check)
 	preload("res://tests/sandbox.gd").new().run(check)
 	preload("res://tests/rules.gd").new().run(check)

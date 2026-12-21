@@ -14,18 +14,22 @@ var previous := [0.0,0.0]
 
 func _init(mode := -1,hand := 1.0,french := false,enemy := 1.0,grip := false) -> void:
 	a = Athlete.new(1,hand,french)
+	# A consistent presented blade can be practised from either side.
+	if mode==Drills.BLADE_WORK:
+		enemy = hand
+		grip = false
 	b = Athlete.new(-1,enemy,grip)
 	if mode>=0:
 		drills = Drills.new(mode)
 		drills.place(a,b)
-		if mode==2:
-			# Start with the mannequin's blade lowered and both arms in pose.
+		if mode==2 or mode==Drills.BLADE_WORK:
+			# Settle the stationary partner and both arms before first contact.
 			# Otherwise opposite hands spawn overlapping before aim settles.
 			var neutral := Command.new()
-			var lowered := drills.step(0)
+			var pose := drills.step(0)
 			for i in 120:
 				a.step(neutral,DT)
-				b.step(lowered,DT)
+				b.step(pose,DT)
 
 func step(c: Command,d: Command,active := true) -> void:
 	tick += 1
@@ -45,6 +49,7 @@ func step(c: Command,d: Command,active := true) -> void:
 			if a.w.load_contact.part>=0: target_test.sample(a,b,DT)
 			if b.w.load_contact.part>=0: target_test.sample(b,a,DT)
 	if drills:
+		drills.observe(a.w,collision.normal_force,DT)
 		for i in 2:
 			if hits[i]>=0:
 				drills.hits[i] += 1

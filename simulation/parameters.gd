@@ -7,6 +7,9 @@ extends Resource
 @export var anisotropy := 1.38
 @export var damping := 0.115
 @export var friction := 0.22
+# Estimated wrist response time (s) and angular velocity gain (N m s/rad).
+@export var wrist_response := 0.018
+@export var wrist_drive := 1.4
 @export var segments := 24
 @export var shoulder_height := 1.405
 @export var upper_arm := 0.323

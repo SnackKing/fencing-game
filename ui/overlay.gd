@@ -46,7 +46,7 @@ func _draw() -> void:
 		panel(48,45,455,98)
 		text_at(Vector2(73,86),drills.NAMES[mode].to_upper(),26)
 		text_at(Vector2(73,119),"RESET  "+app.menu.key_name(app.prefs.keys.reset)+"      DATA  "+app.menu.key_name(app.prefs.keys.diagnostics)+"      PAUSE  ESC",18,ICE)
-		if mode<4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
+		if mode!=4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
 		if drills.time-drills.last<0.38:
 			draw_rect(Rect2(760,55,400,9),GREEN if lights[0] else RED)
 		if diagnostics:
@@ -59,10 +59,28 @@ func _draw() -> void:
 				prev = pos
 			for p in [w.requested,w.tip()]:
 				if not cam.is_position_behind(p): draw_arc(cam.unproject_position(p),10,0,TAU,24,Color("ffc55c") if p==w.requested else GREEN,2.5,true)
-			panel(48,765,421,269)
+			if mode==drills.BLADE_WORK:
+				panel(1356,45,516,188)
+				text_at(Vector2(1380,82),"BEAT",19,ICE)
+				var direction := "left" if w.handed>0 else "right"
+				text_at(Vector2(1380,114),"Sweep quickly "+direction+" across the blade.",22)
+				text_at(Vector2(1380,154),"FLICK",19,ICE)
+				text_at(Vector2(1380,186),"Raise your hand and reach over the guard.",21)
+				text_at(Vector2(1380,215),"Snap the point down, then stop.",21)
+			panel(48,689,454,345)
 			var a = app.world.a
 			var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
-			var lines := ["POINT CONTROL     /     240 Hz","Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],"Flex   %.1f mm     Contact   %.1f N"%[maxf(w.load_contact.sag,w.beam.bend.length())*1000,w.contact],"Button   %.2f mm     %.1f N"%[w.button.travel*1000,w.button.force],"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]]
-			for i in lines.size(): text_at(Vector2(72,806+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
+			var phase: String = "Flèche" if a.phase in ["cross","run","brake"] else a.phase.capitalize()
+			var lines := [
+				"POINT CONTROL     /     240 Hz",
+				"Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],
+				"Flex   %.1f mm     Contact   %.1f N"%[maxf(w.load_contact.sag,w.beam.bend.length())*1000,w.contact],
+				"Button   %.2f mm     %.1f N"%[w.button.travel*1000,absf(w.button.force)],
+				"Peak tip   %.1f m/s     Blade   %.1f N"%[drills.peak_speed,drills.peak_force],
+				"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],
+				"%s    %.2f m/s"%[phase,a.velocity.length()],
+				"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]
+			]
+			for i in lines.size(): text_at(Vector2(72,730+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
 			for foot in [a.front,a.rear]:
 				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)

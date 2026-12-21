@@ -19,12 +19,13 @@ func exercise() -> void:
 	var prefs := Prefs.new()
 	prefs.file = "user://integration.cfg"
 	prefs.data.hand = 1
+	prefs.data.auto_center = 1
 	prefs.keys.forward = KEY_UP
 	prefs.save()
 	var recalled := Prefs.new()
 	recalled.file = prefs.file
 	recalled.read()
-	check(recalled.data.hand==1 and recalled.keys.forward==KEY_UP,"config roundtrip")
+	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
 	var w := World.new()
 	for level in 6:
 		var bot := AI.new(level,2,false)
@@ -69,7 +70,7 @@ func exercise() -> void:
 	for i in 20: game._physics_process(World.DT)
 	game._input(Controls.key(KEY_G))
 	game._input(Controls.key(KEY_G,false))
-	for i in 95: game._physics_process(World.DT)
+	for i in 50: game._physics_process(World.DT)
 	check(game.world.a.phase=="cross","G during advance reaches flèche crossover")
 	game._input(Controls.key(KEY_W,false))
 	for i in 200: game._physics_process(World.DT)
@@ -78,6 +79,31 @@ func exercise() -> void:
 	for i in 820: game._physics_process(World.DT)
 	check(game.ref.phase=="Fence","command sequence")
 	game.record.destination = "user://integration.epee"
+	game.human.keys = Human.new().keys
+	game.human.c.hand = Vector2(0.18,-0.08)
+	game.human.c.wrist = Vector2(0.08,0.2)
+	game.human.c.aim = Vector2(-0.3,0.92)
+	game.human.c.roll = 0.4
+	game._input(e)
+	for i in 30: game._physics_process(World.DT)
+	game.ref.rules.signal_hit(0,game.ref.elapsed_us)
+	for i in 30: game._physics_process(World.DT)
+	check(game.ref.phase=="Halt","touch starts automatic recovery")
+	var move := InputEventMouseMotion.new()
+	move.screen_relative = Vector2(180,-75)
+	game._input(Controls.key(KEY_SHIFT))
+	game._input(move)
+	game._input(e)
+	for i in 2400:
+		game._physics_process(World.DT)
+		if game.ref.phase=="Fence": break
+	for i in 25: game._physics_process(World.DT)
+	var weapon := game.world.a.w
+	check(game.ref.phase=="Fence" and game.ref.rules.score==[1,0],"restart after a scored touch")
+	check(weapon.offset.length()<0.001 and absf(weapon.extension-0.25)<0.001 and absf(weapon.roll)<0.001,
+			"hand, arm and roll stay at en garde after Allez")
+	check(game.human.c.wrist==Vector2.ZERO and game.human.c.aim==Vector2(0,1.24) and game.human.down.is_empty(),
+			"discard old aim, wrist and held buttons")
 	game.ref.rules.score = [14,8]
 	game.ref.rules.signal_hit(0,game.ref.elapsed_us)
 	for i in 790: game._physics_process(World.DT)

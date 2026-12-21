@@ -1,7 +1,7 @@
 extends RefCounted
 const Command = preload("res://controllers/command.gd")
 var c := Command.new()
-var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_CTRL,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_SHIFT,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-MOUSE_BUTTON_WHEEL_UP,"less":-MOUSE_BUTTON_WHEEL_DOWN,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
+var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_CTRL,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_SHIFT,"center_hand":-MOUSE_BUTTON_MIDDLE,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-MOUSE_BUTTON_WHEEL_UP,"less":-MOUSE_BUTTON_WHEEL_DOWN,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
 var down := {}
 var sensitivity := 1.0
 var stride := 0.36
@@ -9,6 +9,16 @@ var depth := 0.74
 var wheel := 0.0
 var reverse_wheel := OS.get_name()=="macOS"
 var rapid := false
+var auto_center := false
+var pending_step := 0
+
+func begin_exchange() -> void:
+	# Drop both held inputs and accumulated targets from the previous touch.
+	c = Command.new()
+	down.clear()
+	pending_step = 0
+	rapid = false
+	wheel = 0
 
 static func code(e: InputEvent) -> int:
 	if e is InputEventKey: return e.keycode
@@ -37,11 +47,16 @@ func event(e: InputEvent) -> String:
 	var action = keys.find_key(wheel_code(k,reverse_wheel))
 	if action == null: return ""
 	if not e.is_pressed():
+		if action=="hand" and auto_center: c.hand = Vector2.ZERO
 		down.erase(action)
 		return ""
+	if down.has(action) and k>0: return ""
 	down[action] = true
 	if action in ["forward","back","left","right","fleche","lunge","extend","bounce","duck","lean","away","more","less","retract"]: c.initiated = true
 	match action:
+		"center_hand": c.hand = Vector2.ZERO
+		"forward": pending_step = 1
+		"back": pending_step = -1
 		"lunge": c.lunge = true
 		"fleche": c.fleche = true
 		"more": wheel += 0.085
@@ -61,7 +76,12 @@ func sample(tick: int, current: float) -> Command:
 	c.speed = 3.7 if rapid else 1.15
 	wheel = 0
 	c.roll = clampf(c.roll+axis("supinate","pronate")*0.018,-1.5,1.5)
-	c.move = Vector2(axis("right","left"),axis("forward","back")).limit_length()
+	c.step_press = pending_step
+	pending_step = 0
+	var advance := axis("forward","back")
+	# Even a tap released between two physics ticks should take one step.
+	if not down.has("forward") and not down.has("back"): advance = c.step_press
+	c.move = Vector2(axis("right","left"),advance).limit_length()
 	c.explosive = down.has("quick")
 	c.length = stride*(0.5 if down.has("short") else 1.0)
 	c.depth = 1.03 if c.explosive else depth

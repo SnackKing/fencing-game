@@ -23,6 +23,14 @@ func _init(rating: int,seed_value: int,french: bool) -> void:
 	if style==4 and not french: style = 2
 	delay = [102,87,74,62,52,42][level]
 
+func begin_exchange() -> void:
+	# Keep learned habits and style. Old visual samples and motor commands expire.
+	history.clear()
+	c = Command.new()
+	next = 0
+	attack_until = 0
+	previous = false
+
 func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -> Command:
 	# Only visible poses are queued. The policy sees the delayed sample.
 	if tick%4==0 or history.is_empty():

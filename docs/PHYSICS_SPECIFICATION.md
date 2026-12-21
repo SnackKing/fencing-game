@@ -14,6 +14,12 @@ Swept AABBs prune four-span blocks. The previous solved curve is copied before i
 
 The earliest closing contact applies one bounded equal-and-opposite impulse with Coulomb-limited tangential friction (μ = 0.22). Moment arms and interpolated mode weights distribute the response between wrist and beam. Up to four sweeps project remaining penetration into wrist angle and elastic deflection, rebuilding a fixed-length curve each time. Only the first sweep applies an impact impulse so later projections do not count the same incoming velocity twice. Multiple simultaneous contacts, the rounded guard proxy and very fast grazing events can be inaccurate.
 
+## Fast blade work
+
+The wrist servo estimates angular demand from the change in point aim divided by the hand-to-reference distance plus the change in requested wrist angle. An 18 ms low-pass filter smooths the rate. Velocity feedback increases progressively between 1.1 and 2.8 rad/s of demand and is bounded at 5 rad/s, with an estimated gain of 1.4 N m s/rad. It feeds the same torque and speed limits for both athletes. No opponent state enters this calculation. A fast start and abrupt end excite the flexible beam. A beat transfers momentum through the swept contact solver.
+
+The button direction comes from the last free span before the contact constraint is applied. On a bent blade it can point into a surface while the hilt points away. Project the normal indentation onto this direction and cap the result by the larger of lost guard-to-button reach and displacement from the supported point along the final span. This allows elastic motion to press the switch and limits grazing contact where neither displacement is available. The same preload, dwell and grounding rules apply to every body touch.
+
 ## Point pressure
 
 Sweep the 4 mm radius button from its last solved position to the unconstrained tip against the current anatomical capsules. Store the first contact in capsule coordinates. The point follows the moving surface until the fencer withdraws or clears the target. Only axial loading can operate the switch. Blade contact or a grounded point cannot score on its own. Linear interpolation estimates the instant of circuit closure at 240 Hz. A 5.8 N preload and 1550 N/m spring against 1500 N/m tissue give a 7.66 N switch load.
@@ -25,3 +31,5 @@ At 0.18 m of lost reach, stop further extension and correct closing motion along
 ## Footwork
 
 Foot paths preserve stance endpoints and use smooth weight shifts, two-link reach limits and a bounded pelvis height. This is a kinematic approximation with estimated center of mass, without dynamic ground-reaction forces or full joint torque limits. Head and foot targets are simplified. Test with measured foot tracks, grip rotation and instrumented blade contacts before tuning for competition.
+
+Flèche travel interpolates center position with cubic Hermite curves across the crossover, run and braking step. Nominal durations are 0.225, 0.180 and 0.220 s. The first two plants carry 3.8 and 3.5 m/s of forward velocity. Tick rounding, fatigue and the distance from an advancing rear foot affect duration. A second same-direction press during a step rescales the remaining motion without moving either foot instantaneously, then requests one further stride. For a 0.36 m step, the second stride ranges from 0.19 to 0.32 s with the timing of the second press. All these timings are gameplay estimates.

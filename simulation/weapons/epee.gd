@@ -7,6 +7,10 @@ var cfg = preload("res://simulation/default.tres")
 var beam: Beam
 var load_contact: Compression
 var free_tip := Vector3.ZERO
+var free_tangent := Vector3.FORWARD
+var last_aim := Vector2.ZERO
+var last_wrist := Vector2.ZERO
+var intent_rate := Vector2.ZERO
 var button := TipSwitch.new()
 var side: float
 var handed: float
@@ -63,7 +67,16 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
 	var t := c.tick/240.0
 	intent += Vector2(sin(t*49),cos(t*54))*0.0014*(1+extension+fatigue)
 	intent = intent.clamp(Vector2(-1.12,-1.22),Vector2(1.12,1.05))
-	var torque := (intent-angle)*(31 if french else 38) - omega*2.1
+	# Feed forward rapid changes of the requested line, separately from
+	# movement of the shoulder and guard. Slow corrections stay precise.
+	if initialized:
+		var lever := maxf(0.85,requested.distance_to(palm))
+		var delta := (c.aim-last_aim)/lever+c.wrist-last_wrist
+		intent_rate = intent_rate.lerp(delta/dt,1-exp(-dt/cfg.wrist_response))
+	last_aim = c.aim
+	last_wrist = c.wrist
+	var follow := smoothstep(1.1,2.8,intent_rate.length())*intent_rate.limit_length(5.0)
+	var torque: Vector2 = (intent-angle)*(31 if french else 38) - omega*2.1 + follow*cfg.wrist_drive
 	var alpha := torque.limit_length(6.8 if french else 8.0)/beam.inertia
 	omega = (omega+alpha*dt).limit_length(8.0)
 	angle += omega*dt
@@ -94,6 +107,7 @@ func rebuild_curve() -> void:
 		points[i] = points[i-1]+(axis*dx+dy).normalized()*dx
 
 	free_tip = tip()
+	free_tangent = (free_tip-points[-2]).normalized()
 	load_contact.bend(points,cfg.blade_length)
 
 func shape_at(fraction: float) -> float:

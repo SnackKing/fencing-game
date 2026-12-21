@@ -60,7 +60,9 @@ func sample(a: Athlete,b: Athlete,dt: float) -> float:
 	load.anchor = on_axis+load.normal*(part[2]+w.cfg.tip_radius)
 	var chord := load.anchor-w.guard
 	var depth := (load.anchor-w.free_tip).dot(load.normal)
-	var axial := -w.axis.dot(load.normal)
+	# Pressure acts along the button on the final span. In a flick this
+	# direction can differ significantly from the angle of the grip.
+	var axial := -w.free_tangent.dot(load.normal)
 	# A withdrawal unloads the spring. Allow a deliberate lateral disengage
 	# when the unrestrained point has left the contact patch.
 	var slip := (w.free_tip-load.anchor).slide(load.normal).length()
@@ -69,9 +71,12 @@ func sample(a: Athlete,b: Athlete,dt: float) -> float:
 		load.clear()
 		w.rebuild_curve()
 		return w.button.sample(-1,0,earth,dt)
-	# Lateral sweep across cloth cannot consume more switch travel than the
-	# loss of reach available between the guard and the contact point.
-	var stamp := w.button.sample(minf(depth,w.cfg.blade_length-chord.length()),axial,earth,dt)
+	# Bound the available button stroke by actual end-on travel. On a
+	# whipping tip the last span can drive forward while the guard stays put.
+	var stroke := (w.free_tip-load.anchor).dot(w.free_tangent)
+	var available := maxf(w.cfg.blade_length-chord.length(),stroke)
+	var compression := minf(depth*maxf(0,axial),available)
+	var stamp := w.button.sample(compression,1,earth,dt)
 	# The normal component across the blade displaces the wrist on a
 	# glancing hit. The component along it is carried by the loaded arch.
 	var transverse := load.normal.slide(w.axis)

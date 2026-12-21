@@ -17,7 +17,10 @@ func _initialize() -> void:
 		else:
 			ref.skip = true
 			ref.step(w,c,c)
-		if ref.sequence!=last and ref.phase=="Halt": print(i," ",ref.reason," ",r.score)
+		if ref.sequence!=last and ref.phase=="Halt":
+			a.begin_exchange()
+			b.begin_exchange()
+			print(i," ",ref.reason," ",r.score)
 		last = ref.sequence
 		if ref.phase=="Finished":
 			print("Finished ",r.winner," at ",i)

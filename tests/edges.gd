@@ -54,12 +54,44 @@ func run(test: Callable) -> void:
 	test.call(ref.rules.period==2 and absf(w.a.load_state.value-0.30)<0.001,"skip recovery")
 	w = World.new()
 	c.fleche = true
+	var initial := w.a.center
+	var min_speed := INF
 	for i in 240:
 		w.a.step(c,World.DT)
 		c.fleche = false
+		if i>=40 and i<98: min_speed = minf(min_speed,w.a.velocity.dot(w.a.forward))
+		if i==95: test.call(initial.z-w.a.center.z>1.2,"flèche gains over 1.2 m by 400 ms")
+		if i==156: test.call(w.a.phase=="ready","flèche reaches braking plant by 650 ms")
+	test.call(min_speed>3.1,"no pause between flèche footfalls")
 	test.call(w.a.phase=="ready" and w.a.center.z<0.8,"cross and run out")
 	var first := w.a.center
 	c.move.y = 1
 	c.bounce = true
 	for i in 40: w.a.step(c,World.DT)
 	test.call(w.a.center.z<first.z and w.a.front.y>0 and w.a.rear.y>0,"bounce and travel")
+
+	# A new G from a held lunge explicitly requests recovery first.
+	w = World.new()
+	c = Command.new()
+	c.lunge = true
+	w.a.step(c,World.DT)
+	c.lunge = false
+	for i in 90: w.a.step(c,World.DT)
+	c.fleche = true
+	w.a.step(c,World.DT)
+	c.fleche = false
+	test.call(w.a.phase=="recover","G gathers the rear foot from a held lunge")
+	for i in 75: w.a.step(c,World.DT)
+	test.call(w.a.phase=="cross","G continues after the recovery foot plants")
+	w = World.new()
+	c = Command.new()
+	c.step_press = 1
+	c.move.y = 1
+	w.a.step(c,World.DT)
+	c.step_press = 0
+	for i in 25: w.a.step(c,World.DT)
+	c.step_press = 1
+	w.a.step(c,World.DT)
+	test.call(w.a.queued_stride!=Vector3.ZERO,"second press queues a stride")
+	ref.halt(w,"Test")
+	test.call(w.a.queued_stride==Vector3.ZERO,"Halt clears the second step")

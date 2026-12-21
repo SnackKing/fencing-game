@@ -15,3 +15,11 @@ Use a fixed-length loaded curve for sustained point pressure and keep the free v
 The guard is a surface of revolution with a 134 mm diameter, 47 mm overall depth, rolled lip and inner pad. The collision proxy remains spherical. The original glove model takes its color blocking, long cuff and textured grip from the [allstar Gripstar](https://allstar.de/en/gripstar-glove/akh-gs-10.5-rh). All geometry and the grip shader are generated locally. No brand artwork or product photography is included.
 
 Shift is easier to hold during continuous hand adjustments. Ctrl becomes the intermittent acceleration modifier. Update only the previous default pair so personal remaps survive. Wheel polarity is selectable because OS scrolling preferences change the events delivered to the game.
+
+## Exchange reset and tempo
+
+Keep Shift adjustments in place by default so the player can maintain opposition while aiming. Middle-click resets only the hand offset. The optional release setting supports players who prefer centering whenever they let go of Shift. Preserve existing bindings and fall back to a free keyboard key if middle-click is already assigned.
+
+Discard previous movement and weapon requests at Halt and the handoff to live fencing. Keep the referee’s physical walk and recovery. The AI clears its delayed pose queue between exchanges while retaining its style and learned habits. The double step uses a signed press edge in the shared command. A held key alone continues at normal cadence.
+
+The Blade work partner presents a repeatable line and mirrors the player's handedness. Beats and flicks arise from wrist dynamics, flexible displacement and physical contact. No action button, target selection or scoring exception is involved.

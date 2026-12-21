@@ -33,3 +33,13 @@ Run `./tools/check`. The native run passed 282 simulation checks and 1,332 integ
 - Native Metal previews were inspected with both hands at rest and under pressure. The 1080p render test measured 6.901 ms median, 8.229 ms p95 and 8.804 ms p99 over 360 frames in a 1920 × 918 window. This was a short run. Physical wheel direction, control comfort and fencing feel still need a player check.
 
 For a manual retest, hold W in Precision and tap G mid-step. Then extend in Mannequin, advance with the point on the jacket, hold forward, withdraw and hit again. Confirm one activation per distinct thrust. Check Shift plus mouse separately from Ctrl plus W and test both directions of the wheel.
+
+## Exchange reset, tempo and blade work
+
+On 2026-12-21, the native Mac run of `./tools/check` passed 317 simulation checks and 1,336 integration assertions. The seeded bout finished 10–15 at tick 32,725. The 16/24/32-span benchmark reported medians of 28/38/58 μs and p99 of 243/300/631 μs. These measurements included concurrent packaging.
+
+- A scored touch with a displaced hand, roll, altered aim, wrist angle and held extension started another exchange in the default guard. Input during the walk did not reapply. Middle-click and optional release centering preserved the aiming reference.
+- A flèche from rest covered 1.305 m by 400 ms, previously 0.828 m. The final plant came at 625 ms, previously about 846 ms. Tests also cover initiation during a step and from a held lunge.
+- Two short W or S taps spaced 23 ticks apart finished two 0.36 m steps in 106 ticks. With 56 ticks between taps they finished in 145. A single short tap took a single step. Halt discarded pending footwork.
+- tests/blade_work.gd sends actual input events to a stationary partner with each hand and grip. A short horizontal sweep displaced the other point 62–72 mm and produced a higher peak force than the slower sweep. The isolated left-handed pistol test and Metal preview both read 16.2 N. During the forearm flick, a half-step, raised weapon hand, extension and sharp downward motion produced one activation over the guard. The same slower path missed. The original parry and sustained pressure tests passed.
+- Inspected the Practice menu, Blade work overlay and Settings in the native renderer. The refreshed app passed strict signature verification and a standalone headless launch. The Windows archive passed integrity checks. Mouse feel, real-world force calibration and Windows execution remain unverified.

@@ -2,7 +2,7 @@ extends CanvasLayer
 const AI = preload("res://ai/opponent.gd")
 const Drills = preload("res://practice/drills.gd")
 const Human = preload("res://input/human.gd")
-const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","quick":"Explosive steps","fleche":"Flèche"}
+const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche"}
 const ICE := Color("a6c7ef")
 const INK := Color("081321")
 var app
@@ -97,7 +97,7 @@ func show_page(name: String) -> void:
 			for i in 6: button(column,AI.LEVELS[i],app.start.bind(4 if practice else -1,i))
 			button(column,"Back",show_page.bind("Practice" if practice else "Home"),52)
 		"Practice":
-			for i in 5: button(column,Drills.NAMES[i],select_drill.bind(i))
+			for i in Drills.NAMES.size(): button(column,Drills.NAMES[i],select_drill.bind(i))
 			button(column,"Back",show_page.bind("Home"),52)
 		"Settings","Controls":
 			var scroll := ScrollContainer.new()
@@ -107,7 +107,7 @@ func show_page(name: String) -> void:
 			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(list)
 			if name=="Settings":
-				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["reverse_wheel","Reverse wheel",["Off","On"]],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
+				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["reverse_wheel","Reverse wheel",["Off","On"]],["auto_center","Center on release",["Off","On"]],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
 					setting(list,row)
 				button(column,"Control bindings",show_page.bind("Controls"),55)
 			else:
@@ -174,6 +174,7 @@ func listen(key: String,b: Button) -> void:
 	b.text = "Press a key or mouse button"
 func key_name(k: int) -> String:
 	k = Human.wheel_code(k,bool(prefs.data.reverse_wheel))
+	if k==-MOUSE_BUTTON_MIDDLE: return "Middle click"
 	if k==-MOUSE_BUTTON_WHEEL_UP: return "Wheel up"
 	if k==-MOUSE_BUTTON_WHEEL_DOWN: return "Wheel down"
 	return OS.get_keycode_string(k) if k>0 else "Mouse %d" % -k
