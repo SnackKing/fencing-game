@@ -1,0 +1,17 @@
+# Project Épée
+
+An offline first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
+
+Start with Practice and read [controls](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. No account or network is required.
+
+## Play the local build
+
+Double-click **build/Project Epee.app** on this Mac. The local app is ad hoc signed. Windows users can extract **build/Project-Epee-Windows.zip** and run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git.
+
+Choose **Practice → Precision**. Start with the pointer at rest, hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
+
+## Source and packaging
+
+Install the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) for a fresh checkout. Run `./tools/godot --headless --import` once to import Blender exports, then `./tools/check` and `./tools/godot`. Use the matching official export templates for packaging. On this machine `HOME="$PWD/.tools" ./tools/package` uses a project-local template directory. With standard templates installed on another Mac run `./tools/package` directly. Rebuild kit meshes with `blender -b --factory-startup --python tools/kit.py` if changing their source. Normal gameplay and builds consume the checked-in meshes.
+
+Settings and the most recent completed bout recording live under Godot's user data directory. No telemetry or online service is used. Handedness and grip changes apply at the next start or restart. French speech uses installed system voices. Subtitles work without one.

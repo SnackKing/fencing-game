@@ -1,0 +1,7 @@
+# Provisional bindings
+
+Mouse aims in body space. Hold Ctrl to shift the hand or Alt to bend the wrist. Q/E roll the forearm. Wheel changes extension in increments. Hold primary/secondary to extend/retract rapidly, release to hold. W/S step or recover forward/back. A/D move sideways. Shift accelerates, Space bounces, X shortens steps. F lunges, Shift+F requests depth immediately, G flèches. C ducks, R/V lean forward/back. Escape pauses. In practice use Tab for diagnostics and T to reset. Enter skips a break. See [brief](REQUIREMENTS.md) sections 6–8 and 15–16.
+
+Hold Z to look down. Keep the mouse free for aiming while moving. Bindings under Settings → Control bindings accept a key or mouse button. A duplicate swaps assignments. Escape is reserved for cancel and pause. Numeric sliders set normal stride and lunge distance. Shift controls execution speed separately from X. Shift during the first 45% of the lunge can switch to a deep action. One F during a forward step queues the lunge. Release then press again after recovery for a reprise. The rear foot crosses first in the flèche. Align the lane before attempting to pass.
+
+In competition, an explicit movement or extension press during Prêts can earn a false-start card. The bot only requests movements during live fencing. Mouse movement alone does not trigger this. In the two target drills the board rearms after pulling away. Tab toggles all telemetry together. No competition aim marker is rendered.

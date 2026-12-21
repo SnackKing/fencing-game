@@ -1,0 +1,91 @@
+extends RefCounted
+const Command = preload("res://controllers/command.gd")
+const Athlete = preload("res://simulation/biomechanics/athlete.gd")
+const LEVELS := ["U   Novice","E   Beginner","D   Intermediate","C   Experienced","B   Advanced","A   Highly skilled"]
+const STYLES := ["Attacker","Counterattacker","Technician","Absence","Distance","Opportunist"]
+var rng := RandomNumberGenerator.new()
+var level: int
+var style: int
+var delay: int
+var next := 0
+var history := []
+var c := Command.new()
+var attack_until := 0
+var habit := 0.0
+var previous := false
+var objective := "Measure"
+var error := Vector2.ZERO
+
+func _init(rating: int,seed_value: int,french: bool) -> void:
+	level = rating
+	rng.seed = seed_value
+	style = rng.randi_range(0,5)
+	if style==4 and not french: style = 2
+	delay = [102,87,74,62,52,42][level]
+
+func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -> Command:
+	# Only visible poses are queued. The policy sees the delayed sample.
+	if tick%4==0 or history.is_empty():
+		history.append([tick,other.joints.chest,other.w.guard,other.w.tip(),other.velocity])
+	c.tick = tick
+	c.fleche = false
+	c.lunge = false
+	if tick<next or tick-history[0][0]<delay: return c
+	while history.size()>1 and tick-history[1][0]>=delay: history.pop_front()
+	var obs: Array = history[0]
+	next = tick+rng.randi_range(22-level*3,42-level*4)
+	var chest: Vector3 = obs[1]
+	var guard: Vector3 = obs[2]
+	var distance := body.center.distance_to(chest)+rng.randfn(0,0.135-level*0.021)
+	var danger: bool = obs[3].distance_to(body.joints.chest)<0.82 or obs[4].dot(body.forward)< -1.15
+	if danger and not previous: habit = lerpf(habit,1,0.23)
+	previous = danger
+	habit *= 0.987
+	var urgency := 0.18 if seconds<35 and margin<0 else 0.0
+	var reach := 2.53+urgency+(0.13 if style==0 else 0.0)
+	var counter := danger and (style in [1,2] or habit*level>1.5)
+	var target := chest-Vector3.UP*0.135
+	var line := (chest.x-body.center.x)*body.side
+	c.move = Vector2.ZERO
+	c.explosive = false
+	c.length = rng.randf_range(0.245,0.405)
+	c.hand = Vector2.ZERO
+	c.wrist = Vector2.ZERO
+	c.depth = clampf(distance-1.65,0.48,1.03)
+	if tick<attack_until:
+		objective = "Finish"
+		c.extension = 1
+	elif body.phase=="lunged":
+		objective = "Recover"
+		c.move.y = 1 if distance>2.1 else -1
+		c.extension = 0.36
+	elif distance<=reach and (counter or rng.randf()<0.42+0.06*level+urgency):
+		objective = "Counter" if counter else "Attack"
+		c.extension = 1
+		c.explosive = true
+		c.fleche = level>=3 and style==0 and distance>2.3 and rng.randf()<0.15
+		c.lunge = distance>1.89 and not c.fleche
+		if level>=2 and distance>2.1 and rng.randf()<0.24: target = guard+body.forward*0.13
+		attack_until = tick+rng.randi_range(102,145)
+	elif danger and body.center.z*body.side<6.0 and level>=1:
+		objective = "Retreat"
+		c.move.y = -1
+		c.explosive = true
+		c.extension = 0.65
+		if level>=2:
+			c.hand.x = clampf((obs[3].x-body.center.x)*body.side,-0.22,0.22)
+			c.wrist.x = -c.hand.x*0.7
+	else:
+		objective = "Measure"
+		c.extension = 0.3
+		c.move.y = 1 if distance>reach-0.05 else (-1 if distance<1.7 else 0)
+		if level>=2: c.move.x = clampf(line,-0.25,0.25)
+		if style==3: target.y -= 0.45
+		if style==4: c.extension = 0.65
+		if level>=3 and rng.randf()<0.25:
+			target.y += 0.27
+			c.extension = 0.67
+	var sigma := 0.16-level*0.025
+	error = error.lerp(Vector2(rng.randfn(0,sigma),rng.randfn(0,sigma)),0.72)
+	c.aim = Vector2((target.x-body.center.x)*body.side,target.y)+error
+	return c

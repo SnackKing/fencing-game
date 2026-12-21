@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+run_suite() {
+  ./tools/godot --headless --quit-after 30 --script "$1" >"$log" 2>&1 || { cat "$log"; exit 1; }
+  cat "$log"
+  if grep -qE 'SCRIPT ERROR|Failed to load|Parse Error' "$log" || ! grep -q "$2" "$log"; then exit 1; fi
+}
+run_suite tests/run.gd "checks, 0 failures"
+run_suite tests/integration.gd "assertions, 0 failures"
+run_suite tests/match.gd "Finished"
+run_suite tests/benchmark.gd "32 spans"

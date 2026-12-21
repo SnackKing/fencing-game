@@ -1,0 +1,182 @@
+extends CanvasLayer
+const AI = preload("res://ai/opponent.gd")
+const Drills = preload("res://practice/drills.gd")
+const Human = preload("res://input/human.gd")
+const ICE := Color("a6c7ef")
+const INK := Color("081321")
+var app
+var prefs
+var root := Control.new()
+var column: VBoxContainer
+var page := ""
+var waiting := ""
+var current: Button
+var practice := false
+var return_page := "Home"
+var focus_button: Button
+
+func _init(game) -> void:
+	app = game
+	prefs = app.prefs
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func style(color: Color,edge := false) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.content_margin_left = 25
+	box.content_margin_right = 20
+	box.border_color = Color("9acaff")
+	box.border_width_left = 4 if edge else 0
+	return box
+
+func label(parent: Node,value: String,size: int,color := Color.WHITE) -> Label:
+	var item := Label.new()
+	item.text = value
+	item.add_theme_font_size_override("font_size",size)
+	item.add_theme_color_override("font_color",color)
+	parent.add_child(item)
+	return item
+
+func button(parent: Node,value: String,action: Callable,height := 72) -> Button:
+	var b := Button.new()
+	b.text = value
+	b.custom_minimum_size = Vector2(0,height)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size",27 if height>=62 else 22)
+	b.add_theme_stylebox_override("normal",style(Color("152b43e3")))
+	b.add_theme_stylebox_override("hover",style(Color("265282"),true))
+	b.add_theme_stylebox_override("pressed",style(Color("32679e"),true))
+	b.add_theme_stylebox_override("focus",style(Color("21496e"),true))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func spacer(height: int) -> void:
+	var node := Control.new()
+	node.custom_minimum_size.y = height
+	column.add_child(node)
+
+func show_page(name: String) -> void:
+	for item in root.get_children():
+		root.remove_child(item)
+		item.queue_free()
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	page = name
+	waiting = ""
+	var backdrop := TextureRect.new()
+	var tex := GradientTexture2D.new()
+	tex.gradient = Gradient.new()
+	tex.gradient.offsets = PackedFloat32Array([0,0.32,0.71,1])
+	tex.gradient.colors = PackedColorArray([Color("061121"),Color("071426f8"),Color("08122526"),Color("07152608")])
+	backdrop.texture = tex
+	root.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column = VBoxContainer.new()
+	column.position = Vector2(114,94)
+	column.size.x = 584
+	column.add_theme_constant_override("separation",10)
+	root.add_child(column)
+	label(column,"P R O J E C T     /     É P É E",21,ICE)
+	spacer(16)
+	var title := {"Home":"ÉPÉE","Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Paused","Results":"Victory" if app.ref and app.ref.rules.winner==0 else "Defeat"}
+	label(column,title[name],126 if name=="Home" else 66)
+	spacer(12)
+	match name:
+		"Home":
+			label(column,"INDIVIDUAL    /    15 TOUCHES",20,ICE)
+			spacer(66)
+			button(column,"Start",func(): practice=false; show_page("Start"))
+			button(column,"Practice",show_page.bind("Practice"))
+			button(column,"Settings",settings.bind("Home"))
+			button(column,"Quit",app.shutdown)
+		"Start":
+			label(column,"SELECT A RATING",19,ICE)
+			for i in 6: button(column,AI.LEVELS[i],app.start.bind(4 if practice else -1,i))
+			button(column,"Back",show_page.bind("Practice" if practice else "Home"),52)
+		"Practice":
+			for i in 5: button(column,Drills.NAMES[i],select_drill.bind(i))
+			button(column,"Back",show_page.bind("Home"),52)
+		"Settings","Controls":
+			var scroll := ScrollContainer.new()
+			scroll.custom_minimum_size = Vector2(584,570)
+			column.add_child(scroll)
+			var list := VBoxContainer.new()
+			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			scroll.add_child(list)
+			if name=="Settings":
+				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
+					setting(list,row)
+				button(column,"Control bindings",show_page.bind("Controls"),55)
+			else:
+				for key in prefs.keys:
+					var b := button(list,key.capitalize()+"     /     "+key_name(prefs.keys[key]),func(): pass,53)
+					b.pressed.connect(listen.bind(key,b))
+			button(column,"Done",done,55)
+		"Pause":
+			button(column,"Resume",app.resume)
+			button(column,"Settings",settings.bind("Pause"))
+			button(column,"Restart",app.restart)
+			button(column,"Main menu",app.home)
+		"Results":
+			label(column,"%02d   —   %02d"%app.ref.rules.score,64)
+			label(column,app.ref.reason,24,ICE)
+			spacer(42)
+			button(column,"Rematch",app.restart)
+			button(column,"Main menu",app.home)
+	var foot := label(root,"PISTE  01       /       INDIVIDUAL ÉPÉE",18,ICE)
+	foot.position = Vector2(114,1000)
+
+func select_drill(index: int) -> void:
+	if index==4:
+		practice = true
+		show_page("Start")
+	else: app.start(index,0)
+func settings(origin: String) -> void:
+	return_page = origin
+	show_page("Settings")
+func done() -> void:
+	prefs.save()
+	app.configure()
+	show_page("Settings" if page=="Controls" else return_page)
+func setting(parent: Node,row: Array) -> void:
+	var h := HBoxContainer.new()
+	h.custom_minimum_size.y = 58
+	parent.add_child(h)
+	var title := label(h,row[1],23)
+	title.custom_minimum_size.x = 237
+	var key: String = row[0]
+	if row.size()==3:
+		var option := OptionButton.new()
+		option.add_theme_font_size_override("font_size",22)
+		for text in row[2]: option.add_item(text)
+		option.select(prefs.data[key])
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		option.item_selected.connect(func(i): prefs.data[key]=i)
+		h.add_child(option)
+	else:
+		var slider := HSlider.new()
+		slider.min_value = row[2]
+		slider.max_value = row[3]
+		slider.step = row[4]
+		slider.value = prefs.data[key]
+		slider.custom_minimum_size.x = 205
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(slider)
+		var value := label(h,"  %.2f"%slider.value,21,ICE)
+		slider.value_changed.connect(func(x): prefs.data[key]=x; value.text="  %.2f"%x)
+func listen(key: String,b: Button) -> void:
+	waiting = key
+	current = b
+	b.text = "Press a key or mouse button"
+func key_name(k: int) -> String:
+	return OS.get_keycode_string(k) if k>0 else "Mouse %d" % -k
+func capture(e: InputEvent) -> void:
+	var k := Human.code(e)
+	if not k or not e.is_pressed() or e.is_echo(): return
+	if k!=KEY_ESCAPE:
+		var previous = prefs.keys.find_key(k)
+		if previous!=null: prefs.keys[previous] = prefs.keys[waiting]
+		prefs.keys[waiting] = k
+	show_page("Controls")

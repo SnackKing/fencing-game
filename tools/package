@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build
+touch build/.gdignore
+./tools/godot --headless --import
+./tools/godot --headless --script tools/notices.gd
+./tools/godot --headless --export-release macOS 'build/Project Epee.app'
+cp build/NOTICES.txt 'build/Project Epee.app/Contents/Resources/NOTICES.txt'
+./tools/sign-mac
+./tools/godot --headless --export-release 'Windows Desktop' 'build/Project Epee.exe'
+cd build
+zip -q 'Project-Epee-Windows.zip' 'Project Epee.exe' NOTICES.txt
+unzip -tq 'Project-Epee-Windows.zip'

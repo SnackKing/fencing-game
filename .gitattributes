@@ -1,0 +1,9 @@
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.obj text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+tools/godot text eol=lf
+tools/package text eol=lf
+tools/check text eol=lf
+tools/sign-mac text eol=lf

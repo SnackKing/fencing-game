@@ -1,0 +1,21 @@
+extends Resource
+
+@export var blade_length := 0.9
+@export var blade_mass := 0.174
+@export var tip_mass := 0.009
+@export var rigidity := 14.0 # N m² at forte
+@export var anisotropy := 1.38
+@export var damping := 0.115
+@export var friction := 0.22
+@export var segments := 24
+@export var shoulder_height := 1.405
+@export var upper_arm := 0.323
+@export var forearm := 0.369
+@export var thigh := 0.478
+@export var shin := 0.465
+@export var stance := 0.56
+@export var switch_travel := 0.0012
+@export var total_travel := 0.0016
+@export var tip_preload := 5.8
+@export var spring_rate := 1550.0
+@export var tissue_rate := 1500.0

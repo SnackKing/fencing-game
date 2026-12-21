@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../build/Project Epee.app/Contents"
+# Use ASCII bundle paths to avoid alternate Unicode normalization in CodeResources.
+if test -f "MacOS/Project Épée"; then
+  mv "MacOS/Project Épée" MacOS/Epee
+  mv "Resources/Project Épée.pck" Resources/Epee.pck
+  plutil -replace CFBundleExecutable -string Epee Info.plist
+fi
+codesign --force --sign - --timestamp=none ..
+codesign --verify --deep --strict --verbose=2 ..

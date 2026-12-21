@@ -1,0 +1,3 @@
+# Design
+
+[Full brief](REQUIREMENTS.md) sections 1–3, 5–11 and 13–20 define the experience. Train distance and point placement against fixed and moving targets, then work on blade contact and timing with a partner. A direct elimination bout is the competitive unit. Guard position and arm motion can change while the feet are committed. A valid touch requires depressing the button. There are no combat macros. The same laws govern both athletes. Keep the camera readable and practice instrumentation optional. Use original cool-lit competition staging, white kit, a dark audience and clear red/green signals.

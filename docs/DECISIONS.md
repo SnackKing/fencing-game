@@ -1,0 +1,9 @@
+# Engineering log
+
+2026-12-20. Empty Git repository on Apple Silicon, macOS 26.6.2. Downloaded the official Godot 4.8 arm64 release and templates locally with SHA-256 verification. Blender 5.3.1 is an offline authoring tool. No C++ without a profile. Use typed GDScript and procedural art. Prefer a calibrated low-order beam over independent rigid links to bound cost and avoid unstable high-frequency modes. Open questions include mode count for flicks, torsion, full-speed deflection against cloth, hand positioning and human calibration of AI and input. Target 1080p60 on M1. Treat headless throughput separately from graphical performance.
+
+## Asset provenance and release
+
+The jacket, sleeves, forearms, breeches, socks, bib and visor come from original lofts in tools/kit.py, exported with Blender 5.3.1. Rebuild the same named meshes to replace them. The original icon is assets/mark.svg. The remaining geometry, shader patterns and noise/oscillator sounds are generated in project code. No downloaded characters, recordings, venue logos or licensed sporting marks are bundled. The local speech facility invokes the OS at runtime and redistributes no voice data. Its output is not spatialized. Godot engine and third-party notices are generated from the runtime and included with the builds. A formal commercial licensing review and release signing are pending.
+
+Godot 4.8 Mobile on M1 selected Metal. Project-local dependencies are ignored by Git. The first export with accented internal paths failed codesign verification. tools/sign-mac normalizes the executable and pack names, retains the accented display name and ad hoc signs the bundle. Release distribution will require developer signing and notarization.

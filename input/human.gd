@@ -1,0 +1,63 @@
+extends RefCounted
+const Command = preload("res://controllers/command.gd")
+var c := Command.new()
+var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_SHIFT,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_CTRL,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-4,"less":-5,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
+var down := {}
+var sensitivity := 1.0
+var stride := 0.36
+var depth := 0.74
+var wheel := 0.0
+var rapid := false
+
+static func code(e: InputEvent) -> int:
+	if e is InputEventKey: return e.keycode
+	if e is InputEventMouseButton: return -e.button_index
+	return 0
+
+func event(e: InputEvent) -> String:
+	if e is InputEventMouseMotion:
+		var delta: Vector2 = e.screen_relative*Vector2(1,-1)*sensitivity*0.0014
+		if down.has("hand"):
+			c.hand = (c.hand+delta).limit_length(0.32)
+		elif down.has("wrist"):
+			c.wrist = (c.wrist+delta).limit_length(0.55)
+		else:
+			c.aim = (c.aim+delta).clamp(Vector2(-1.4,-0.4),Vector2(1.4,2.4))
+		return ""
+	var k := code(e)
+	if not k or e.is_echo(): return ""
+	var action = keys.find_key(k)
+	if action == null: return ""
+	if not e.is_pressed():
+		down.erase(action)
+		return ""
+	down[action] = true
+	if action in ["forward","back","left","right","fleche","lunge","extend","bounce","duck","lean","away","more","less","retract"]: c.initiated = true
+	match action:
+		"lunge": c.lunge = true
+		"fleche": c.fleche = true
+		"more": wheel += 0.085
+		"less": wheel -= 0.085
+	return action
+
+func axis(a: String,b: String) -> float:
+	return float(down.has(a))-float(down.has(b))
+
+func sample(tick: int, current: float) -> Command:
+	c.tick = tick
+	var push := axis("extend","retract")
+	if push: c.extension = 1.0 if push>0 else 0.0
+	elif rapid: c.extension = current
+	rapid = push != 0
+	c.extension = clampf(c.extension+wheel,0,1)
+	c.speed = 3.7 if rapid else 1.15
+	wheel = 0
+	c.roll = clampf(c.roll+axis("supinate","pronate")*0.018,-1.5,1.5)
+	c.move = Vector2(axis("right","left"),axis("forward","back")).limit_length()
+	c.explosive = down.has("quick")
+	c.length = stride*(0.5 if down.has("short") else 1.0)
+	c.depth = 1.03 if c.explosive else depth
+	c.bounce = down.has("bounce")
+	c.duck = down.has("duck")
+	c.lean = axis("lean","away")
+	return c

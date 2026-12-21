@@ -1,0 +1,13 @@
+extends SceneTree
+func _initialize() -> void:
+	var f := FileAccess.open("res://build/NOTICES.txt",FileAccess.WRITE)
+	f.store_line(Engine.get_license_text())
+	for component in Engine.get_copyright_info():
+		f.store_line(component.name)
+		for part in component.parts:
+			f.store_line("\n".join(part.copyright))
+			f.store_line(part.license)
+	var texts := Engine.get_license_info()
+	for key in texts: f.store_line(key+"\n"+texts[key])
+	f.close()
+	quit()

@@ -1,0 +1,70 @@
+extends SceneTree
+const Main = preload("res://core/main.gd")
+const Prefs = preload("res://core/preferences.gd")
+const Human = preload("res://input/human.gd")
+const World = preload("res://simulation/world.gd")
+const AI = preload("res://ai/opponent.gd")
+const Recorder = preload("res://replay/recorder.gd")
+var checks := 0
+var errors := 0
+func check(ok: bool,description: String) -> void:
+	checks += 1
+	if not ok:
+		push_error(description)
+		errors += 1
+func _initialize() -> void:
+	call_deferred("exercise")
+func exercise() -> void:
+	var prefs := Prefs.new()
+	prefs.file = "user://integration.cfg"
+	prefs.data.hand = 1
+	prefs.keys.forward = KEY_UP
+	prefs.save()
+	var recalled := Prefs.new()
+	recalled.file = prefs.file
+	recalled.read()
+	check(recalled.data.hand==1 and recalled.keys.forward==KEY_UP,"config roundtrip")
+	var w := World.new()
+	for level in 6:
+		var bot := AI.new(level,2,false)
+		for i in 150:
+			var before := w.b.center
+			var c := bot.sample(i,w.b,w.a,0,60)
+			check(before==w.b.center and c.extension<=1,"AI only produces inputs")
+			if i<bot.delay: check(c.move==Vector2.ZERO,"perceptual latency")
+	var frozen := Recorder.new().snapshot(w,null)
+	var decoded: Dictionary = bytes_to_var(var_to_bytes(frozen))
+	check(decoded.bodies[1].points==w.b.w.points,"snapshot roundtrip")
+	var game := Main.new()
+	root.add_child(game)
+	check(game.menu.page=="Home","menu")
+	game.start(0,0)
+	var e := InputEventMouseButton.new()
+	e.button_index = 1
+	e.pressed = true
+	game._input(e)
+	for i in 180: game._physics_process(World.DT)
+	check(game.world.drills.hits[0]==1,"practice mouse input")
+	game.pause()
+	var tick := game.world.tick
+	game._physics_process(World.DT)
+	check(game.world.tick==tick,"pause freezes world")
+	game.resume()
+	game.restart()
+	check(game.world.tick==0,"reset")
+	game.start(-1,0)
+	for i in 820: game._physics_process(World.DT)
+	check(game.ref.phase=="Fence","command sequence")
+	game.record.destination = "user://integration.epee"
+	game.ref.rules.score = [14,8]
+	game.ref.rules.signal_hit(0,game.ref.elapsed_us)
+	for i in 790: game._physics_process(World.DT)
+	check(game.menu.page=="Results" and game.ref.rules.winner==0,"final touch and salute")
+	game.restart()
+	check(game.ref.rules.score==[0,0],"rematch")
+	game.home()
+	check(game.menu.page=="Home" and not game.active,"home")
+	print(checks," integration assertions, ",errors," failures")
+	game.queue_free()
+	await process_frame
+	quit(int(errors>0))

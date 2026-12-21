@@ -1,0 +1,68 @@
+extends Control
+var app
+var diagnostics := true
+var trail := PackedVector3Array()
+var clock := 0.0
+var flash := -1.0
+var lights := [false,false]
+const RED := Color("ff4052")
+const GREEN := Color("30e9ac")
+const ICE := Color("b4cfee")
+const PANEL := Color("06101ee8")
+
+func text_at(p: Vector2,s: String,font_size := 25,color := Color.WHITE,width := -1) -> void:
+	draw_string(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,font_size,color)
+func panel(x: float,y: float,w: float,h: float) -> void:
+	draw_rect(Rect2(x,y,w,h),PANEL)
+func _draw() -> void:
+	if not app or not app.world: return
+	var w = app.world.a.w
+	var mode: int = app.mode
+	if app.prefs.data.mask:
+		for s in [-1,1]:
+			for j in 9:
+				draw_arc(Vector2(960+s*164,540),1152-j*5,-PI,PI,128,Color(0.02,0.03,0.05,0.19),4.6)
+		for i in 16:
+			draw_rect(Rect2(0,i*2,1920,2),Color(0.015,0.025,0.04,0.65-i*0.04))
+	if mode<0:
+		var ref = app.ref
+		var r = ref.rules
+		panel(681,34,558,98)
+		var secs := ceili(maxf(0,ref.wait) if ref.phase=="Break" else r.remaining/1e6)
+		text_at(Vector2(871,89),"%d:%02d"%[secs/60,secs%60],42,Color.WHITE,178)
+		text_at(Vector2(871,117),"PERIOD  %d / 3"%r.period if r.priority<0 else ("PRIORITY   YOU" if r.priority==0 else "PRIORITY   AI"),17,ICE,178)
+		for i in 2:
+			var x := 681+i*379
+			var color := RED if i==0 else GREEN
+			draw_rect(Rect2(x,34,179,8 if not r.lights[i] else 96),Color(color,0.8))
+			text_at(Vector2(x,94),"%02d"%r.score[i],45,Color.WHITE,179)
+			text_at(Vector2(x,118),"YOU" if i==0 else app.bot.LEVELS[app.level].left(1)+"    /    AI",17,Color.WHITE,179)
+		if r.passive>0: text_at(Vector2(761,155),"P-RED",16,RED,398)
+		if ref.phase!="Fence" or ref.wait>0:
+			text_at(Vector2(660,202),ref.subtitle,36,Color.WHITE,600)
+			if ref.phase=="Break": text_at(Vector2(660,252),"Skip break  ·  "+app.menu.key_name(app.prefs.keys.skip),22,ICE,600)
+	else:
+		var drills = app.world.drills
+		panel(48,45,455,98)
+		text_at(Vector2(73,86),drills.NAMES[mode].to_upper(),26)
+		text_at(Vector2(73,119),"RESET  "+app.menu.key_name(app.prefs.keys.reset)+"      DATA  "+app.menu.key_name(app.prefs.keys.diagnostics)+"      PAUSE  ESC",18,ICE)
+		if mode<4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
+		if drills.time-drills.last<0.38:
+			draw_rect(Rect2(760,55,400,9),GREEN if lights[0] else RED)
+		if diagnostics:
+			var cam = app.camera
+			var prev := Vector2.ZERO
+			for point in trail:
+				if cam.is_position_behind(point): continue
+				var pos: Vector2 = cam.unproject_position(point)
+				if prev: draw_line(prev,pos,Color(0.36,0.91,1,0.53),2,true)
+				prev = pos
+			for p in [w.requested,w.tip()]:
+				if not cam.is_position_behind(p): draw_arc(cam.unproject_position(p),10,0,TAU,24,Color("ffc55c") if p==w.requested else GREEN,2.5,true)
+			panel(48,765,421,269)
+			var a = app.world.a
+			var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
+			var lines := ["POINT CONTROL     /     240 Hz","Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],"Flex   %.1f mm     Contact   %.1f N"%[w.beam.bend.length()*1000,w.contact],"Button   %.2f mm     %.1f N"%[w.button.travel*1000,w.button.force],"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]]
+			for i in lines.size(): text_at(Vector2(72,806+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
+			for foot in [a.front,a.rear]:
+				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)

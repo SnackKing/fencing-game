@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+engine="${GODOT:-.tools/Godot.app/Contents/MacOS/Godot}"
+if ! test -x "$engine"; then engine=godot; fi
+exec "$engine" --path "$PWD" "$@"

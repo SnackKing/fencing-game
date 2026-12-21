@@ -1,0 +1,224 @@
+extends Node3D
+const World = preload("res://simulation/world.gd")
+const Human = preload("res://input/human.gd")
+const AI = preload("res://ai/opponent.gd")
+const Referee = preload("res://referee/director.gd")
+const View = preload("res://rendering/athlete_view.gd")
+const Menu = preload("res://ui/menu.gd")
+const Command = preload("res://controllers/command.gd")
+const G = preload("res://rendering/geometry.gd")
+const Record = preload("res://replay/recorder.gd")
+var prefs := preload("res://core/preferences.gd").new()
+var arena := preload("res://rendering/arena.gd").new()
+var sound := preload("res://audio/mixer.gd").new()
+var overlay := preload("res://ui/overlay.gd").new()
+var camera := Camera3D.new()
+var menu: Menu
+var player: View
+var opponent: View
+var world: World
+var human := Human.new()
+var ref: Referee
+var bot: AI
+var target := Node3D.new()
+var record: Record
+var level := 0
+var mode := -1
+var cost := 0.0
+var seed_value := 0
+var last_call := -1
+var showcase := false
+var active := false
+var smooth_y := 1.62
+var quality := true
+var aim_yaw := 0.0
+var aim_pitch := -0.32
+var headless := DisplayServer.get_name()=="headless"
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	prefs.read()
+	Input.use_accumulated_input = false
+	add_child(arena)
+	add_child(sound)
+	camera.near = 0.023
+	add_child(camera)
+	player = View.new(true)
+	opponent = View.new()
+	add_child(player)
+	add_child(opponent)
+	add_child(target)
+	for i in 6:
+		var r := 0.175-i*0.031
+		var disc := G.rod(target,r,r,G.material(["142038","f1f5fa","263e58","f1f5fa","de483a","ffb74d"][i],0.12),64)
+		G.align_part(disc,Vector3.FORWARD*0.02,Vector3.BACK*i*0.0002)
+	G.box(target,Vector3(0,-0.832,-0.05),Vector3(0.043,1.64,0.05),arena.navy)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	overlay.app = self
+	layer.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu = Menu.new(self)
+	add_child(menu)
+	configure()
+	home()
+
+func configure() -> void:
+	var p := prefs.data
+	human.keys = prefs.keys
+	human.sensitivity = p.sensitivity
+	human.stride = p.stride
+	human.depth = p.depth
+	sound.volume = p.volume
+	AudioServer.set_bus_volume_db(0,linear_to_db(p.volume))
+	quality = bool(p.quality)
+	arena.lights[0].shadow_enabled = quality
+	get_viewport().msaa_3d = Viewport.MSAA_4X if quality else Viewport.MSAA_DISABLED
+	if not headless:
+		var requested: Vector2i = [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)][p.resolution]
+		if get_window().size!=requested: get_window().size = requested
+	if not showcase: camera.fov = p.fov
+
+func home() -> void:
+	active = false
+	showcase = true
+	overlay.visible = false
+	player.visible = false
+	opponent.visible = true
+	target.visible = false
+	ref = null
+	world = World.new()
+	for lamp in arena.lamps: lamp.material_override.emission_enabled = false
+	var c := Command.new()
+	c.aim = Vector2(0.13,1.56)
+	c.extension = 0.53
+	for i in 130: world.b.step(c,World.DT)
+	opponent.update(world.b)
+	camera.position = world.b.center+Vector3(1.17,1.25,2.68)
+	camera.fov = 43
+	camera.look_at(world.b.center+Vector3(-0.68,0.90,0))
+	menu.show_page("Home")
+
+func start(drill: int,rating: int) -> void:
+	level = rating
+	mode = drill
+	seed_value = randi()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var enemy_grip := rng.randf()>0.5
+	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
+	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
+	bot = AI.new(level,seed_value+7,enemy_grip)
+	ref = Referee.new(seed_value) if mode<0 else null
+	record = Record.new()
+	human = Human.new()
+	showcase = false
+	last_call = -1
+	configure()
+	overlay.trail.clear()
+	player.visible = true
+	opponent.visible = mode<0 or mode>=2
+	target.visible = not opponent.visible
+	aim_yaw = 0
+	aim_pitch = -0.32
+	resume()
+
+func restart() -> void:
+	start(mode,level)
+func resume() -> void:
+	menu.visible = false
+	overlay.visible = true
+	active = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func pause() -> void:
+	active = false
+	human.down.clear()
+	menu.show_page("Pause")
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active: pause()
+	if what==NOTIFICATION_WM_CLOSE_REQUEST: shutdown()
+
+func shutdown() -> void:
+	active = false
+	sound.shutdown()
+	# Give the mixer thread time to release the last playback references.
+	await get_tree().create_timer(0.18).timeout
+	get_tree().quit()
+
+func _input(e: InputEvent) -> void:
+	if not menu: return
+	if menu.visible and menu.waiting:
+		menu.capture(e)
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("ui_cancel"):
+		if active: pause()
+		elif menu.page=="Pause": resume()
+		elif menu.page in ["Settings","Controls"]: menu.done()
+		elif menu.page!="Home": home()
+		get_viewport().set_input_as_handled()
+		return
+	if not active: return
+	var action := human.event(e)
+	if action=="skip" and ref and ref.phase=="Break": ref.skip = true
+	if mode>=0:
+		if action=="reset": restart()
+		elif action=="diagnostics": overlay.diagnostics = not overlay.diagnostics
+
+func _physics_process(dt: float) -> void:
+	if not active: return
+	var before := Time.get_ticks_usec()
+	var c := human.sample(world.tick,world.a.w.extension)
+	var d := Command.new()
+	if ref:
+		if ref.phase=="Fence":
+			d = bot.sample(world.tick,world.b,world.a,ref.rules.score[1]-ref.rules.score[0],ref.rules.remaining/1e6)
+			ref.wait -= dt
+		ref.step(world,c,d)
+		record.append(world,ref,c,d)
+		if last_call!=ref.sequence:
+			last_call = ref.sequence
+			sound.call_ref(ref.subtitle)
+			if ref.phase=="Finished":
+				active = false
+				record.finish(world,ref)
+				menu.show_page("Results")
+	else:
+		d = world.drills.step(dt)
+		if mode==4: d = bot.sample(world.tick,world.b,world.a,0,180)
+		world.step(c,d)
+		if world.hits[0]>=0 or world.hits[1]>=0: overlay.lights = [world.hits[0]>=0,world.hits[1]>=0]
+	c.initiated = false
+	c.lunge = false
+	c.fleche = false
+	sound.update(world,dt)
+	cost = lerpf(cost,Time.get_ticks_usec()-before,0.04)
+
+func _process(dt: float) -> void:
+	if not active: return
+	player.update(world.a)
+	if opponent.visible: opponent.update(world.b)
+	else: target.position = world.drills.target.center
+	var head: Vector3 = world.a.joints.head+Vector3(0,0.027,-0.026)
+	smooth_y = lerpf(smooth_y,head.y,1-exp(-dt*(8 if prefs.data.reduced else 23)))
+	camera.position = Vector3(head.x,smooth_y,head.z)
+	var focus: Vector3 = world.b.joints.chest if opponent.visible else Vector3(0,1.24,-0.8)
+	var delta := focus-camera.position
+	var yaw := clampf(atan2(-delta.x,maxf(0.16,-delta.z)),-1.08,1.08)
+	var pitch := clampf(atan2(delta.y-0.21,maxf(1.3,-delta.z)),-0.52,-0.325)
+	if human.down.has("look"): pitch = -1.14
+	aim_yaw = move_toward(aim_yaw,yaw,dt*2.6)
+	aim_pitch = move_toward(aim_pitch,pitch,dt*2.0)
+	camera.rotation = Vector3(aim_pitch,aim_yaw,0)
+	if mode>=0:
+		overlay.trail.append(world.a.w.tip())
+		if overlay.trail.size()>28: overlay.trail.remove_at(0)
+	for i in arena.lamps.size():
+		var lit: bool = ref.rules.lights[i%2] if ref else (world.drills.time-world.drills.last<0.33 and overlay.lights[i%2])
+		var m: StandardMaterial3D = arena.lamps[i].material_override
+		m.emission_enabled = lit
+		if lit:
+			m.emission = overlay.RED if i%2==0 else overlay.GREEN
+			m.emission_energy_multiplier = 3
+	overlay.queue_redraw()

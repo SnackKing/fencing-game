@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cgi8t2fg0i85t"
+path="res://.godot/imported/forearm.obj-e59bfe5615c638654ec1c85196797393.mesh"
+
+[deps]
+
+files=["res://.godot/imported/forearm.obj-e59bfe5615c638654ec1c85196797393.mesh"]
+
+source_file="res://assets/forearm.obj"
+dest_files=["res://.godot/imported/forearm.obj-e59bfe5615c638654ec1c85196797393.mesh", "res://.godot/imported/forearm.obj-e59bfe5615c638654ec1c85196797393.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
