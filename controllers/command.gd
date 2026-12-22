@@ -12,6 +12,7 @@ var move := Vector2.ZERO
 var step_press := 0 # Signed leading edge, independent of a sustained direction.
 var explosive := false
 var bounce := false
+var bounce_press := false
 var length := 0.36
 var lunge := false
 var depth := 0.75

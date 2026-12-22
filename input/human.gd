@@ -11,14 +11,21 @@ var reverse_wheel := OS.get_name()=="macOS"
 var rapid := false
 var auto_center := false
 var pending_step := 0
+var pending_bounce := false
+var last_direction := 0
 
 func begin_exchange() -> void:
 	# Drop both held inputs and accumulated targets from the previous touch.
 	c = Command.new()
-	down.clear()
-	pending_step = 0
+	clear_keys()
 	rapid = false
 	wheel = 0
+
+func clear_keys() -> void:
+	down.clear()
+	pending_step = 0
+	pending_bounce = false
+	last_direction = 0
 
 static func code(e: InputEvent) -> int:
 	if e is InputEventKey: return e.keycode
@@ -55,8 +62,10 @@ func event(e: InputEvent) -> String:
 	if action in ["forward","back","left","right","fleche","lunge","extend","bounce","duck","lean","away","more","less","retract"]: c.initiated = true
 	match action:
 		"center_hand": c.hand = Vector2.ZERO
-		"forward": pending_step = 1
-		"back": pending_step = -1
+		"forward","back":
+			pending_step = 1 if action=="forward" else -1
+			last_direction = pending_step
+		"bounce": pending_bounce = true
 		"lunge": c.lunge = true
 		"fleche": c.fleche = true
 		"more": wheel += 0.085
@@ -79,13 +88,16 @@ func sample(tick: int, current: float) -> Command:
 	c.step_press = pending_step
 	pending_step = 0
 	var advance := axis("forward","back")
-	# Even a tap released between two physics ticks should take one step.
-	if not down.has("forward") and not down.has("back"): advance = c.step_press
+	# Overlapping keys use the latest press. Also keep taps entirely between ticks.
+	if down.has("forward") and down.has("back"): advance = last_direction
+	if c.step_press: advance = c.step_press
 	c.move = Vector2(axis("right","left"),advance).limit_length()
 	c.explosive = down.has("quick")
 	c.length = stride*(0.5 if down.has("short") else 1.0)
 	c.depth = 1.03 if c.explosive else depth
-	c.bounce = down.has("bounce")
+	c.bounce_press = pending_bounce
+	c.bounce = pending_bounce or down.has("bounce")
+	pending_bounce = false
 	c.duck = down.has("duck")
 	c.lean = axis("lean","away")
 	return c

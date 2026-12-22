@@ -43,3 +43,29 @@ On 2026-12-21, the native Mac run of `./tools/check` passed 317 simulation check
 - Two short W or S taps spaced 23 ticks apart finished two 0.36 m steps in 106 ticks. With 56 ticks between taps they finished in 145. A single short tap took a single step. Halt discarded pending footwork.
 - tests/blade_work.gd sends actual input events to a stationary partner with each hand and grip. A short horizontal sweep displaced the other point 62–72 mm and produced a higher peak force than the slower sweep. The isolated left-handed pistol test and Metal preview both read 16.2 N. During the forearm flick, a half-step, raised weapon hand, extension and sharp downward motion produced one activation over the guard. The same slower path missed. The original parry and sustained pressure tests passed.
 - Inspected the Practice menu, Blade work overlay and Settings in the native renderer. The refreshed app passed strict signature verification and a standalone headless launch. The Windows archive passed integrity checks. Mouse feel, real-world force calibration and Windows execution remain unverified.
+
+## Novice openings and arena rendering
+
+The native 2026-12-21 run of `./tools/check` passed 323 simulation checks and 1,372 integration assertions. The seeded B vs C bout still ended 10–15 at tick 32,725. The novice test covers the time to close from the starting lines, a visible preparation, committed aim, physical scoring, recovery and cancellation of an interrupted preparation.
+
+An additional comparison used the first contact of 24 openings, each starting in a new bout world with a right-handed pistol-grip player, 180 seconds and tied scores. For index i from 0 through 23, the bot used seed i+1, right hand for odd i and French grip when i modulo 3 was 1. The timing probe stopped on either valid tip depression, before referee lockout. With no player input the median first touch came at 6.09 s instead of 3.55 s before the change. For a second probe, 100 ticks after the gap between centres first dropped below 2.12 m, the player attempted one standard lunge with full extension aimed at (0.02, 1.25) m. This scored first in 22/24 openings against the revised U and 5/24 against the previous U. E was unchanged at 10/24. These trials measure only the scripted opening.
+
+For visual checks compare the home pose, Blade work from both hands, a close Attack drill lunge and the two graphics settings. Watch for loss of blade contrast, gaps at the elbows and knees, cuff clipping, foot contact and visible texture shimmer when advancing. Inspect the spectator banks during a lateral step.
+
+The final Metal Mobile run of `./tools/godot --disable-vsync --quit-after 650 --script tests/display.gd` on the M1 measured 5.436 ms median, 5.899 ms p95 and 6.112 ms p99 for 360 frames at a 1920 × 1080 render target. The physical window was 1920 × 918. This short run does not establish sustained performance on other machines.
+
+## Fencer proportions and balance
+
+On 2026-12-21, `./tools/check` passed 330 simulation checks and 1,372 integration assertions. The seeded B vs C match completed at 11–15 in 34,579 ticks. The moving targets can change the outcome of a bout. The 16/24/32-span benchmark measured 26/35/45 µs median. The 360-frame 1920 × 1080 Metal Mobile run on M1 with VSync disabled measured 8.415 ms median, 8.965 ms p95 and 9.558 ms p99.
+
+The balance tests exercise mirrored hand, toe and mask trajectories, both arm segment lengths, hand and mask target placement, continuous recovery and lead toe clearance. For a visual check, watch the menu guard, then run Attack drill and Blade work. Check the relaxed fingers in guard, opening back arm on a lunge, rotation of the jacket at the waist, mask pitch, and the return to flat feet. The separate side-view test camera is only used for inspection. The shipped game retains first-person play.
+
+## Glove and footwork, 2026-12-22
+
+Both `tools/godot --headless --script tests/run.gd` and the simulation stage of `tools/check` passed 405 checks. Integration passed 1,376 assertions. The B vs C bout reached 10–15 at tick 53,776. Median times for 16, 24 and 32 spans were 28, 38 and 49 µs.
+
+- Input checks cover an early, mid-step and late reversal in both directions, overlapping W/S presses, sub-tick taps, movement through a plant, two low bounds, a new direction during loading and flight, and a queued lunge on landing. At default length, taps separated by 23 ticks finished both steps in 97 ticks. A 56-tick interval finished in 124 ticks.
+- Added bouncing to the sustained contact matrix. All 40 combinations of action, hand, opponent hand and grip passed. During development, the first knee dip could lift the point just enough to release the mechanical stop on the low hip test. Easing the knee motion at the plants restored support without changing the blade or its release threshold.
+- Integration measures the palm, guard and bent cuff alignment at 31 rolls from −1.5 to +1.5 rad for each hand and grip. Maximum permitted displacement is 0.0001 m. This tests the attachment transforms. Visual inspection is still needed for the individual finger seams and large combined offsets. The side view was captured from simulated inputs at 20 frames/s for inspection. The game remains first-person.
+- An isolated 360-frame M1 Metal Mobile run at 1920 × 1080 with VSync off measured 7.120 ms median, 17.752 ms p95 and 21.157 ms p99. A second sample measured 7.560 ms median and 21.245 ms p99. The median improved over the preceding checkpoint but the longer frames exceeded the 16.67 ms budget for 60 fps. Recheck frame pacing during longer play.
+- The rebuilt Mac app passed strict ad hoc signature verification and a 20-frame standalone headless launch from outside the repository. The Windows x86-64 export passed ZIP verification. It has not been run on Windows.

@@ -11,9 +11,12 @@ Push the wheel forward to extend a little and pull it back to retract. If the di
 ## Footwork
 
 - **W/S** advance or retreat. After a lunge, choose W to recover forward or S to recover backward. Hold a direction for continuous steps. Stay lunged by leaving both released.
+- To check a step, tap the other direction while a foot is moving. An early tap brings the moving foot back before the stance fully opens. Hold the new direction to continue past the original guard. A press just before landing starts a new step at the plant.
 - Tap **W twice** or **S twice** for a double advance or retreat. Press the second time before the first step lands. Earlier taps produce a quicker pair. Release the second tap for exactly two steps, or keep holding to continue.
-- **A/D** move sideways. Hold **Ctrl** for explosive footwork, **Space** for bouncing or **X** for shorter steps.
-- **F** lunges. Use **Ctrl+F** for extra depth. You can switch to a deep lunge through the first 45% of the action. Tap F during a forward step to lunge when the step finishes.
+- **A/D** move sideways. Hold **Ctrl** for explosive footwork or **X** for shorter steps.
+- Hold **Space** for low rebounds. With Space held, tap **W** for one small bound forward, then **S** before you land to spring back. An airborne tap sets the next push-off. The last tap wins. Hold the direction for repeated bounds. Release Space and leave the direction keys up to settle after any requested bound.
+- For a tempo change, try **W**, then **S** about a tenth of a second later. After the check, double-tap **W** and press **F** as the rear foot comes in.
+- **F** lunges. Use **Ctrl+F** for extra depth. You can switch to a deep lunge through the first 45% of the action. Tap F during a step or bounce in either direction to lunge when you land.
 - **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche runs through two footfalls before braking. A held key only triggers once. Choose the passing lane and extend the arm yourself.
 - **C** ducks, **R/V** lean forward or back, and **Z** looks down.
 

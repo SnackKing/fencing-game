@@ -7,7 +7,7 @@ func run(test: Callable) -> void:
 	for hand in [-1,1]:
 		for enemy in [-1,1]:
 			for french in [true,false]:
-				for attack in ["walk","thrust","lunge","fleche"]:
+				for attack in ["walk","bounce","thrust","lunge","fleche"]:
 					press(test,World.new(2,hand,french,enemy),attack)
 
 # Continue to command an advance after the touch. Check the actual curve
@@ -23,10 +23,12 @@ func press(test: Callable,world: World,attack: String) -> void:
 	var max_load := 0.0
 	for i in 560:
 		c.tick = i
-		if i==120 and attack!="walk": c.extension = 1
+		if i==120 and attack not in ["walk","bounce"]: c.extension = 1
 		c.lunge = i==140 and attack=="lunge"
 		c.fleche = i==140 and attack=="fleche"
-		if i==250: c.move.y = 1
+		if i==250:
+			c.move.y = 1
+			c.bounce = attack=="bounce"
 		world.step(c,world.drills.step(World.DT))
 		if i==430: stop = a.center
 		if world.drills.hits[0]==0: continue
@@ -43,6 +45,7 @@ func press(test: Callable,world: World,attack: String) -> void:
 	test.call(a.stopped and w.load_contact.sag>0.10 and absf(max_load-w.cfg.max_shortening)<0.0001,
 			"blade bows up to stop "+label)
 	test.call(stop.distance_to(a.center)<0.002,"holding forward cannot creep past stop "+label)
+	c.bounce = false
 	c.move.y = 0 if attack=="thrust" else -1
 	c.extension = 0
 	for i in 160:

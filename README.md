@@ -16,7 +16,7 @@ The local app is ad hoc signed. Windows users can extract **build/Project-Epee-W
 
 Choose **Practice → Precision**. Start with the pointer at rest, hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
 
-For beats and flicks choose **Practice → Blade work**. The drill shows the direction to sweep, peak blade force and point speed. Use **Shift + mouse** to position the hand and **middle-click** to center it. Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
+For beats and flicks choose **Practice → Blade work**. The drill shows the direction to sweep, peak blade force and point speed. Use **Shift + mouse** to position the hand and **middle-click** to center it. Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 
 ## Source and packaging
 

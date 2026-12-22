@@ -50,6 +50,7 @@ func exercise() -> void:
 	for i in rim.size():
 		spacing_error = maxf(spacing_error,absf(rim[i].distance_to(rim[i-1])-0.134*sin(PI/rim.size())))
 	check(rim.size()>=64 and spacing_error<0.000001,"circular 134 mm rolled rim")
+	check_glove(game.player.weapon)
 	game.start(0,0)
 	var e := InputEventMouseButton.new()
 	e.button_index = 1
@@ -116,3 +117,26 @@ func exercise() -> void:
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+# The palm and guard stay fixed to the weapon while the far end of the
+# glove follows the forearm, even when the hand's basis is reflected.
+func check_glove(view) -> void:
+	for hand in [-1.,1.]:
+		for french in [true,false]:
+			var actor := World.new(2,hand,french).a
+			var w := actor.w
+			var elbow: Vector3 = actor.joints.elbow
+			var glove: Node3D = view.glove
+			var worst := 0.
+			for i in range(-15,16):
+				w.roll = .1*i
+				w.update_frame()
+				view.update(w,elbow)
+				var q: Vector4 = glove.leather.get_shader_parameter("bend")
+				var bend := Quaternion(q.x,q.y,q.z,q.w)
+				var cuff := glove.transform*(bend*(Vector3.BACK*.225))
+				var expected := w.palm+(elbow-w.palm).normalized()*.225
+				worst = maxf(worst,cuff.distance_to(expected))
+				worst = maxf(worst,glove.position.distance_to(w.palm))
+				worst = maxf(worst,view.bowl.position.distance_to(w.guard))
+			check(worst<.0001,"hand, cuff and guard across roll, hand %s French %s"%[hand,french])

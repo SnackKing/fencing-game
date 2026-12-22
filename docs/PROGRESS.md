@@ -31,3 +31,25 @@ Native validation passed 282 simulation checks and 1,332 integration assertions,
 Middle-click centers the hand and Settings optionally centers it on modifier release. The input controllers start each exchange with fresh commands. The flèche carries speed through both footfalls and can start from the leading foot plant. W/S double taps preserve the timing of the second press. A bounded wrist response now drives fast swings. The switch uses the final blade segment and available axial travel. Practice → Blade work presents a repeatable opponent with peak speed and impact measurements.
 
 The native suite passed 317 simulation checks and 1,336 integration assertions. Both grips and both hands produced physical beats and forearm flicks in controlled trials. The seeded bout finished 10–15. The updated signed Mac build started independently. Windows was cross-exported and archive-tested only. Next, playtest different mouse sensitivities, double-step timing, blade response and the new drill with a fencer. See TESTING.md for measurements and limitations.
+
+## 2026-12-21 · Novice pacing and visual detail
+
+Novice now takes measured steps, prepares visibly and leaves openings after an attack. It uses the same physical commands as the other five ratings. In 24 seeded openings against an idle player, median time to first contact that closed a tip switch increased from 3.55 to 6.09 seconds. Human difficulty calibration is still needed.
+
+Continuous sleeves and breeches deform with the existing joints. The kit has fabric, stitching, mask wire, fitted shoes and glove details. The arena adds a static generated audience, boards, lighting and floor materials. The visual model retains a few visible intersections at the shoulders and hips in extreme poses. Clothes follow the rig without a separate cloth simulation.
+
+Native validation passed 323 simulation checks and 1,372 integration assertions. The B vs C bout still finished 10–15 at tick 32,725. On the M1, 360 frames at a 1920 × 1080 render target with VSync off took 5.44 ms median and 6.11 ms at p99. Reviewed home, bout, Blade work and lunge views in Metal. The local Mac build passed strict ad hoc signature verification and a standalone headless start. The Windows ZIP passed its integrity check. Windows play remains untested.
+
+## 2026-12-21 · Fencer proportions and balance
+
+Replaced the spherical mask backing and rigid jacket with a layered mask, padded bib, sculpted garment and two appearance variants. Articulated fingers open as the free arm extends, then relax in guard. Breathing, shoulder rotation, head inclination and foot roll respond to the moving stance. The menu fencer also moves in guard. The mask, free hand and feet have corresponding moving targets.
+
+The native suite passed 330 simulation checks and 1,372 integration assertions. The seeded B vs C bout ended 11–15 at tick 34,579. Reviewed first-person and side views through guard, lunge and recovery. The 1080p Metal benchmark ran at 8.415 ms median and 9.558 ms p99. The ad hoc signed Mac build launched independently. The Windows ZIP passed an integrity check. Windows play and human assessment remain open. The garment sections can still overlap in deep poses, and the fingers use a shared contact volume.
+
+## 2026-12-22 · White uniforms, glove and footwork
+
+Replaced the segmented glove with a shaped hand and gauntlet, curved fingers, leather reinforcement and a wrist that turns with the forearm. Removed the colored panels, wristbands and shoe stripes. Replaced the crowd image with defocused, faceless spectators and dim aisle lights.
+
+A W/S reversal can check the step on the support leg. Consecutive steps carry speed through the plant. A low bounce travels half a step, accepts a new direction for landing and can lead into an attack. A default step takes 63 ticks and a standard bounce takes 46 ticks at 240 Hz. These are playtest values. Both athletes use the same model.
+
+The final headless run passed 405 checks and 1,376 integration assertions. The seeded match finished 10–15 at tick 53,776. Inspected both grips, both hands and a side-view sequence through check, rebound, double advance, lunge and retreat. The Mac app passed strict signature verification and launched independently. The Windows archive passed integrity checks. Windows gameplay and feedback from an experienced player remain open. The glove uses a fixed finger pose and a shared hand target. The crowd stays still. Tail frame times varied more than on the prior build. See TESTING.md.

@@ -1,6 +1,5 @@
 extends RefCounted
 ## Local +Z runs from the point toward the wrist. All profile dimensions in m.
-const G = preload("res://rendering/geometry.gd")
 
 # Revolve the shell from the blade socket, around the rolled edge and back
 # through the concave inside. Shared rings keep highlights smooth at the lip.
@@ -38,33 +37,3 @@ static func bell() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
-
-# Padded leather with contrasting panels, a dotted grip and curled fingers.
-# Model once in grip space so that wrist rotation carries the whole hand.
-static func glove(parent: Node3D) -> Node3D:
-	var hand := Node3D.new()
-	parent.add_child(hand)
-	var rubber := grip_material(0)
-	var back := grip_material(1)
-	var thumb := grip_material(2)
-	var fingers := grip_material(3)
-	pad(hand,Vector3(0.005,0,0.036),Vector3(0.096,0.111,0.126),back)
-	for i in 4:
-		var y := 0.03-i*0.021
-		var z := -0.008+i*0.007
-		var width := 0.024 if i<3 else 0.022
-		pad(hand,Vector3(0.014,y,z),Vector3(0.067,width,0.05),fingers)
-		pad(hand,Vector3(-0.018,y,z+0.008),Vector3(0.033,width,0.052),rubber,-0.55)
-	pad(hand,Vector3(-0.023,0.037,0.02),Vector3(0.045,0.045,0.115),thumb,-0.26)
-	return hand
-
-static func grip_material(panel: int) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://rendering/grip.gdshader")
-	m.set_shader_parameter("panel",panel)
-	return m
-
-static func pad(parent: Node3D,p: Vector3,size: Vector3,mat: Material,yaw := 0.0) -> void:
-	var piece := G.oval(parent,size,mat)
-	piece.position = p
-	piece.rotation.y = yaw

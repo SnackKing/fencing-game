@@ -24,8 +24,8 @@ static func box(parent: Node, pos: Vector3, size: Vector3, mat: Material) -> Mes
 
 static func oval(parent: Node, size: Vector3, mat: Material) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
-	mesh.radial_segments = 24
-	mesh.rings = 12
+	mesh.radial_segments = 40
+	mesh.rings = 22
 	var node := put(parent,mesh,mat)
 	node.scale = size
 	return node

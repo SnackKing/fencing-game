@@ -28,6 +28,7 @@ var cost := 0.0
 var seed_value := 0
 var last_call := -1
 var showcase := false
+var showcase_pose := Command.new()
 var active := false
 var smooth_y := 1.62
 var quality := true
@@ -91,11 +92,12 @@ func home() -> void:
 	target.visible = false
 	ref = null
 	world = World.new()
+	opponent.style(true)
 	for lamp in arena.lamps: lamp.material_override.emission_enabled = false
-	var c := Command.new()
-	c.aim = Vector2(0.13,1.56)
-	c.extension = 0.53
-	for i in 130: world.b.step(c,World.DT)
+	showcase_pose.aim = Vector2(0.13,1.56)
+	showcase_pose.extension = 0.53
+	showcase_pose.lean = .24
+	for i in 130: world.b.step(showcase_pose,World.DT)
 	opponent.update(world.b)
 	camera.position = world.b.center+Vector3(1.17,1.25,2.68)
 	camera.fov = 43
@@ -112,6 +114,7 @@ func start(drill: int,rating: int) -> void:
 	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
+	opponent.style((mode>=0 and mode!=4) or (seed_value & 1)==1)
 	ref = Referee.new(seed_value) if mode<0 else null
 	record = Record.new()
 	human = Human.new()
@@ -135,8 +138,7 @@ func resume() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func pause() -> void:
 	active = false
-	human.down.clear()
-	human.pending_step = 0
+	human.clear_keys()
 	if human.auto_center: human.c.hand = Vector2.ZERO
 	menu.show_page("Pause")
 func _notification(what: int) -> void:
@@ -171,6 +173,14 @@ func _input(e: InputEvent) -> void:
 		elif action=="diagnostics": overlay.diagnostics = not overlay.diagnostics
 
 func _physics_process(dt: float) -> void:
+	if showcase:
+		showcase_pose.tick += 1
+		var cycle := world.b.balance.cycle
+		showcase_pose.lean = .24+.047*sin(cycle)
+		showcase_pose.extension = .53+.035*sin(cycle-.7)
+		showcase_pose.aim = Vector2(.13+.029*sin(cycle*2.),1.56+.028*cos(cycle))
+		world.b.step(showcase_pose,dt)
+		return
 	if not active: return
 	var before := Time.get_ticks_usec()
 	var c := human.sample(world.tick,world.a.w.extension)
@@ -203,6 +213,9 @@ func _physics_process(dt: float) -> void:
 	cost = lerpf(cost,Time.get_ticks_usec()-before,0.04)
 
 func _process(dt: float) -> void:
+	if showcase:
+		opponent.update(world.b)
+		return
 	if not active: return
 	player.update(world.a)
 	if opponent.visible: opponent.update(world.b)

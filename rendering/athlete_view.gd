@@ -1,60 +1,63 @@
 extends Node3D
 const G = preload("res://rendering/geometry.gd")
+const Cut = preload("res://rendering/tailoring.gd")
 const Body = preload("res://simulation/biomechanics/athlete.gd")
-var cloth := G.material("e1e7ee")
-var white := G.material("f6f8fa")
-var black := G.material("101b26")
-var accent := G.material("294fa1")
+const Uniform = preload("res://rendering/uniform.gd")
 var weapon := preload("res://rendering/weapon_view.gd").new()
-var parts := []
-var spheres := {}
-var jacket: Node3D
-var mask: Node3D
-var bib: Node3D
-var trim: Node3D
-var piping: Node3D
-var hips: Node3D
+var jacket := G.put(self,Uniform.jacket(),Cut.textile(Cut.TORSO))
+var hood := preload("res://rendering/fencing_mask.gd").new()
+var hips := G.put(self,Uniform.breeches(),G.material("c7ced3"))
+var belt := Uniform.belt(self)
+var arms := []
+var legs := []
+var shoes := []
+var hand := preload("res://rendering/free_hand.gd").new()
 
 func _init(first_person := false) -> void:
 	add_child(weapon)
-	jacket = G.put(self,load("res://assets/jacket.obj"),cloth)
-	mask = G.put(self,load("res://assets/visor.obj"),ShaderMaterial.new())
-	mask.material_override.shader = preload("res://rendering/mesh.gdshader")
-	bib = G.put(self,load("res://assets/bib.obj"),white)
-	trim = G.oval(self,Vector3(0.278,0.358,0.258),black)
-	piping = G.rod(self,0.19,0.19,accent)
-	for item in [mask,bib,trim]: item.visible = not first_person
-	for row in [["shoulder","elbow",0.079,0.061],["elbow","hand",0.062,0.043],["free","off_elbow",0.079,0.059],["off_elbow","off",0.061,0.041]]:
-		var arm := "sleeve" if row[0] in ["shoulder","free"] else "forearm"
-		parts.append([G.put(self,load("res://assets/"+arm+".obj"),cloth),row[0],row[1]])
-	for s in ["f","b"]:
-		parts.append([G.put(self,load("res://assets/breeches.obj"),white),s+"hip",s+"knee"])
-		parts.append([G.put(self,load("res://assets/sock.obj"),cloth),s+"knee",s+"ankle"])
-		parts.append([G.rod(self,0.058,0.047,white),s+"ankle",s+"toe"])
-		parts.append([G.rod(self,0.056,0.049,black),s+"ankle",s+"toe",true])
-	for key in ["shoulder","free","elbow","off_elbow","off","fknee","bknee","ftoe","btoe","fankle","bankle"]:
-		var d := 0.16 if key in ["shoulder","free"] else (0.135 if key.contains("knee") else 0.112)
-		spheres[key] = G.oval(self,Vector3.ONE*d,white if key!="off" else G.material("af8466"))
-	if first_person:
-		spheres.shoulder.visible = false
-		spheres.free.visible = false
-		jacket.visible = false
-	hips = G.oval(self,Vector3(0.429,0.27,0.31),white)
+	add_child(hood)
+	add_child(hand)
+	hood.visible = not first_person
+	jacket.visible = not first_person
+	var sleeve := Cut.sleeve()
+	var breeches := Cut.leg()
+	for i in 2:
+		arms.append(G.put(self,sleeve,Cut.textile(Cut.ARM)))
+		legs.append(G.put(self,breeches,Cut.textile(Cut.LEG)))
+		shoes.append(Cut.shoe(self))
+	for item in arms+legs:
+		item.custom_aabb = AABB(-Vector3.ONE*.69,Vector3.ONE*1.38)
+
+	style(not first_person)
+
+# Presentation only. Both outfits fit the same reach and scoring geometry.
+func style(tied: bool) -> void:
+	hood.style(tied)
+	hand.skin.albedo_color = Color("965f48") if tied else Color("724535")
+	hand.nail.albedo_color = Color("bd7d66") if tied else Color("995f4b")
 
 func update(body: Body) -> void:
 	var j := body.joints
 	weapon.update(body.w,j.elbow)
-	for part in parts:
-		var shift := Vector3.DOWN*0.013 if part.size()>3 else Vector3.ZERO
-		G.align_part(part[0],j[part[1]]+shift,j[part[2]]+shift)
-	for key in spheres: spheres[key].position = j[key]
-	var basis_body := Basis(Vector3.UP,(PI if body.side>0 else 0.0)+body.hand*0.43)
-	jacket.transform = Transform3D(Basis(Quaternion(Vector3.UP,(j.chest-j.hip).normalized()))*basis_body,j.hip)
-	G.align_part(piping,j.hip+Vector3.UP*0.025,j.hip+Vector3.UP*0.043)
-	piping.scale.z *= 0.82
-	piping.rotation.y = body.hand*0.43
-	mask.transform = Transform3D(Basis(Vector3.UP,PI if body.side>0 else 0.0),j.head)
-	bib.transform = mask.transform
-	trim.position = j.head-body.forward*0.04
-	hips.position = j.hip-Vector3.UP*0.042
-	hips.rotation.y = body.hand*0.78
+	hand.fit(body)
+	Cut.fit(arms[0],j.shoulder,j.elbow,j.hand.lerp(j.elbow,.34),j.chest)
+	Cut.fit(arms[1],j.free,j.off_elbow,j.off.lerp(j.off_elbow,.19),j.chest)
+	Cut.fit(legs[0],j.fhip,j.fknee,j.fankle,j.hip)
+	Cut.fit(legs[1],j.bhip,j.bknee,j.bankle,j.hip)
+	Cut.plant(shoes[0],j.fankle,j.ftoe)
+	Cut.plant(shoes[1],j.bankle,j.btoe)
+	var yaw := PI if body.side>0 else 0.0
+	var chest: Vector3 = (j.shoulder+j.free)*.5+body.forward*(.011+.028*body.balance.drive)
+	var waist: Vector3 = j.hip-body.forward*.019*body.balance.drive
+	var back: Vector3 = chest-waist
+	var turn: float = atan2((j.shoulder-j.free).dot(body.forward),(j.shoulder-j.free).dot(body.lateral))
+	var basis_body := Basis(Vector3.UP,yaw+body.hand*turn)
+	var spine := Basis(Quaternion(Vector3.UP,back.normalized()))*basis_body
+	jacket.transform = Transform3D(spine*Basis.from_scale(Vector3(1,back.length()/.55,1)),waist)
+	jacket.material_override.set_shader_parameter("twist",body.hand*(.935-turn))
+	jacket.material_override.set_shader_parameter("breath",body.balance.breath)
+	jacket.material_override.set_shader_parameter("hand",body.hand)
+	hips.position = j.hip
+	hips.rotation.y = yaw+body.hand*.935
+	belt.transform = hips.transform.scaled_local(Vector3(body.hand,1,1))
+	if hood.visible: hood.fit(body)

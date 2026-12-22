@@ -23,3 +23,25 @@ Keep Shift adjustments in place by default so the player can maintain opposition
 Discard previous movement and weapon requests at Halt and the handoff to live fencing. Keep the referee’s physical walk and recovery. The AI clears its delayed pose queue between exchanges while retaining its style and learned habits. The double step uses a signed press edge in the shared command. A held key alone continues at normal cadence.
 
 The Blade work partner presents a repeatable line and mirrors the player's handedness. Beats and flicks arise from wrist dynamics, flexible displacement and physical contact. No action button, target selection or scoring exception is involved.
+
+## Novice timing and athlete rendering
+
+U uses the same fencer and weapon commands as E through A. Its delayed view is 138 ticks old at minimum, about 575 ms. The bot estimates horizontal distance, waits between steps, presents its point for 90–132 ticks, then finishes on the line selected during preparation. A missed attack leaves 170–242 ticks to regroup after the finish. These are gameplay estimates. An advancing opponent can still run onto the point during preparation. No change to scoring, contact or athlete capability.
+
+The original Blender jacket, bib and visor remain in use. The sleeve, forearm, breeches and sock OBJ files are retained as source references. Their runtime replacements in rendering/tailoring.gd are continuous sections skinned around the simulated elbow and knee positions. The shaders only change the display. The shoes, glove cuff, steel shading, lighting, boards and rails are also original procedural work.
+
+The first spectator bank and the white cloth detail in assets/fabric.png were created specifically for this project with OpenAI image generation on 2026-12-21. Only the fabric remains in the game. The fabric texture was generated without a branded reference. There are no network requests at runtime.
+
+## Fencer posture and anatomy
+
+Use the supplied side-on competition photo as a pose and tailoring reference. The new masks, hair, exposed hands, jacket and fastenings are original meshes built in Godot. The photo and its venue marks are not included in the game. Two cosmetic variants share all physical dimensions. The bout seed selects the opponent appearance independently of the AI's command stream.
+
+Solve the free arm at the physics rate. Derive its reach from foot separation, lean and forward velocity, then use the same two-link inverse kinematics as the weapon arm. Move the mask, toe and free-hand scoring targets with their respective landmarks. Keep the camera on the eye landmark and preserve weapon-arm control. Suppress idle breathing on the stationary mannequin and Blade work partner. The jacket twists between the shoulders and pelvis, and the head inclines during a drive. All these offsets and timings are artistic or biomechanical estimates.
+
+## White kit, wrist rotation and short footwork
+
+Use the supplied close-up as a reference for the neutral leather, folded edge, wrist seams and long gauntlet. Build the glove in the weapon frame. Rotate the wrist sections progressively onto the forearm and leave the grip end fixed. The fingers sweep around the handle, with a different hand angle on a straight French grip. This replaces the earlier colored glove. The weapon, scoring targets and contact rules are unchanged. The arena now draws static, softly lit silhouettes, rows of seats and aisle lamps in a shader with no faces or audience image.
+
+The [Olympic replay around 8:51](https://www.youtube.com/watch?v=j8BWUpctZX4&t=531s) informed the short probing step, low changes of direction and quick return to guard. Durations, distances and the knee dip are gameplay estimates. The timing was not extracted using motion capture and is independent of FIE requirements.
+
+Use the same 240 Hz motion model for both athletes. The default 0.36 m step takes 63 ticks at rest. A reversal brakes on the supporting leg, then follows the existing path back to guard. The last 0.024 s of a step is committed to the plant. Carry speed between same-direction steps when the next command is known before deceleration. Space produces a low bound over half the configured step distance. A direction pressed during flight selects the next push-off. A lunge or flèche takes precedence at landing.

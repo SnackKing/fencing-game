@@ -23,6 +23,7 @@ func _init(mode := -1,hand := 1.0,french := false,enemy := 1.0,grip := false) ->
 		drills = Drills.new(mode)
 		drills.place(a,b)
 		if mode==2 or mode==Drills.BLADE_WORK:
+			b.balance.stationary = true
 			# Settle the stationary partner and both arms before first contact.
 			# Otherwise opposite hands spawn overlapping before aim settles.
 			var neutral := Command.new()

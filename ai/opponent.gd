@@ -11,6 +11,8 @@ var next := 0
 var history := []
 var c := Command.new()
 var attack_until := 0
+var planned_lunge := false
+var reset_until := 0
 var habit := 0.0
 var previous := false
 var objective := "Measure"
@@ -21,7 +23,7 @@ func _init(rating: int,seed_value: int,french: bool) -> void:
 	rng.seed = seed_value
 	style = rng.randi_range(0,5)
 	if style==4 and not french: style = 2
-	delay = [102,87,74,62,52,42][level]
+	delay = [138,87,74,62,52,42][level]
 
 func begin_exchange() -> void:
 	# Keep learned habits and style. Old visual samples and motor commands expire.
@@ -29,6 +31,9 @@ func begin_exchange() -> void:
 	c = Command.new()
 	next = 0
 	attack_until = 0
+	planned_lunge = false
+	reset_until = 0
+	objective = "Measure"
 	previous = false
 
 func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -> Command:
@@ -41,6 +46,7 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	if tick<next or tick-history[0][0]<delay: return c
 	while history.size()>1 and tick-history[1][0]>=delay: history.pop_front()
 	var obs: Array = history[0]
+	if level==0: return novice(tick,body,obs[1])
 	next = tick+rng.randi_range(22-level*3,42-level*4)
 	var chest: Vector3 = obs[1]
 	var guard: Vector3 = obs[2]
@@ -96,4 +102,42 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	var sigma := 0.16-level*0.025
 	error = error.lerp(Vector2(rng.randfn(0,sigma),rng.randfn(0,sigma)),0.72)
 	c.aim = Vector2((target.x-body.center.x)*body.side,target.y)+error
+	return c
+
+# U fencers take one action at a time. Commit to the line they saw during
+# preparation, so a change of distance or a disengagement can fool them.
+func novice(tick: int,body: Athlete,chest: Vector3) -> Command:
+	next = tick+rng.randi_range(49,73)
+	c.move = Vector2.ZERO
+	if objective=="Prepare":
+		objective = "Attack"
+		c.lunge = planned_lunge
+		c.extension = 1
+		attack_until = tick+rng.randi_range(95,122)
+		next = attack_until
+		reset_until = attack_until+rng.randi_range(170,242)
+		return c
+	c.extension = 0.24
+	# Let the point drift out of line between attempts.
+	c.aim = Vector2(body.hand*0.24,1.06)
+	if body.phase=="lunged":
+		objective = "Recover"
+		c.move.y = -1
+		return c
+	if tick<reset_until or body.phase!="ready":
+		objective = "Regroup"
+		return c
+	var distance := (chest-body.center).slide(Vector3.UP).length()+rng.randfn(0,0.16)
+	var reach := 2.04 if style==0 else 1.95
+	objective = "Measure"
+	if distance>reach:
+		c.length = rng.randf_range(0.255,0.36)
+		c.move.y = 1
+	elif rng.randf()<0.58:
+		objective = "Prepare"
+		c.extension = 0.56
+		c.aim = Vector2((chest.x-body.center.x)*body.side+rng.randfn(0,0.21),chest.y-0.14+rng.randfn(0,0.19))
+		planned_lunge = distance>1.45
+		c.depth = clampf(distance-1.05,0.48,0.88)
+		next = tick+rng.randi_range(90,132)
 	return c
