@@ -13,6 +13,9 @@ var arena := preload("res://rendering/arena.gd").new()
 var sound := preload("res://audio/mixer.gd").new()
 var overlay := preload("res://ui/overlay.gd").new()
 var camera := Camera3D.new()
+var review := preload("res://replay/touch_replay.gd").new()
+var review_ui := preload("res://ui/replay_view.gd").new()
+var live_camera := Transform3D.IDENTITY
 var menu: Menu
 var player: View
 var opponent: View
@@ -60,6 +63,8 @@ func _ready() -> void:
 	layer.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(review_ui)
+	review_ui.skip.pressed.connect(finish_review)
 	menu = Menu.new(self)
 	add_child(menu)
 	configure()
@@ -81,10 +86,12 @@ func configure() -> void:
 	if not headless:
 		var requested: Vector2i = [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)][p.resolution]
 		if get_window().size!=requested: get_window().size = requested
-	if not showcase: camera.fov = p.fov
+	if not p.replays: finish_review()
+	if not showcase and not review.playing: camera.fov = p.fov
 
 func home() -> void:
 	active = false
+	finish_review()
 	showcase = true
 	overlay.visible = false
 	player.visible = false
@@ -92,7 +99,7 @@ func home() -> void:
 	target.visible = false
 	ref = null
 	world = World.new()
-	opponent.style(true)
+	opponent.set_skin(true)
 	for lamp in arena.lamps: lamp.material_override.emission_enabled = false
 	showcase_pose.aim = Vector2(0.13,1.56)
 	showcase_pose.extension = 0.53
@@ -105,6 +112,8 @@ func home() -> void:
 	menu.show_page("Home")
 
 func start(drill: int,rating: int) -> void:
+	finish_review()
+	sound.contact.reset()
 	level = rating
 	mode = drill
 	seed_value = randi()
@@ -114,7 +123,7 @@ func start(drill: int,rating: int) -> void:
 	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
-	opponent.style((mode>=0 and mode!=4) or (seed_value & 1)==1)
+	opponent.set_skin((seed_value & 1)==1)
 	ref = Referee.new(seed_value) if mode<0 else null
 	record = Record.new()
 	human = Human.new()
@@ -133,11 +142,14 @@ func restart() -> void:
 	start(mode,level)
 func resume() -> void:
 	menu.visible = false
-	overlay.visible = true
 	active = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	overlay.visible = not review.playing
+	if review.playing:
+		review_ui.present(review,camera,ref.rules.score,menu.key_name(prefs.keys.skip))
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if review.playing else Input.MOUSE_MODE_CAPTURED
 func pause() -> void:
 	active = false
+	review_ui.hide()
 	human.clear_keys()
 	if human.auto_center: human.c.hand = Vector2.ZERO
 	menu.show_page("Pause")
@@ -166,11 +178,39 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not active: return
+	if review.playing:
+		if e.is_pressed() and not e.is_echo() and Human.wheel_code(Human.code(e),human.reverse_wheel)==prefs.keys.skip:
+			finish_review()
+			get_viewport().set_input_as_handled()
+		return
 	var action := human.event(e)
 	if action=="skip" and ref and ref.phase=="Break": ref.skip = true
 	if mode>=0:
 		if action=="reset": restart()
 		elif action=="diagnostics": overlay.diagnostics = not overlay.diagnostics
+
+func begin_review() -> void:
+	if not prefs.data.replays or not review.begin(world,ref.rules.lights,ref.rules.score): return
+	live_camera = camera.transform
+	player.set_first_person(false)
+	arena.set_review(true)
+	sound.play_impact(review.current_impact())
+	human.begin_exchange()
+	resume()
+
+func finish_review() -> void:
+	var was_playing := review.playing
+	review.reset()
+	if not was_playing: return
+	review_ui.hide()
+	player.set_first_person(true)
+	arena.set_review(false)
+	camera.transform = live_camera
+	camera.fov = prefs.data.fov
+	human.begin_exchange()
+	if active:
+		overlay.show()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(dt: float) -> void:
 	if showcase:
@@ -182,11 +222,16 @@ func _physics_process(dt: float) -> void:
 		world.b.step(showcase_pose,dt)
 		return
 	if not active: return
+	if review.playing:
+		sound.play_impact(review.advance(dt))
+		if review.hold>=review.HOLD_SECONDS: finish_review()
+		return
 	var before := Time.get_ticks_usec()
 	var c := human.sample(world.tick,world.a.w.extension)
 	var d := Command.new()
+	var fencing := ref!=null and ref.phase=="Fence"
 	if ref:
-		if ref.phase=="Fence":
+		if fencing:
 			d = bot.sample(world.tick,world.b,world.a,ref.rules.score[1]-ref.rules.score[0],ref.rules.remaining/1e6)
 			ref.wait -= dt
 		ref.step(world,c,d)
@@ -196,6 +241,8 @@ func _physics_process(dt: float) -> void:
 			if ref.phase=="Halt" or ref.phase=="Fence":
 				human.begin_exchange()
 				bot.begin_exchange()
+			if ref.phase=="Fence": review.reset()
+			if ref.phase=="Decision": begin_review()
 			sound.call_ref(ref.subtitle)
 			if ref.phase=="Finished":
 				active = false
@@ -209,7 +256,9 @@ func _physics_process(dt: float) -> void:
 	c.initiated = false
 	c.lunge = false
 	c.fleche = false
-	sound.update(world,dt)
+	var impact := sound.update(world,dt,not ref or fencing)
+	if fencing and prefs.data.replays:
+		review.capture(world,ref.rules.lights,ref.rules.score,impact)
 	cost = lerpf(cost,Time.get_ticks_usec()-before,0.04)
 
 func _process(dt: float) -> void:
@@ -217,6 +266,13 @@ func _process(dt: float) -> void:
 		opponent.update(world.b)
 		return
 	if not active: return
+	if review.playing:
+		review.pose()
+		player.update(review.a)
+		opponent.update(review.b)
+		review.place_camera(camera,bool(prefs.data.reduced))
+		review_ui.queue_redraw()
+		return
 	player.update(world.a)
 	if opponent.visible: opponent.update(world.b)
 	else: target.position = world.drills.target.center

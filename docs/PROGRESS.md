@@ -53,3 +53,11 @@ Replaced the segmented glove with a shaped hand and gauntlet, curved fingers, le
 A W/S reversal can check the step on the support leg. Consecutive steps carry speed through the plant. A low bounce travels half a step, accepts a new direction for landing and can lead into an attack. A default step takes 63 ticks and a standard bounce takes 46 ticks at 240 Hz. These are playtest values. Both athletes use the same model.
 
 The final headless run passed 405 checks and 1,376 integration assertions. The seeded match finished 10–15 at tick 53,776. Inspected both grips, both hands and a side-view sequence through check, rebound, double advance, lunge and retreat. The Mac app passed strict signature verification and launched independently. The Windows archive passed integrity checks. Windows gameplay and feedback from an experienced player remain open. The glove uses a fixed finger pose and a shared hand target. The crowd stays still. Tail frame times varied more than on the prior build. See TESTING.md.
+
+## 2026-12-22 · Referee replay and blade sounds
+
+Removed the exposed hairstyle and adjusted the white jacket silhouette. Bouts now show a short side-view replay after a valid touch. The opponent’s point is highlighted, the final approach slows down and the scored area is labeled for each accepted hit. The player can click Skip replay, press Enter, or disable instant replay in Settings. Practice stays live.
+
+Replaced the repeating contact tone with distinct light taps, stronger strikes, sliding steel and hollow guard contacts. Slow motion reuses the recorded strike events. The new sounds are original estimates. The YouTube reference audio was unavailable for listening comparison.
+
+Passed 447 headless checks and 1,407 integration assertions. Inspected 16 scoring frames. The seeded bout finished 10–15 at tick 53,776. The rebuilt Mac app passed signature verification and a silent headless launch. The Windows archive passed its integrity test. Windows play, listening evaluation and occasional visual occlusion of a scoring point remain open. See TESTING.md.

@@ -1,13 +1,23 @@
 extends Node3D
 const G = preload("res://rendering/geometry.gd")
 var lamps := []
+var signals := Node3D.new()
+var signs: Array[Label3D] = []
+
 var cold := G.material("c7d9ed",0,1.25)
 var blue := G.material("508cdb",0,0.8)
 var navy := G.material("0e1829",0.12)
 var line := G.material("eff6ff",0.1,0.23)
 var strip := ShaderMaterial.new()
 var lights := []
+
+func set_review(enabled: bool) -> void:
+	# Keep the blades clear of both scoring posts and bright fascia text.
+	signals.visible = not enabled
+	for sign in signs: sign.visible = not enabled
+
 func _init() -> void:
+	add_child(signals)
 	strip.shader = preload("res://rendering/strip.gdshader")
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -80,16 +90,16 @@ func _init() -> void:
 			bank.rotation.y = (PI/2 if not end else 0.0)+(PI if s<0 else 0.0)
 			bank.position = Vector3(0,0,s*12) if end else Vector3(s*8.6,0,0)
 			stands(bank,end,s<0)
-		var post := G.rod(self,.041,.038,G.material("425367",.65),32)
+		var post := G.rod(signals,.041,.038,G.material("425367",.65),32)
 		G.align_part(post,Vector3(s*2.8,-.49,0),Vector3(s*2.8,1.4,0))
-		G.box(self,Vector3(s*2.8,1.44,0),Vector3(.139,.185,.69),navy)
+		G.box(signals,Vector3(s*2.8,1.44,0),Vector3(.139,.185,.69),navy)
 		for i in 2:
 			var center := Vector3(s*2.8,1.45,(i-.5)*.332)
-			var lamp := G.rod(self,.072,.072,G.material("344356",.22),32)
+			var lamp := G.rod(signals,.072,.072,G.material("344356",.22),32)
 			G.align_part(lamp,center-Vector3.BACK*.151,center+Vector3.BACK*.151)
 			lamp.position.y += .066
 			for edge in [-1,1]:
-				G.box(self,center+Vector3.BACK*(edge*.152),Vector3(.148,.21,.016),navy)
+				G.box(signals,center+Vector3.BACK*(edge*.152),Vector3(.148,.21,.016),navy)
 			lamps.append(lamp)
 
 # The seating inclines away from the piste. Railings, boards and the
@@ -126,6 +136,7 @@ func stands(bank: Node3D,end: bool,mirror: bool) -> void:
 		sign.outline_size = 0
 		sign.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		bank.add_child(sign)
+		signs.append(sign)
 	G.box(bank,Vector3(0,5.92,3.14),Vector3(36,1.14,1.32),navy)
 	G.box(bank,Vector3(0,5.39,2.46),Vector3(36,0.023,0.05),blue)
 	for i in range(-5,6):

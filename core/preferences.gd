@@ -1,5 +1,5 @@
 extends RefCounted
-var data := {"hand":0,"grip":0,"sensitivity":1.0,"auto_center":0,"reverse_wheel":int(OS.get_name()=="macOS"),"stride":0.36,"depth":0.74,"fov":73.0,"mask":1,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
+var data := {"hand":0,"grip":0,"sensitivity":1.0,"auto_center":0,"reverse_wheel":int(OS.get_name()=="macOS"),"stride":0.36,"depth":0.74,"fov":73.0,"replays":1,"mask":1,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
 var keys := preload("res://input/human.gd").new().keys
 var file := "user://settings.cfg"
 

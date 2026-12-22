@@ -1,15 +1,17 @@
 extends Node3D
+
+const Contact = preload("res://audio/blade_contact.gd")
+var contact := Contact.new()
 var clips := {}
 var voice := ""
-var last_ring := -1.0
-var elapsed := 0.0
 var volume := 0.65
 var ambient: AudioStreamPlayer3D
 func _ready() -> void:
 	if DisplayServer.get_name()=="headless": return
 	var voices := DisplayServer.tts_get_voices_for_language("fr")
 	if voices.size(): voice = voices[0]
-	for spec in [["steel",1360,0.31,0.12],["slide",3800,0.13,0.76],["guard",760,0.38,0.18],["tip",2950,0.04,0.6],["step",112,0.12,0.52],["lunge",87,0.19,0.41],["cross",98,0.22,0.57],["cloth",195,0.15,0.98],["breath",127,0.68,1.0],["box",510,0.53,0.01],["crowd",54,3.4,1.0]]:
+	clips = preload("res://audio/steel.gd").bank()
+	for spec in [["tip",2950,0.04,0.6],["step",112,0.12,0.52],["lunge",87,0.19,0.41],["cross",98,0.22,0.57],["cloth",195,0.15,0.98],["breath",127,0.68,1.0],["box",510,0.53,0.01],["crowd",54,3.4,1.0]]:
 		clips[spec[0]] = synth(spec[1],spec[2],spec[3])
 	clips.crowd.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	clips.crowd.loop_end = clips.crowd.data.size()/2
@@ -49,23 +51,28 @@ func play(key: String,where: Vector3,db: float,pitch := 1.0) -> AudioStreamPlaye
 func call_ref(text: String) -> void:
 	if voice and volume>0 and text in ["En garde !","Prêts ?","Allez !","Halte !"]:
 		DisplayServer.tts_speak(text,voice,int(90*volume),0.92,1.2,0,true)
-func update(world,dt: float) -> void:
-	if not clips: return
-	elapsed += dt
+func play_impact(impact: Contact.Impact) -> void:
+	if impact: play(impact.key,impact.location,impact.db,impact.pitch)
+
+func update(world,dt: float,live := true) -> Contact.Impact:
+	if not clips: return null
 	for body in [world.a,world.b]:
 		if body.footfall: play("step",body.front,-11,1.0+body.velocity.length()*0.03)
 		if body.elapsed==dt and body.phase in ["lunge","cross"]: play(body.phase,body.center,-9)
 		if world.tick%96==0 and absf(body.w.drive)>0.65: play("cloth",body.w.guard,-16)
 		if world.tick%720==0: play("breath",body.joints.head,-22+body.load_state.value*7)
-	var contact = world.collision
-	if elapsed-last_ring>0.075 and (contact.normal_force>0.8 or contact.guard_hit):
-		last_ring = elapsed
-		var key := "guard" if contact.guard_hit else ("slide" if contact.sliding>1.6 else "steel")
-		play(key,contact.location,clampf(-22+contact.normal_force*0.3,-22,-4),1+minf(0.35,contact.sliding*0.05))
+	# The solver has no new events during the referee's recovery.
+	var impact: Contact.Impact
+	if live:
+		impact = contact.sample(world.collision,dt)
+		play_impact(impact)
+	else:
+		contact.reset()
 	for i in 2:
 		if world.hits[i]>=0:
 			play("tip",world.a.w.tip() if i==0 else world.b.w.tip(),-7)
 			play("box",Vector3(2.8,1.4,0),-9)
+	return impact
 
 func shutdown() -> void:
 	if voice: DisplayServer.tts_stop()

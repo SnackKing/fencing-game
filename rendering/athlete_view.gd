@@ -17,8 +17,7 @@ func _init(first_person := false) -> void:
 	add_child(weapon)
 	add_child(hood)
 	add_child(hand)
-	hood.visible = not first_person
-	jacket.visible = not first_person
+	set_first_person(first_person)
 	var sleeve := Cut.sleeve()
 	var breeches := Cut.leg()
 	for i in 2:
@@ -28,13 +27,17 @@ func _init(first_person := false) -> void:
 	for item in arms+legs:
 		item.custom_aabb = AABB(-Vector3.ONE*.69,Vector3.ONE*1.38)
 
-	style(not first_person)
+	set_skin(not first_person)
+
+func set_first_person(enabled: bool) -> void:
+	hood.visible = not enabled
+	jacket.visible = not enabled
 
 # Presentation only. Both outfits fit the same reach and scoring geometry.
-func style(tied: bool) -> void:
-	hood.style(tied)
-	hand.skin.albedo_color = Color("965f48") if tied else Color("724535")
-	hand.nail.albedo_color = Color("bd7d66") if tied else Color("995f4b")
+func set_skin(warm: bool) -> void:
+	hood.grille.set_shader_parameter("skin",Color("482819") if warm else Color("351c15"))
+	hand.skin.albedo_color = Color("965f48") if warm else Color("724535")
+	hand.nail.albedo_color = Color("bd7d66") if warm else Color("995f4b")
 
 func update(body: Body) -> void:
 	var j := body.joints

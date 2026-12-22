@@ -18,6 +18,8 @@ func _initialize() -> void:
 func exercise() -> void:
 	var prefs := Prefs.new()
 	prefs.file = "user://integration.cfg"
+	check(prefs.data.replays==1,"default instant replay")
+	prefs.data.replays = 0
 	prefs.data.hand = 1
 	prefs.data.auto_center = 1
 	prefs.keys.forward = KEY_UP
@@ -26,6 +28,7 @@ func exercise() -> void:
 	recalled.file = prefs.file
 	recalled.read()
 	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
+	check(recalled.data.replays==0,"replay opt-out survives relaunch")
 	var w := World.new()
 	for level in 6:
 		var bot := AI.new(level,2,false)
@@ -111,6 +114,7 @@ func exercise() -> void:
 	check(game.menu.page=="Results" and game.ref.rules.winner==0,"final touch and salute")
 	game.restart()
 	check(game.ref.rules.score==[0,0],"rematch")
+	check_replays(game)
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
 	print(checks," integration assertions, ",errors," failures")
@@ -140,3 +144,57 @@ func check_glove(view) -> void:
 				worst = maxf(worst,glove.position.distance_to(w.palm))
 				worst = maxf(worst,view.bowl.position.distance_to(w.guard))
 			check(worst<.0001,"hand, cuff and guard across roll, hand %s French %s"%[hand,french])
+
+func check_replays(game: Main) -> void:
+	game.prefs.keys = Human.new().keys
+	for outcome in ["skip","automatic","disable","disabled"]:
+		game.prefs.data.replays = int(outcome!="disabled")
+		game.start(-1,0)
+		game.world = World.new()
+		game.bot = AI.new(0,1,false)
+		game.ref.enter("Fence",.5,"Allez !")
+		game.last_call = game.ref.sequence
+		game.human.c.aim = Vector2(.75,.9)
+		for i in 2100:
+			game._physics_process(World.DT)
+			if game.ref.phase=="Decision": break
+		check(game.ref.rules.score==[0,1],"physical opponent touch reaches decision")
+		var clip := game.review
+		if outcome=="disabled":
+			check(not clip.playing and clip.first_tick<0 and not game.review_ui.visible,"disabled skips capture and presentation")
+			continue
+		check(clip.playing and game.review_ui.visible and not game.overlay.visible,"review replaces first-person HUD")
+		if not clip.playing: return
+		game._process(1./60.)
+		var tick := game.world.tick
+		var time := game.ref.rules.remaining
+		var commands := game.record.history.size()
+		check(game.player.hood.visible and game.player.jacket.visible and not game.arena.signals.visible,
+				"referee sees both fencers without a scoring post in front")
+		game._input(Controls.key(KEY_G))
+		for i in 45: game._physics_process(World.DT)
+		check(not game.human.c.fleche and game.human.down.is_empty(),"ignore fencing input during replay")
+		var at := clip.tick
+		game.pause()
+		game._physics_process(World.DT)
+		check(clip.tick==at and not game.review_ui.visible,"pause freezes replay")
+		if outcome=="disable":
+			game.prefs.data.replays = 0
+			game.configure()
+		game.resume()
+		if outcome=="skip":
+			game._input(Controls.key(KEY_ENTER))
+		elif outcome=="automatic":
+			for i in 900:
+				game._physics_process(World.DT)
+				if not clip.playing: break
+		check(not clip.playing and game.overlay.visible and not game.review_ui.visible,"return from replay by "+outcome)
+		check(not game.player.hood.visible and not game.player.jacket.visible and game.arena.signals.visible
+				and is_equal_approx(game.camera.fov,game.prefs.data.fov),"restore live camera and first-person kit")
+		check(game.ref.phase=="Decision" and game.world.tick==tick and game.ref.rules.remaining==time
+				and game.record.history.size()==commands,"world, bout clock and recording frozen through replay")
+		for i in 2600:
+			game._physics_process(World.DT)
+			if game.ref.phase=="Fence": break
+		check(game.ref.phase=="Fence" and game.ref.rules.score==[0,1] and clip.first_tick<0,
+				"next exchange starts once with a fresh buffer")

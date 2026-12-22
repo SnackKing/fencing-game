@@ -37,6 +37,10 @@ var lean := 0.0
 var crouch := 0.0
 var weight := 0.5
 var joints := {}
+# Same order as the scoring capsules assembled in step().
+const TARGET_NAMES := [
+	"Front thigh","Front shin","Front foot","Rear thigh","Rear shin","Rear foot",
+	"Torso","Shoulder","Mask","Weapon arm","Forearm","Free arm","Free forearm","Glove","Free hand"]
 var targets := []
 var footfall := false
 var lift := 0.0

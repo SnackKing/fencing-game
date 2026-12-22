@@ -1,8 +1,6 @@
 extends Node3D
 const G = preload("res://rendering/geometry.gd")
 const Cut = preload("res://rendering/tailoring.gd")
-var knot := Node3D.new()
-var hair_mat := ShaderMaterial.new()
 var grille := ShaderMaterial.new()
 
 # Unlike a ball, a fencing mask has a shallow, almost flat wire face,
@@ -38,8 +36,8 @@ func _init() -> void:
 		[-.065,.11,.103,.0],[-.058,.103,.09,.0]],1.,.008,drape)
 	G.put(self,bib,Cut.textile(Cut.BIB))
 	# Crown spring, white retention straps, black fabric tabs and rivets.
-	var cap := G.oval(self,Vector3(.176,.229,.17),rubber)
-	cap.position = Vector3(0,.009,-.068)
+	var cap := G.oval(self,Vector3(.18,.241,.181),rubber)
+	cap.position = Vector3(0,.008,-.068)
 	for s in [-1,1]:
 		var anchor := G.box(self,Vector3(s*.104,.008,-.053),Vector3(.014,.053,.059),rubber)
 		anchor.rotation.x = .17
@@ -54,7 +52,6 @@ func _init() -> void:
 	G.put(self,strap_back,white)
 	var tongue := G.box(self,Vector3(0,.076,-.124),Vector3(.054,.138,.018),rubber)
 	tongue.rotation.x = .45
-	hair()
 
 static func contour(p: Vector3,a: float) -> Vector3:
 	var arc := sin(a)
@@ -68,30 +65,6 @@ static func drape(p: Vector3,a: float) -> Vector3:
 	p.y += .043*pow(absf(cos(a)),2)*smoothstep(-.286,-.15,p.y)
 	p.z -= .025*smoothstep(-.22,-.1,p.y)
 	return p
-
-func hair() -> void:
-	hair_mat.shader = preload("res://rendering/hair.gdshader")
-	var crown := G.oval(self,Vector3(.162,.192,.128),hair_mat)
-	crown.position = Vector3(0,.04,-.104)
-	add_child(knot)
-	var tie := G.rod(knot,.036,.03,G.material("222736"),24)
-	G.align_part(tie,Vector3(0,.092,-.142),Vector3(0,.133,-.157))
-	var bun := Cut.loft([
-		[-.052,.002,.002],[-.045,.033,.029],[-.032,.047,.042],[-.013,.053,.051],
-		[.006,.055,.048],[.026,.049,.043],[.041,.034,.034],[.05,.015,.014],
-		[.051,.001,.001]],1.,.045)
-	var coil := G.put(knot,bun,hair_mat,Vector3(.012,.128,-.159))
-	coil.rotation = Vector3(.3,.2,-.4)
-	for i in 5:
-		var angle := float(i)*2.4
-		var tuft := G.oval(coil,Vector3(.032,.092,.032),hair_mat)
-		tuft.position = Vector3(.037*cos(angle),.002,.034*sin(angle))
-		tuft.rotation = Vector3(.32*cos(angle),angle,.52*sin(angle))
-
-func style(tied: bool) -> void:
-	knot.visible = tied
-	hair_mat.set_shader_parameter("tint",Color("543321") if tied else Color("241a15"))
-	grille.set_shader_parameter("skin",Color("482819") if tied else Color("351c15"))
 
 func fit(body) -> void:
 	var b = body.balance

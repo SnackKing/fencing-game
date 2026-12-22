@@ -24,5 +24,7 @@ func _initialize() -> void:
 	preload("res://tests/sandbox.gd").new().run(check)
 	preload("res://tests/rules.gd").new().run(check)
 	preload("res://tests/edges.gd").new().run(check)
+	preload("res://tests/audio.gd").new().run(check)
+	preload("res://tests/review.gd").new().run(check)
 	print(count, " checks, ", failed, " failures")
 	quit(int(failed > 0))

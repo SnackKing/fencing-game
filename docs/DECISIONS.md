@@ -34,7 +34,7 @@ The first spectator bank and the white cloth detail in assets/fabric.png were cr
 
 ## Fencer posture and anatomy
 
-Use the supplied side-on competition photo as a pose and tailoring reference. The new masks, hair, exposed hands, jacket and fastenings are original meshes built in Godot. The photo and its venue marks are not included in the game. Two cosmetic variants share all physical dimensions. The bout seed selects the opponent appearance independently of the AI's command stream.
+Use the supplied side-on competition photo as a pose and tailoring reference. The masks, exposed hands, jacket and fastenings are original meshes built in Godot. The photo and its venue marks are not included in the game. Two cosmetic variants share all physical dimensions. The bout seed selects the opponent appearance independently of the AI's command stream.
 
 Solve the free arm at the physics rate. Derive its reach from foot separation, lean and forward velocity, then use the same two-link inverse kinematics as the weapon arm. Move the mask, toe and free-hand scoring targets with their respective landmarks. Keep the camera on the eye landmark and preserve weapon-arm control. Suppress idle breathing on the stationary mannequin and Blade work partner. The jacket twists between the shoulders and pelvis, and the head inclines during a drive. All these offsets and timings are artistic or biomechanical estimates.
 
@@ -45,3 +45,11 @@ Use the supplied close-up as a reference for the neutral leather, folded edge, w
 The [Olympic replay around 8:51](https://www.youtube.com/watch?v=j8BWUpctZX4&t=531s) informed the short probing step, low changes of direction and quick return to guard. Durations, distances and the knee dip are gameplay estimates. The timing was not extracted using motion capture and is independent of FIE requirements.
 
 Use the same 240 Hz motion model for both athletes. The default 0.36 m step takes 63 ticks at rest. A reversal brakes on the supporting leg, then follows the existing path back to guard. The last 0.024 s of a step is committed to the plant. Carry speed between same-direction steps when the next command is known before deceleration. Space produces a low bound over half the configured step distance. A direction pressed during flight selects the next push-off. A lunge or flèche takes precedence at landing.
+
+## Referee replay, appearance and blade contact
+
+The home screen and most drills previously selected the tied hairstyle directly. All modes now use a covered mask backing, a straighter jacket waist and broader shoulders. Skin tone remains cosmetic. The rig, scoring volumes, reach and capability are unchanged.
+
+Keep the last 244 solved poses per athlete in a circular buffer during live fencing when instant replay is enabled. Capture each accepted switch closure with its blade shape, contact anchor and scoring capsule. After Halte, play up to 0.95 s of lead-in, slowing the last 0.25 s and any subsequent double-touch interval to quarter speed. Hold the last contact for 1.2 s. These durations and the camera angle are presentation choices. The scoring box still decides the result. Pause simulation, perception, match time and command logging until review ends. Practice, cards and annulled lights do not trigger review. This short review is independent of saved bout recordings.
+
+Use original, locally synthesized 48 kHz contact samples. A short noise burst and two sets of damped, inharmonic modes model a blade hit or a guard. A sliding contact excites softer, intermittent resonances. Use normal speed, force, tangential speed, guard impulse and separation time to choose an event and level. Cache the resulting sound, location, pitch and volume per event so slow motion plays each once. The audio parameters are estimates. Neither recordings from the linked video nor a network connection are needed.

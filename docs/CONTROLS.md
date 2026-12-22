@@ -35,6 +35,12 @@ Use **Practice → Mannequin** to feel blade pressure. Extend into the jacket, t
 
 **Escape** pauses. **Enter** skips a period break. Wait for Allez before moving or extending. A press during Prêts can earn a false-start card. Aiming alone is safe. At Allez, use fresh inputs. The previous hand, wrist, point, roll, extension and held controls clear between exchanges. Competition hides the practice aiming markers.
 
+## Instant replay
+
+After a bout touch, the referee’s camera shows you on the left and your opponent on the right. The green trace follows the opponent’s point. Red follows your point when you score. The last 0.25 s before contact plays at quarter speed, then a ring and label mark each scoring location. A double at 14–14 or during priority shows both hits with no point awarded.
+
+Click **Skip replay** or press **Enter** to return to the referee’s decision. To turn replays off for future bouts, choose **Settings → Instant replay → Off → Done**. You can also do this from the pause menu. **Head motion → Reduced** keeps the replay camera still. Practice continues uninterrupted.
+
 ## Customize
 
 Open **Settings → Control bindings** and select an action, then press a key or mouse button. Assigning a control already in use swaps the bindings. Escape cancels. Sliders set normal stride and lunge distance. The old default Ctrl/Shift pair updates automatically. Custom assignments are retained.

@@ -2,7 +2,7 @@ extends CanvasLayer
 const AI = preload("res://ai/opponent.gd")
 const Drills = preload("res://practice/drills.gd")
 const Human = preload("res://input/human.gd")
-const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche"}
+const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche","skip":"Skip replay or break"}
 const ICE := Color("a6c7ef")
 const INK := Color("081321")
 var app
@@ -107,7 +107,7 @@ func show_page(name: String) -> void:
 			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(list)
 			if name=="Settings":
-				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["reverse_wheel","Reverse wheel",["Off","On"]],["auto_center","Center on release",["Off","On"]],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
+				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["replays","Instant replay",["Off","On"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["reverse_wheel","Reverse wheel",["Off","On"]],["auto_center","Center on release",["Off","On"]],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
 					setting(list,row)
 				button(column,"Control bindings",show_page.bind("Controls"),55)
 			else:

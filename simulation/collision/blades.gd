@@ -17,6 +17,10 @@ var sliding := 0.0
 var normal_force := 0.0
 var location := Vector3.ZERO
 var guard_hit := false
+# For positional contact audio. The solver does not consume these readings.
+var closing_speed := 0.
+var guard_force := 0.
+var guard_location := Vector3.ZERO
 
 func bounds(w: Weapon) -> Array[AABB]:
 	var boxes: Array[AABB] = []
@@ -91,6 +95,8 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 	normal_force = 0
 	sliding = 0
 	guard_hit = false
+	closing_speed = 0.
+	guard_force = 0.
 	var reach: float = a.cfg.blade_length+b.cfg.blade_length+0.014
 	var travel := a.guard.distance_to(a.old[0])+b.guard.distance_to(b.old[0])
 	if a.guard.distance_to(b.guard)>reach+travel: return false
@@ -102,6 +108,9 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 			if pos.distance_squared_to(center)>0.0045: continue
 			guard_hit = true
 			var j := (pos-center).normalized()*minf(0.18,(0.068-pos.distance_to(center))*8)
+			if j.length()/dt>guard_force:
+				guard_force = j.length()/dt
+				guard_location = pos
 			w.impulse(j,float(i+1)/w.beam.n,dt)
 			opponent.impulse(-j,0,dt)
 			break
@@ -123,6 +132,7 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 			var impulse := n*magnitude-tangent.normalized()*minf(magnitude*a.cfg.friction,tangent.length()/inv)
 			a.impulse(impulse,fa,dt)
 			b.impulse(-impulse,fb,dt)
+			closing_speed = maxf(0.,-speed.dot(n))
 			location = hit.location
 			normal_force = magnitude/dt
 			sliding = tangent.length()
