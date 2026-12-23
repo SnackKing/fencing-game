@@ -33,6 +33,7 @@ var step_rate := 1.0
 var entry_rate := 0.
 var exit_rate := 0.
 var launch_speed := 0.0
+var lunge_depth := 0.0
 var lean := 0.0
 var crouch := 0.0
 var weight := 0.5
@@ -94,7 +95,7 @@ func cross_over() -> void:
 	launch_speed = clampf(velocity.dot(forward),0,3.0)
 	var landing := front-stride+forward*1.32
 	var travel := (landing-rear).dot(forward)
-	begin("cross",front,landing,0.225*sqrt(travel/1.32),false)
+	begin("cross",front,landing,0.26*sqrt(travel/1.32),false)
 
 func travel_fraction(u: float,goal: Vector3) -> float:
 	# Cubic Hermite travel with continuous velocity through both footfalls.
@@ -186,7 +187,8 @@ func walk(c: Command,dt: float) -> void:
 		if c.fleche: request = "fleche"
 		if stopped and (request or c.move.y>0): return
 		if request=="lunge":
-			begin("lunge",front+forward*c.depth,rear,0.32)
+			lunge_depth = c.depth
+			begin("lunge",front+forward*lunge_depth,rear,0.32)
 		elif request=="fleche":
 			cross_over()
 		elif (follow or hop) and not c.step_press and not (stopped and follow.dot(forward)>0):
@@ -212,8 +214,10 @@ func walk(c: Command,dt: float) -> void:
 			exit_rate = .75 if not queued_attack and next.dot(f1-f0)>0 else 0.
 	elapsed += dt*step_rate
 	var u := clampf((elapsed+1e-9)/duration,0,1)
-	if phase=="lunge" and u<0.45:
-		f1 = f0+forward*c.depth
+	if phase=="lunge":
+		if u<.45: lunge_depth = c.depth
+		# An adjustment during takeoff changes the landing gradually.
+		f1 = f1.move_toward(f0+forward*lunge_depth,dt*3.65)
 	lift = 0
 	if phase=="hop":
 		# Short load and landing windows surround a low, ballistic flight.
@@ -226,11 +230,29 @@ func walk(c: Command,dt: float) -> void:
 		var a := u*2 if separate else u
 		front = foot(f0,f1,a-1 if separate and not lead else a)
 		rear = foot(r0,r1,a-1 if separate and lead else a)
-		if phase=="step":
+		if phase=="cross":
+			# Push off behind the pelvis before swinging through. Give the
+			# heel clearance while the back foot turns into a running step.
+			rear = r0.lerp(r1,smoothstep(.402,1.,u))
+			rear -= forward*.147*smoothstep(.11,.45,u)*(1.-smoothstep(.47,.83,u))
+			rear.y += .207*smoothstep(.09,.55,u)*(1.-smoothstep(.55,1.,u))
+		elif phase=="lunge":
+			# Lead with the heel. The rear foot stays fixed throughout.
+			front = f0.lerp(f1,smoothstep(.02,.97,u))
+			front.y += .086*sin(PI*pow(u,.84))
+		elif phase=="step":
 			# Flex the knees as the stance opens under the centre of mass.
 			lift = -.017*pow(sin(PI*u),2.)*minf(1.,f0.distance_to(f1)/.36)
-	weight = lerpf(0.5,0.68,smoothstep(0,1,u)) if phase=="lunge" else 0.5
-	var goal := r1.lerp(f1,0.68 if phase=="lunge" else 0.5)
+	var goal := (f1+r1)*.5
+	weight = .5
+	if phase=="lunge":
+		# Limit the additional forward transfer on a long lunge. Driving a
+		# fixed percentage of the span can pull the pelvis past leg reach.
+		var shift := minf(.16,.21*(f1-f0).dot(forward))
+		goal += forward*shift
+		weight += shift/(f1-r1).dot(forward)*smoothstep(0.,1.,u)
+	elif phase=="cross":
+		goal += forward*.14
 	center = start.lerp(goal,travel_fraction(u,goal))
 	if checking and elapsed<=0.:
 		front = f0
@@ -245,7 +267,7 @@ func walk(c: Command,dt: float) -> void:
 		rear = r1
 		match phase:
 			"lunge": phase = "lunged"
-			"cross": begin("run",rear+stride,rear,0.18)
+			"cross": begin("run",rear+stride,rear,.146)
 			"run": begin("brake",front+forward*0.43,rear+forward*0.43,0.22)
 			_: phase = "ready"
 
@@ -284,38 +306,57 @@ func step(c: Command,dt: float) -> void:
 	var before := center
 	walk(c,dt)
 
-	var natural_lean := 0.14 if phase in ["lunge","lunged","run"] else 0.0
-	if phase=="cross": natural_lean = 0.19
-	lean = move_toward(lean,c.lean*0.25+natural_lean,dt*1.9)
+	balance.attack(self,dt)
+	var natural_lean := .226*balance.lunge+.445*balance.flight
+	var inclination := clampf(c.lean*.25+natural_lean,-.25,.482)
+	lean = move_toward(lean,inclination,dt*(4.1 if phase=="cross" else 1.9))
 	crouch = move_toward(crouch,0.31 if c.duck else 0.0,dt*1.8)
-	var pelvis := center+Vector3.UP*(0.855+lift-crouch)
+	var hips := balance.hip_axis(self)
+	var pelvis := center+Vector3.UP*(.855+lift-crouch-balance.drop)
+	if phase=="cross" and rear.y>0.:
+		# After an advance the push-off can start with a wider stance.
+		# Let the airborne leg swing through as it reaches extension.
+		var back := pelvis-hips-(rear+Vector3.UP*.08)
+		var reach: float = cfg.thigh+cfg.shin-.009
+		var available := sqrt(maxf(.0,reach*reach-back.slide(forward).length_squared()))
+		var excess := back.dot(forward)-available
+		if excess>-.04:
+			rear += forward*(excess if excess>.04 else pow(excess+.04,2.)/.16)
 	for i in [1,-1]:
-		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*0.08
-		var hip := center+(lateral*0.085+forward*0.115)*float(i)
+		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
+		var hip := center+hips*float(i)
 		var span := (ankle-hip).slide(Vector3.UP)
 		var limit: float = cfg.thigh+cfg.shin-0.005
-		if span.length()>limit-0.13:
-			center += span-span.limit_length(limit-0.13)
+		if span.length()>limit-.07:
+			center += span-span.limit_length(limit-.07)
 			pelvis.x = center.x
 			pelvis.z = center.z
 		pelvis.y = minf(pelvis.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
-	var chest: Vector3 = pelvis+Vector3.UP*(cfg.shoulder_height-0.855-lean*lean)+forward*lean
-	var shoulder := chest+lateral*0.18+forward*0.083
-	w.step(c,shoulder,load_state.value,dt)
-	joints = {"hip":pelvis,"chest":chest,"head":chest+Vector3.UP*0.184+forward*0.045,
+	var trunk: float = cfg.shoulder_height-.855
+	var chest := pelvis+Vector3.UP*sqrt(trunk*trunk-lean*lean)+forward*lean
+	var shoulder := chest+lateral*.18+forward*.083
+	var attack := maxf(balance.lunge,balance.flight)
+	var raise_hand := minf(.30,maxf(0.,cfg.shoulder_height-shoulder.y))*attack
+	w.step(c,shoulder,load_state.value,dt,raise_hand)
+	joints = {"hip":pelvis,"chest":chest,"head":chest+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
 		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,lateral*0.42+Vector3.DOWN,cfg.upper_arm,cfg.forearm),"hand":w.palm}
 	velocity = (center-before)/dt
 	balance.solve(self,dt)
 	targets = []
 	for i in [1,-1]:
 		var key := "f" if i==1 else "b"
-		var hip := pelvis+(lateral*0.085+forward*0.115)*float(i)
-		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*0.08
-		var knee := IK.hinge(hip,ankle,forward if i==1 else -lateral,cfg.thigh,cfg.shin)
-		var heading := forward if i==1 else -lateral
+		var hip := pelvis+hips*float(i)
+		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
+		var heading := forward if i==1 else (-lateral).lerp(forward,balance.turn_foot).normalized()
+		var roll: float = balance.heel if i==1 else balance.toe_down
+		# Roll over the ball of the supporting foot before leaving the ground.
+		if i==1 and roll>0.:
+			var pivot := forward*.20-Vector3.UP*.08
+			ankle += pivot-pivot.rotated(Vector3.UP.cross(forward),roll)
+		var knee := IK.hinge(hip,ankle,heading,cfg.thigh,cfg.shin)
 		# Lift the front toe to clear the piste. Both ankle and foot target
 		# rotate back to the resting angle as soon as the foot is planted.
-		var flex := smoothstep(.0,.10,ankle.y-.08)*(.235 if i==1 else -.12)
+		var flex := smoothstep(.0,.10,ankle.y-.08)*(.235 if i==1 else -.12)*(1.-balance.turn_foot)-roll
 		var instep := heading*.145-Vector3.UP*.03
 		var toe := ankle+instep.rotated(Vector3.UP.cross(heading),-flex)
 		joints[key+"hip"] = hip

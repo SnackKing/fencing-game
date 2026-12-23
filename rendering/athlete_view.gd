@@ -57,10 +57,12 @@ func update(body: Body) -> void:
 	var basis_body := Basis(Vector3.UP,yaw+body.hand*turn)
 	var spine := Basis(Quaternion(Vector3.UP,back.normalized()))*basis_body
 	jacket.transform = Transform3D(spine*Basis.from_scale(Vector3(1,back.length()/.55,1)),waist)
-	jacket.material_override.set_shader_parameter("twist",body.hand*(.935-turn))
+	var hip_axis: Vector3 = j.fhip-j.bhip
+	var hip_turn := atan2(hip_axis.dot(body.forward),hip_axis.dot(body.lateral))
+	jacket.material_override.set_shader_parameter("twist",body.hand*(hip_turn-turn))
 	jacket.material_override.set_shader_parameter("breath",body.balance.breath)
 	jacket.material_override.set_shader_parameter("hand",body.hand)
 	hips.position = j.hip
-	hips.rotation.y = yaw+body.hand*.935
+	hips.rotation.y = yaw+body.hand*hip_turn
 	belt.transform = hips.transform.scaled_local(Vector3(body.hand,1,1))
 	if hood.visible: hood.fit(body)

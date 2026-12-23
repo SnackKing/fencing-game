@@ -61,3 +61,9 @@ Removed the exposed hairstyle and adjusted the white jacket silhouette. Bouts no
 Replaced the repeating contact tone with distinct light taps, stronger strikes, sliding steel and hollow guard contacts. Slow motion reuses the recorded strike events. The new sounds are original estimates. The YouTube reference audio was unavailable for listening comparison.
 
 Passed 447 headless checks and 1,407 integration assertions. Inspected 16 scoring frames. The seeded bout finished 10–15 at tick 53,776. The rebuilt Mac app passed signature verification and a silent headless launch. The Windows archive passed its integrity test. Windows play, listening evaluation and occasional visual occlusion of a scoring point remain open. See TESTING.md.
+
+## 2026-12-22 · Attack posture and replay paths
+
+Changed the lunge to lower the hips progressively over the planted rear leg and settle with the lead knee near the ankle. The flèche now drives the torso and counterarm forward and back respectively, lifts the trailing heel, rolls off the leading foot and crosses into the runout. Extension remains independent. A posture-based camera adjustment keeps the opponent visible in deep lunges. Both tips have colored markers and fading traces. The scored region appears beneath the decision in the score strip.
+
+Passed 491 simulation checks and 1,407 integration assertions. The B vs C fixture finished 8–15 at tick 55,292. Inspected the movements from the side, in 16 replay decisions and in first person. The signed Mac build launched and the Windows ZIP passed verification. See TESTING.md for the forced-exit audio warning, normal menu exit and remaining limitations.

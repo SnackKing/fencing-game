@@ -48,7 +48,7 @@ func _init(facing := 1.0, hand := 1.0, is_french := false, spans := 0) -> void:
 func tip() -> Vector3:
 	return points[beam.n]
 
-func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
+func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand := 0.) -> void:
 	contact = 0
 	# Packed arrays alias on assignment. Keep the last solved curve intact for CCD.
 	old = points.duplicate()
@@ -60,6 +60,9 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float) -> void:
 	roll = move_toward(roll,c.roll,dt*6)
 	recoil *= exp(-dt*16)
 	var reach := Vector3(offset.x*side,-0.19+extension*0.09+offset.y,-side*(0.3+0.39*extension))
+	# An extended arm stays high as the torso drops. Extension and manual
+	# hand offsets remain independent of the footwork command.
+	reach.y += raise_hand*smoothstep(.3,1.,extension)
 	palm = shoulder+(reach+recoil).limit_length(cfg.upper_arm+cfg.forearm-0.003)
 	requested = Vector3(shoulder.x+side*(c.aim.x-0.18*handed),c.aim.y,shoulder.z-side*1.56)
 	var dir := (requested-palm).normalized()

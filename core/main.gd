@@ -283,6 +283,9 @@ func _process(dt: float) -> void:
 	var delta := focus-camera.position
 	var yaw := clampf(atan2(-delta.x,maxf(0.16,-delta.z)),-1.08,1.08)
 	var pitch := clampf(atan2(delta.y-0.21,maxf(1.3,-delta.z)),-0.52,-0.325)
+	# Level the view as the hips sink. Use only the player's own posture
+	# for this correction so it has no effect on aim or weapon motion.
+	pitch += minf(.21,world.a.balance.lunge*world.a.balance.drop*.60)
 	if human.down.has("look"): pitch = -1.14
 	aim_yaw = move_toward(aim_yaw,yaw,dt*2.6)
 	aim_pitch = move_toward(aim_pitch,pitch,dt*2.0)

@@ -16,7 +16,7 @@ Push the wheel forward to extend a little and pull it back to retract. If the di
 - **A/D** move sideways. Hold **Ctrl** for explosive footwork or **X** for shorter steps.
 - Hold **Space** for low rebounds. With Space held, tap **W** for one small bound forward, then **S** before you land to spring back. An airborne tap sets the next push-off. The last tap wins. Hold the direction for repeated bounds. Release Space and leave the direction keys up to settle after any requested bound.
 - For a tempo change, try **W**, then **S** about a tenth of a second later. After the check, double-tap **W** and press **F** as the rear foot comes in.
-- **F** lunges. Use **Ctrl+F** for extra depth. You can switch to a deep lunge through the first 45% of the action. Tap F during a step or bounce in either direction to lunge when you land.
+- **F** lunges. Use **Ctrl+F** for extra depth. Neither attack extends the weapon for you. For a straight arm at landing, begin extending with the primary mouse button before the feet move. You can switch to a deep lunge through the first 45% of the action. Tap F during a step or bounce in either direction to lunge when you land.
 - **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche runs through two footfalls before braking. A held key only triggers once. Choose the passing lane and extend the arm yourself.
 - **C** ducks, **R/V** lean forward or back, and **Z** looks down.
 
@@ -37,7 +37,7 @@ Use **Practice → Mannequin** to feel blade pressure. Extend into the jacket, t
 
 ## Instant replay
 
-After a bout touch, the referee’s camera shows you on the left and your opponent on the right. The green trace follows the opponent’s point. Red follows your point when you score. The last 0.25 s before contact plays at quarter speed, then a ring and label mark each scoring location. A double at 14–14 or during priority shows both hits with no point awarded.
+After a bout touch, the referee’s camera shows you on the left and your opponent on the right. The green dot follows the opponent’s point. The red dot follows yours. Each trail shows the preceding 0.25 s of tip motion. The final approach plays at quarter speed. A ring marks the impact and the scoreboard names the area hit. A double at 14–14 or during priority shows both hits with no point awarded.
 
 Click **Skip replay** or press **Enter** to return to the referee’s decision. To turn replays off for future bouts, choose **Settings → Instant replay → Off → Done**. You can also do this from the pause menu. **Head motion → Reduced** keeps the replay camera still. Practice continues uninterrupted.
 

@@ -7,6 +7,8 @@ const MUTED := Color("b3c7dc")
 const GOLD := Color("ffce74")
 const COLORS := [HUD.RED,HUD.GREEN]
 const BAR := Rect2(534,934,852,92)
+# A quarter second of solved point positions, independent of playback speed.
+const TRAIL_TICKS := 60
 var skip := Button.new()
 var replay: Replay
 var camera: Camera3D
@@ -55,10 +57,7 @@ func _draw() -> void:
 	draw_line(Vector2(253,64),Vector2(253,96),Color("476077"),2.)
 	var speed := "1×" if replay.speed==1. else "¼×"
 	label(Vector2(256,89),"HIT" if replay.tick==replay.last_tick else speed,25,GOLD,114)
-	# Follow the opposing point throughout. Show the player's point as
-	# well when it registers, using the same colors as the scoring lights.
-	draw_tip(1)
-	if replay.touches[0]: draw_tip(0)
+	for side in 2: draw_tip(side)
 	draw_result()
 
 func draw_tip(side: int) -> void:
@@ -66,48 +65,24 @@ func draw_tip(side: int) -> void:
 	var landed := hit and replay.tick>=hit.tick
 	var end_tick := hit.tick if landed else replay.tick
 	var color: Color = COLORS[side]
-	var blade := replay.blade_at(side,replay.tick)
-	var p := camera.unproject_position(hit.point if landed else blade[-1])
-	# An arm or guard can hide the last stretch of blade in a side view.
-	var trace := PackedVector2Array()
-	for i in range(blade.size()*2/3,blade.size()):
-		trace.append(camera.unproject_position(blade[i]))
-	draw_polyline(trace,Color("061120a8"),5.,true)
-	draw_polyline(trace,color,2.5,true)
+	var p := camera.unproject_position(hit.point if landed else replay.blade_at(side,end_tick)[-1])
+	# Project the tip history through the current camera so camera motion
+	# doesn't leave a false trail. Stop each trace at its own switch closure.
 	var previous := p
-	for i in range(1,16):
-		var point := camera.unproject_position(replay.blade_at(side,end_tick-i*2)[-1])
-		var alpha := 1.-i/16.
-		draw_line(previous,point,Color(color,alpha*.84),2.+alpha*3.,true)
-		previous = point
-	var radius := 18. if landed else 10.
-	draw_arc(p,radius,0.,TAU,56,Color("081220"),6.,true)
-	draw_arc(p,radius,0.,TAU,56,color,3.,true)
-	draw_circle(p,4.,Color.WHITE,true,-1.,true)
+	for age in range(2,mini(TRAIL_TICKS,end_tick-replay.first_tick)+1,2):
+		var point := camera.unproject_position(replay.blade_at(side,end_tick-age)[-1])
+		var strength := 1.-float(age)/TRAIL_TICKS
+		if previous.distance_squared_to(point)>.16:
+			draw_line(previous,point,Color(Color("05111f"),strength*.65),3.+strength*4.,true)
+			draw_line(previous,point,Color(color,strength*.98),1.+strength*3.5,true)
+			previous = point
+	draw_circle(p,9.,Color("061120"),true,-1.,true)
+	draw_circle(p,6.5,color,true,-1.,true)
 	if landed:
+		draw_arc(p,17.,0.,TAU,56,Color("081220"),6.,true)
+		draw_arc(p,17.,0.,TAU,56,color,3.,true)
 		var pulse := minf(1.,replay.hold*2.8)
-		draw_arc(p,radius+6.+pulse*26.,0.,TAU,60,Color(color,1.-pulse),3.,true)
-		callout(p,side,hit.region)
-	elif side==1 and replay.tick<replay.last_tick:
-		var offset := Vector2(-62,-65)
-		draw_line(p+Vector2(0,-16),p+Vector2(0,-51),Color(color,.82),2.,true)
-		draw_string_outline(ThemeDB.fallback_font,p+offset,"Opponent tip",HORIZONTAL_ALIGNMENT_LEFT,-1,21,6,Color("071322"))
-		label(p+offset,"Opponent tip",21,color)
-
-func callout(p: Vector2,side: int,region: String) -> void:
-	var caption := ("Your " if side==1 else "Opponent’s ")+region.to_lower()
-	var width := ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,25).x+48.
-	var dir := -1. if side==1 else 1.
-	var x := clampf(p.x+dir*(180.+width*.5),width*.5+42.,1878.-width*.5)
-	var y := clampf(p.y-145.,174.,838.)
-	var joint := Vector2(x-dir*width*.5,y)
-	var elbow := Vector2(joint.x-54.*dir,y)
-	var connector := PackedVector2Array([p+p.direction_to(elbow)*21.,elbow,joint])
-	draw_polyline(connector,Color("061120"),6.,true)
-	draw_polyline(connector,COLORS[side],3.,true)
-	draw_rect(Rect2(x-width*.5,y-27,width,54),PANEL)
-	draw_rect(Rect2(joint.x-2,y-27,4,54),COLORS[side])
-	label(Vector2(x-width*.5,y+9),caption,25,Color.WHITE,width)
+		draw_arc(p,23.+pulse*26.,0.,TAU,60,Color(color,1.-pulse),3.,true)
 
 func draw_result() -> void:
 	draw_rect(BAR,PANEL)
@@ -121,6 +96,15 @@ func draw_result() -> void:
 	var result := "You score" if replay.touches[0] else "Opponent scores"
 	if replay.touches[0] and replay.touches[1]:
 		result = "Double touch" if replay.awarded else "Double · No point"
-	label(Vector2(776,990),result,29,Color.WHITE,368)
+	var regions := PackedStringArray()
+	for side in [1,0]:
+		var hit := replay.touches[side]
+		if hit and replay.tick>=hit.tick:
+			regions.append(("Your " if side==1 else "Their ")+hit.region.to_lower())
+	label(Vector2(776,978 if regions else 990),result,27,Color.WHITE,368)
+	if regions:
+		var caption := "  ·  ".join(regions)
+		var width := ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+		label(Vector2(776,1007),caption,mini(20,floori(20.*360./width)),MUTED,368)
 	draw_rect(Rect2(BAR.position.x,BAR.end.y,BAR.size.x,4),Color("30455a"))
 	draw_rect(Rect2(BAR.position.x,BAR.end.y,BAR.size.x*replay.progress,4),GOLD)
