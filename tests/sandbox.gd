@@ -5,6 +5,7 @@ func run(test: Callable) -> void:
 	for id in World.Drills.NAMES.size():
 		var world := World.new(id)
 		var c := Command.new()
+		if id in [0,2]: c.aim.y = 1.24
 		for i in 400:
 			c.tick = i
 			if i==100: c.extension = 1

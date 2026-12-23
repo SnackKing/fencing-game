@@ -61,3 +61,33 @@ The two supplied photos informed the body angles and weight transfer. The timing
 - A lunge keeps the rear foot planted. Limit forward hip travel by the available leg reach and lower the hips with the physical stance width. A depth change within the first 45% moves the proposed landing gradually. Hold the pose until the existing recovery command. Level the first-person camera a little as the hips sink to keep the mask clear of the scoreboard.
 - A flèche pitches the trunk forward over the front support. The rear heel lifts and the leg trails before crossing. The front foot rolls over the ball as the support changes. The crossover and following step take about 0.26 s and 0.146 s from rest before the braking steps. Scale the crossover with the starting stance. A mechanical stop lets the trunk recover gradually while the feet plant.
 - Mark both points using the scoring colors. Project a 0.25 s history of each tip through the current replay camera and stop its path at its own scoring instant. Keep body-region text in the score strip, away from the blades.
+
+## Blade calibration and inside parries
+
+Use one 0.90 m BF D estimate for both fencers and both grip positions. The maker lists several bend profiles and provides no numeric D-grade target on its [maraging épée page](https://blaise-freres.fr/lames-epees-maraging/). Choose 50 mm in the [FIE m.15 fixture](https://static.fie.org/uploads/42/213678-NEW%20Material%20Book%20December%202026%20ang.pdf#page=20). Tune the two damping ratios separately. With only the rigidity increase, a displaced point rebounded onto the jacket and the established pistol-grip flick fell short. Preserve the original parry and flick inputs as regression cases.
+
+Keep hand-only Shift movement as the default. The optional linked control adds twice the hand displacement to the aiming reference. The player supplies the direction, distance and timing. It emits the usual hand and aim commands, with the same reach, speed and torque limits. The control has no information about the opponent. Centering removes the linked component.
+
+The Attack drill uses a repeatable same-handed partner with a pistol grip at 2.56 m separation. The previous 2.96 m start allowed the lunge to fall short three times in a row against a stationary player. Report first blade contact along the solved arc, guard contact and actual incoming touches separately. Stop recording contact at a touch and retain the result through recovery. No inference about the cause of a miss is needed.
+
+## Controlled linked sweeps
+
+In the first linked control, a quick drag sent the full aim change to the wrist while the arm was still traveling. This excited the blade and caused the point to overshoot. Accumulate linked mouse displacement for each 240 Hz physics tick and move the hand and aim references together. Keep the same final reach and 2:1 reference ratio. Limit hand command speed to 1.50 m/s by default, adjustable from 0.75 to 1.75 m/s. These are input tuning choices. The underlying athlete, blade and contact models are unchanged.
+
+Use the same limit when centering. Drop pending travel on a reversed axis before applying the new delta so the player can check a motion. Clear pending travel on pause, control-mode change and exchange reset. Preserve ordinary aim, hand-only and wrist input.
+
+## Default hand movement and scoring masks
+
+Use Hand + point at 1.50 m/s for a new profile or a profile with no hand movement setting. Preserve explicit Hand only selections and custom speeds. A linked lift already raises the point, so the flick drill can start with a horizontal adjustment.
+
+Use the supplied photograph as a visual reference for a brow panel and two split temple panels. Draw the LED pattern in mask coordinates, blend small dots at distance and let the grille attenuate the light. The wearer sees a faint red reflection inside the top corners when the mask overlay is on. Panel size, spacing, intensity and reflection are artistic choices.
+
+Use the scoring box signals for both the post and masks. Each fencer lights in their own scoring color. A point awarded by penalty has no switch signal. A double at 14–14 has two signals and no awarded point. Replay reads the recorded closure tick for each side, shared with the tip markers. Returning to the live decision restores the box signals. The lights have no effect on contacts, rules or AI.
+
+## 2026-12-23 · Starting guard, arm travel and sound
+
+Use the supplied side-view photo to estimate a relaxed starting arm. The two fencers carry their hands at different heights, with the elbow below the glove and both points inclined about 22° above horizontal. This is a visual reference for a default stance. Fencers can vary it freely. The posture and rates are tuning estimates, with no claim of an FIE requirement.
+
+Use the same neutral command for both athletes, the referee’s guard and each new exchange. Start at 40% extension with a 1.65 m aim height. The initial wrist angle follows the requested line so a new weapon does not swing up from horizontal. All subsequent changes use the ordinary torque and contact model. Lowering the point for a torso attack requires mouse input. Keep aim, roll, hand offsets and footwork independent. Set the practice lunge distance to 2.60 m between body centres and raise the Blade work partner’s hand offset by 0.034 m to preserve the presentation of the forearm.
+
+Remove the synthesized breathing swell and uniform hiss at the player’s request. Both fencers emitted filtered noise together every 3 s. A second cue sampled arm speed every 0.4 s. Retain the continuous crowd, event-driven footwork, blade and scoring sounds, referee calls and visible breathing motion.

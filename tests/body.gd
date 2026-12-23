@@ -2,6 +2,10 @@ extends RefCounted
 const Body = preload("res://simulation/biomechanics/athlete.gd")
 const Command = preload("res://controllers/command.gd")
 func run(test: Callable) -> void:
+	for side in [-1.,1.]:
+		for hand in [-1.,1.]:
+			for french in [false,true]:
+				check_guard(test,Body.new(side,hand,french))
 	var a := Body.new()
 	var b := Body.new(1,-1)
 	test.call(is_equal_approx(a.w.palm.x,-b.w.palm.x),"mirror")
@@ -19,3 +23,20 @@ func run(test: Callable) -> void:
 	var tired := a.load_state.value
 	a.load_state.step(10,0)
 	test.call(tired>0 and a.load_state.value<tired,"rest")
+
+func check_guard(test: Callable,body: Body) -> void:
+	var c := Command.new()
+	var start := body.w.tip()
+	for i in 240:
+		c.tick = i
+		body.step(c,1./240.)
+	var j := body.joints
+	var forearm: Vector3 = j.hand-j.elbow
+	var blade := body.w.tip()-body.w.guard
+	var forearm_pitch := rad_to_deg(atan2(forearm.y,forearm.dot(body.forward)))
+	var blade_pitch := rad_to_deg(atan2(blade.y,blade.dot(body.forward)))
+	test.call((j.elbow-j.shoulder).dot(body.forward)>.09 and (j.hand-j.shoulder).dot(body.forward)>.43
+			and j.hand.y<j.shoulder.y-.15,"bent weapon arm carries the hand forward below the shoulder")
+	test.call(forearm_pitch>10. and forearm_pitch<19. and blade_pitch>20. and blade_pitch<24.,
+			"side-view forearm and blade rise match the en garde reference")
+	test.call(start.distance_to(body.w.tip())<.01,"a new weapon starts on its guard line without a swing")

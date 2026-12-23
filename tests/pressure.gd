@@ -17,6 +17,7 @@ func press(test: Callable,world: World,attack: String) -> void:
 	var w := a.w
 	var label := "%s (%d vs %d, French %s)"%[attack,a.hand,world.b.hand,w.french]
 	var c := Command.new()
+	c.aim.y = 1.24 # Keep both thrusts on the torso line.
 	var error := 0.0
 	var clearance := INF
 	var stop := Vector3.ZERO

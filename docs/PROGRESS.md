@@ -67,3 +67,27 @@ Passed 447 headless checks and 1,407 integration assertions. Inspected 16 scorin
 Changed the lunge to lower the hips progressively over the planted rear leg and settle with the lead knee near the ankle. The flèche now drives the torso and counterarm forward and back respectively, lifts the trailing heel, rolls off the leading foot and crosses into the runout. Extension remains independent. A posture-based camera adjustment keeps the opponent visible in deep lunges. Both tips have colored markers and fading traces. The scored region appears beneath the decision in the score strip.
 
 Passed 491 simulation checks and 1,407 integration assertions. The B vs C fixture finished 8–15 at tick 55,292. Inspected the movements from the side, in 16 replay decisions and in first person. The signed Mac build launched and the Windows ZIP passed verification. See TESTING.md for the forced-exit audio warning, normal menu exit and remaining limitations.
+
+## 2026-12-22 · BF D estimate and parry practice
+
+Confirmed the shared 0.90 m blade includes the button with either grip. Increased estimated forte rigidity to 15.9 N m². Static vertical flex under the FIE test load fell from 56.80 to 50.01 mm. Separate lateral and vertical damping preserves the tested parries and flicks. A measured BF D sample is still needed to calibrate these values.
+
+Added optional Hand + point movement and a repeatable Attack drill with contact and touch feedback. Passed 518 simulation checks and 1,408 integration assertions. The seeded B vs C bout finished 8–15 at tick 53,717. Verified both hands and grips in the exported Mac game data in a Metal window. The rebuilt Mac app passed strict signature verification. The Windows archive passed its integrity check. See TESTING.md for timing results and limitations.
+
+## 2026-12-22 · Sweep control
+
+Hand + point now moves both references together at a selectable speed. In the same 0.10 s drag, peak tip speed fell from 8.49 to 4.43 m/s and overshoot from about 0.22 to 0.045 m in the right-handed pistol test. The sweep still reached the original position. Slower sweeps need an earlier start.
+
+Passed 529 simulation checks and 1,409 integration assertions. The seeded bout finished 8–15 at tick 53,717. In a Metal window, checked the speed slider, contact and return in the rebuilt Mac pack. The Mac signature and Windows archive passed verification. Hardware mouse feel and Windows play remain open.
+
+## 2026-12-23 · Default linked sweep and mask lights
+
+Hand + point is now the default at 1.50 m/s. Existing hand movement and sweep speed choices survive. The player’s red and opponent’s green scoring panels illuminate across the brow and at both temples. In first person the player’s light reflects off the inner rim. The two replay masks follow each recorded touch separately.
+
+Passed 539 simulation checks and 1,427 integration assertions. The seeded bout finished 8–15 at tick 53,717. Inspected the Mac pack in Metal through a double touch, replay at both quality levels, the live decision and return home. Mac signature and Windows archive verification passed. Windows play and physical mask light measurements remain untested.
+
+## 2026-12-23 · En garde, extension and sound
+
+Removed the periodic breathing and arm movement noise. Raised the starting point and moved the glove slightly forward and down to match the side-view reference. The elbow stays bent beneath the hand. Button and wheel movements are faster, and a reversal at full reach starts immediately. Updated practice guidance for the new guard.
+
+Passed 576 simulation checks and 1,428 integration assertions. The seeded bout finished 10–15 at tick 64,344. Verified the exported Mac game in Metal with scripted mouse input, measured the pose and stroke times, and logged sound triggers with output muted. The Mac signature and Windows archive passed verification. See TESTING.md for the measurements and the remaining listening, mouse feel and Windows limitations.

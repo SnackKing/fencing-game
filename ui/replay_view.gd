@@ -62,7 +62,7 @@ func _draw() -> void:
 
 func draw_tip(side: int) -> void:
 	var hit := replay.touches[side]
-	var landed := hit and replay.tick>=hit.tick
+	var landed := replay.landed(side)
 	var end_tick := hit.tick if landed else replay.tick
 	var color: Color = COLORS[side]
 	var p := camera.unproject_position(hit.point if landed else replay.blade_at(side,end_tick)[-1])
@@ -99,7 +99,7 @@ func draw_result() -> void:
 	var regions := PackedStringArray()
 	for side in [1,0]:
 		var hit := replay.touches[side]
-		if hit and replay.tick>=hit.tick:
+		if replay.landed(side):
 			regions.append(("Your " if side==1 else "Their ")+hit.region.to_lower())
 	label(Vector2(776,978 if regions else 990),result,27,Color.WHITE,368)
 	if regions:

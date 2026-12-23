@@ -20,8 +20,11 @@ func _draw() -> void:
 	var mode: int = app.mode
 	if app.prefs.data.mask:
 		for s in [-1,1]:
+			var center := Vector2(960+s*164,540)
 			for j in 9:
-				draw_arc(Vector2(960+s*164,540),1152-j*5,-PI,PI,128,Color(0.02,0.03,0.05,0.19),4.6)
+				draw_arc(center,1152-j*5,-PI,PI,128,Color(0.02,0.03,0.05,0.19),4.6)
+			if lights[0]:
+				draw_mask_reflection(center,s)
 		for i in 16:
 			draw_rect(Rect2(0,i*2,1920,2),Color(0.015,0.025,0.04,0.65-i*0.04))
 	if mode<0:
@@ -47,8 +50,12 @@ func _draw() -> void:
 		text_at(Vector2(73,86),drills.NAMES[mode].to_upper(),26)
 		text_at(Vector2(73,119),"RESET  "+app.menu.key_name(app.prefs.keys.reset)+"      DATA  "+app.menu.key_name(app.prefs.keys.diagnostics)+"      PAUSE  ESC",18,ICE)
 		if mode!=4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
-		if drills.time-drills.last<0.38:
-			draw_rect(Rect2(760,55,400,9),GREEN if lights[0] else RED)
+		if lights[0] or lights[1]:
+			if lights[0] and lights[1]:
+				draw_rect(Rect2(760,55,200,9),RED)
+				draw_rect(Rect2(960,55,200,9),GREEN)
+			else:
+				draw_rect(Rect2(760,55,400,9),RED if lights[0] else GREEN)
 		if diagnostics:
 			var cam = app.camera
 			var prev := Vector2.ZERO
@@ -59,11 +66,13 @@ func _draw() -> void:
 				prev = pos
 			for p in [w.requested,w.tip()]:
 				if not cam.is_position_behind(p): draw_arc(cam.unproject_position(p),10,0,TAU,24,Color("ffc55c") if p==w.requested else GREEN,2.5,true)
+			if mode==drills.ATTACK:
+				draw_attack(drills,w.handed)
 			if mode==drills.BLADE_WORK:
 				panel(1356,45,516,188)
 				text_at(Vector2(1380,82),"BEAT",19,ICE)
 				var direction := "left" if w.handed>0 else "right"
-				text_at(Vector2(1380,114),"Sweep quickly "+direction+" across the blade.",22)
+				text_at(Vector2(1380,114),"Lower to blade height and beat "+direction+".",21)
 				text_at(Vector2(1380,154),"FLICK",19,ICE)
 				text_at(Vector2(1380,186),"Raise your hand and reach over the guard.",21)
 				text_at(Vector2(1380,215),"Snap the point down, then stop.",21)
@@ -84,3 +93,39 @@ func _draw() -> void:
 			for i in lines.size(): text_at(Vector2(72,730+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
 			for foot in [a.front,a.rear]:
 				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)
+
+# The wearer sees a soft reflection on the inside of the upper binding.
+func draw_mask_reflection(center: Vector2,side: int) -> void:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 25:
+		var angle := lerpf(.12,.54,i/24.)
+		points.append(center+Vector2(-side*cos(angle),-sin(angle))*1132.)
+		colors.append(Color(RED,.06*smoothstep(.12,.45,angle)))
+	for band in 4:
+		draw_polyline_colors(points,colors,40.-band*10.,true)
+
+func draw_attack(drills,hand: float) -> void:
+	panel(1330,45,542,205)
+	var direction := "left" if hand>0 else "right"
+	text_at(Vector2(1354,81),"INSIDE PARRY",19,ICE)
+	text_at(Vector2(1354,116),"From guard, sweep "+direction+" as they lunge.",22)
+	var modifier: String = app.menu.key_name(app.prefs.keys.hand)
+	var hint := modifier+" + mouse moves the hand and point."
+	if not app.human.link_hand: hint = "Try Settings → Hand movement → Hand + point"
+	text_at(Vector2(1354,148),hint,19,ICE)
+	var state := "Get ready"
+	var color := ICE
+	if drills.touch_received:
+		state = "Hit received"
+		color = RED
+	elif drills.attacking:
+		state = "Incoming"
+	elif drills.time>=2.3:
+		state = "No hit received"
+		color = GREEN
+	text_at(Vector2(1354,191),state,23,color)
+	var contact := "No blade contact"
+	if drills.blade_distance>=0: contact = "Blade contact   ·   %d cm from your guard"%roundi(drills.blade_distance*100)
+	elif drills.guard_contact: contact = "Guard contact only"
+	text_at(Vector2(1354,225),contact,21)

@@ -27,6 +27,7 @@ var target := Node3D.new()
 var record: Record
 var level := 0
 var mode := -1
+var practice_lights := [false,false]
 var cost := 0.0
 var seed_value := 0
 var last_call := -1
@@ -75,6 +76,8 @@ func configure() -> void:
 	human.keys = prefs.keys
 	human.sensitivity = p.sensitivity
 	human.auto_center = bool(p.auto_center)
+	human.link_hand = bool(p.link_hand)
+	human.sweep_speed = p.sweep_speed
 	human.reverse_wheel = bool(p.reverse_wheel)
 	human.stride = p.stride
 	human.depth = p.depth
@@ -100,7 +103,7 @@ func home() -> void:
 	ref = null
 	world = World.new()
 	opponent.set_skin(true)
-	for lamp in arena.lamps: lamp.material_override.emission_enabled = false
+	set_score_lights(false,false)
 	showcase_pose.aim = Vector2(0.13,1.56)
 	showcase_pose.extension = 0.53
 	showcase_pose.lean = .24
@@ -113,6 +116,7 @@ func home() -> void:
 
 func start(drill: int,rating: int) -> void:
 	finish_review()
+	set_score_lights(false,false)
 	sound.contact.reset()
 	level = rating
 	mode = drill
@@ -151,7 +155,7 @@ func pause() -> void:
 	active = false
 	review_ui.hide()
 	human.clear_keys()
-	if human.auto_center: human.c.hand = Vector2.ZERO
+	if human.auto_center: human.center_hand()
 	menu.show_page("Pause")
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active: pause()
@@ -252,7 +256,7 @@ func _physics_process(dt: float) -> void:
 		d = world.drills.step(dt)
 		if mode==4: d = bot.sample(world.tick,world.b,world.a,0,180)
 		world.step(c,d)
-		if world.hits[0]>=0 or world.hits[1]>=0: overlay.lights = [world.hits[0]>=0,world.hits[1]>=0]
+		if world.hits[0]>=0 or world.hits[1]>=0: practice_lights = [world.hits[0]>=0,world.hits[1]>=0]
 	c.initiated = false
 	c.lunge = false
 	c.fleche = false
@@ -268,6 +272,7 @@ func _process(dt: float) -> void:
 	if not active: return
 	if review.playing:
 		review.pose()
+		set_score_lights(review.landed(0),review.landed(1))
 		player.update(review.a)
 		opponent.update(review.b)
 		review.place_camera(camera,bool(prefs.data.reduced))
@@ -293,11 +298,23 @@ func _process(dt: float) -> void:
 	if mode>=0:
 		overlay.trail.append(world.a.w.tip())
 		if overlay.trail.size()>28: overlay.trail.remove_at(0)
+		var recent: bool = world.drills.time-world.drills.last<.33
+		set_score_lights(recent and practice_lights[0],recent and practice_lights[1])
+	else:
+		set_score_lights(ref.rules.lights[0],ref.rules.lights[1])
+	overlay.queue_redraw()
+
+# Lights belong to the fencer whose point closed the circuit. A double
+# can light both masks even when the rules leave the score unchanged.
+func set_score_lights(red: bool,green: bool) -> void:
+	if overlay.lights[0]==red and overlay.lights[1]==green: return
+	overlay.lights = [red,green]
+	player.hood.signal_color = overlay.RED if red else Color.BLACK
+	opponent.hood.signal_color = overlay.GREEN if green else Color.BLACK
 	for i in arena.lamps.size():
-		var lit: bool = ref.rules.lights[i%2] if ref else (world.drills.time-world.drills.last<0.33 and overlay.lights[i%2])
+		var lit := red if i%2==0 else green
 		var m: StandardMaterial3D = arena.lamps[i].material_override
 		m.emission_enabled = lit
 		if lit:
 			m.emission = overlay.RED if i%2==0 else overlay.GREEN
 			m.emission_energy_multiplier = 3
-	overlay.queue_redraw()

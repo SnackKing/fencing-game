@@ -3,12 +3,23 @@ const Weapon = preload("res://simulation/weapons/epee.gd")
 const Command = preload("res://controllers/command.gd")
 const Target = preload("res://practice/target.gd")
 func run(test: Callable) -> void:
+	for facing in [-1.,1.]:
+		for french in [false,true]:
+			var blade := Weapon.new(facing,-facing,french)
+			blade.angle = Vector2(.31,.42)
+			blade.update_frame()
+			blade.rebuild_curve()
+			test.call(blade.points[0]==blade.guard and absf(blade.guard.distance_to(blade.tip())-.90)<.00001,
+					"90 cm from guard to end of button with either grip")
 	var w := Weapon.new()
 	var c := Command.new()
 	var target := Target.new()
-	var flex := 1.96133*w.beam.compliance(0.2,0.87,0.9)
+	var length_m: float = w.cfg.blade_length
+	var flex := .200*9.80665*w.beam.compliance(length_m-.70,length_m-.03,length_m)
 	print("Fixture deflection mm ",flex*1000)
 	test.call(flex>=0.045 and flex<=0.07,"fixture")
+	test.call(absf(flex-.050)<.0001,"BF D estimate in vertical fixture")
+	c.aim.y = target.center.y
 	c.extension = 1
 	for i in 240:
 		c.tick = i

@@ -16,7 +16,7 @@ var side: float
 var handed: float
 var french: bool
 var grip: float
-var extension := 0.25
+var extension := Command.GUARD_EXTENSION
 var drive := 0.0
 var roll := 0.0
 var offset := Vector2.ZERO
@@ -52,14 +52,18 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	contact = 0
 	# Packed arrays alias on assignment. Keep the last solved curve intact for CCD.
 	old = points.duplicate()
-	var wanted := clampf((c.extension-extension)*24,-c.speed,c.speed)
-	drive = move_toward(drive,wanted,dt*22*(1.0-0.1*fatigue))
+	var wanted := clampf((c.extension-extension)*26,-c.speed,c.speed)
+	drive = move_toward(drive,wanted,dt*24*(1.0-0.1*fatigue))
 	if load_contact.blocked: drive = minf(0,drive)
 	extension = clampf(extension+drive*dt,0,1)
+	# The joint stop absorbs the remaining drive. Otherwise reversing at
+	# full reach spends several frames decelerating a stationary hand.
+	if extension==0. or extension==1.: drive = 0.
 	offset = offset.move_toward(c.hand,dt*1.75)
 	roll = move_toward(roll,c.roll,dt*6)
 	recoil *= exp(-dt*16)
-	var reach := Vector3(offset.x*side,-0.19+extension*0.09+offset.y,-side*(0.3+0.39*extension))
+	# The bent arm carries the hand lower. Keep the same full reach.
+	var reach := Vector3(offset.x*side,-0.26+extension*0.16+offset.y,-side*(0.3+0.39*extension))
 	# An extended arm stays high as the torso drops. Extension and manual
 	# hand offsets remain independent of the footwork command.
 	reach.y += raise_hand*smoothstep(.3,1.,extension)
@@ -76,6 +80,9 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 		var lever := maxf(0.85,requested.distance_to(palm))
 		var delta := (c.aim-last_aim)/lever+c.wrist-last_wrist
 		intent_rate = intent_rate.lerp(delta/dt,1-exp(-dt/cfg.wrist_response))
+	else:
+		# A fresh pose has no preceding horizontal stroke.
+		angle = intent
 	last_aim = c.aim
 	last_wrist = c.wrist
 	var follow := smoothstep(1.1,2.8,intent_rate.length())*intent_rate.limit_length(5.0)

@@ -22,6 +22,8 @@ func exercise() -> void:
 	prefs.data.replays = 0
 	prefs.data.hand = 1
 	prefs.data.auto_center = 1
+	prefs.data.link_hand = 1
+	prefs.data.sweep_speed = 1.2
 	prefs.keys.forward = KEY_UP
 	prefs.save()
 	var recalled := Prefs.new()
@@ -29,6 +31,8 @@ func exercise() -> void:
 	recalled.read()
 	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
 	check(recalled.data.replays==0,"replay opt-out survives relaunch")
+	check(recalled.data.link_hand==1,"linked hand movement survives relaunch")
+	check(is_equal_approx(recalled.data.sweep_speed,1.2),"sweep speed survives relaunch")
 	var w := World.new()
 	for level in 6:
 		var bot := AI.new(level,2,false)
@@ -54,7 +58,12 @@ func exercise() -> void:
 		spacing_error = maxf(spacing_error,absf(rim[i].distance_to(rim[i-1])-0.134*sin(PI/rim.size())))
 	check(rim.size()>=64 and spacing_error<0.000001,"circular 134 mm rolled rim")
 	check_glove(game.player.weapon)
+	check_mask_lights(game)
 	game.start(0,0)
+	var lower := InputEventMouseMotion.new()
+	lower.screen_relative = Vector2(0,293)/game.human.sensitivity
+	game._input(lower)
+	for i in 120: game._physics_process(World.DT)
 	var e := InputEventMouseButton.new()
 	e.button_index = 1
 	e.pressed = true
@@ -104,9 +113,12 @@ func exercise() -> void:
 	for i in 25: game._physics_process(World.DT)
 	var weapon := game.world.a.w
 	check(game.ref.phase=="Fence" and game.ref.rules.score==[1,0],"restart after a scored touch")
-	check(weapon.offset.length()<0.001 and absf(weapon.extension-0.25)<0.001 and absf(weapon.roll)<0.001,
+	check(weapon.offset.length()<0.001 and absf(weapon.extension-World.Command.GUARD_EXTENSION)<0.001 and absf(weapon.roll)<0.001,
 			"hand, arm and roll stay at en garde after Allez")
-	check(game.human.c.wrist==Vector2.ZERO and game.human.c.aim==Vector2(0,1.24) and game.human.down.is_empty(),
+	var line := weapon.tip()-weapon.guard
+	check(rad_to_deg(atan2(line.y,-line.z))>20. and absf(weapon.palm.y-1.209)<.01,
+			"raised point and relaxed hand persist into the next exchange")
+	check(game.human.c.wrist==Vector2.ZERO and game.human.c.aim==World.Command.GUARD_AIM and game.human.down.is_empty(),
 			"discard old aim, wrist and held buttons")
 	game.ref.rules.score = [14,8]
 	game.ref.rules.signal_hit(0,game.ref.elapsed_us)
@@ -117,10 +129,47 @@ func exercise() -> void:
 	check_replays(game)
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
+	check_masks(game,false,false,"home clears the last touch")
 	print(checks," integration assertions, ",errors," failures")
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_masks(game: Main,red: bool,green: bool,label: String) -> void:
+	var player_color := game.overlay.RED if red else Color.BLACK
+	var opponent_color := game.overlay.GREEN if green else Color.BLACK
+	check(game.player.hood.signal_color==player_color and game.opponent.hood.signal_color==opponent_color
+			and game.arena.lamps[0].material_override.emission_enabled==red
+			and game.arena.lamps[1].material_override.emission_enabled==green,label)
+
+func check_mask_lights(game: Main) -> void:
+	game.start(-1,0)
+	var box := game.ref.rules
+	box.signal_hit(0,0)
+	box.signal_hit(1,box.WINDOW+1)
+	game._process(World.DT)
+	check_masks(game,true,false,"out-of-window touch cannot light the other mask")
+	box.annul(0)
+	game._process(World.DT)
+	check_masks(game,false,false,"annulment extinguishes the mask")
+	game.restart()
+	box = game.ref.rules
+	box.score = [14,14]
+	box.signal_hit(1,0)
+	box.signal_hit(0,box.WINDOW)
+	box.decide()
+	game._process(World.DT)
+	check_masks(game,true,true,"both masks light for a double without an awarded point")
+	game.start(World.Drills.ATTACK,0)
+	check_masks(game,false,false,"restart clears both lights")
+	for i in 400:
+		game._physics_process(World.DT)
+		if game.world.hits[1]>=0: break
+	game._process(World.DT)
+	check_masks(game,false,true,"practice touch lights the attacking partner's mask")
+	for i in 90: game._physics_process(World.DT)
+	game._process(World.DT)
+	check_masks(game,false,false,"practice light expires with the post")
 
 # The palm and guard stay fixed to the weapon while the far end of the
 # glove follows the forearm, even when the hand's basis is reflected.
@@ -161,11 +210,14 @@ func check_replays(game: Main) -> void:
 		check(game.ref.rules.score==[0,1],"physical opponent touch reaches decision")
 		var clip := game.review
 		if outcome=="disabled":
+			game._process(World.DT)
+			check_masks(game,false,true,"live touch lights the opponent with replay disabled")
 			check(not clip.playing and clip.first_tick<0 and not game.review_ui.visible,"disabled skips capture and presentation")
 			continue
 		check(clip.playing and game.review_ui.visible and not game.overlay.visible,"review replaces first-person HUD")
 		if not clip.playing: return
 		game._process(1./60.)
+		check_masks(game,false,false,"review rewinds both mask lights")
 		var tick := game.world.tick
 		var time := game.ref.rules.remaining
 		var commands := game.record.history.size()
@@ -185,10 +237,17 @@ func check_replays(game: Main) -> void:
 		if outcome=="skip":
 			game._input(Controls.key(KEY_ENTER))
 		elif outcome=="automatic":
+			for i in 500:
+				if clip.tick==clip.last_tick: break
+				game._physics_process(World.DT)
+			game._process(World.DT)
+			check_masks(game,false,true,"opponent mask lights at recorded switch closure")
 			for i in 900:
 				game._physics_process(World.DT)
 				if not clip.playing: break
 		check(not clip.playing and game.overlay.visible and not game.review_ui.visible,"return from replay by "+outcome)
+		game._process(World.DT)
+		check_masks(game,false,true,"decision restores the live mask lights")
 		check(not game.player.hood.visible and not game.player.jacket.visible and game.arena.signals.visible
 				and is_equal_approx(game.camera.fov,game.prefs.data.fov),"restore live camera and first-person kit")
 		check(game.ref.phase=="Decision" and game.world.tick==tick and game.ref.rules.remaining==time
@@ -198,3 +257,5 @@ func check_replays(game: Main) -> void:
 			if game.ref.phase=="Fence": break
 		check(game.ref.phase=="Fence" and game.ref.rules.score==[0,1] and clip.first_tick<0,
 				"next exchange starts once with a fresh buffer")
+		game._process(World.DT)
+		check_masks(game,false,false,"next exchange starts with both masks dark")

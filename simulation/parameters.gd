@@ -1,11 +1,13 @@
 extends Resource
 
-@export var blade_length := 0.9
+@export var blade_length := 0.90 # m from the front of the guard through the button
 @export var blade_mass := 0.174
 @export var tip_mass := 0.009
-@export var rigidity := 14.0 # N m² at forte
+# BF D estimate. This taper gives 50 mm of vertical flex in the m.15 fixture.
+@export var rigidity := 15.9 # N m² at forte
 @export var anisotropy := 1.38
-@export var damping := 0.115
+# Estimated lateral and vertical modal damping ratios in the blade frame.
+@export var damping := Vector2(0.15,0.085)
 @export var friction := 0.22
 # Estimated wrist response time (s) and angular velocity gain (N m s/rad).
 @export var wrist_response := 0.018

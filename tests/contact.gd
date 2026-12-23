@@ -49,6 +49,9 @@ func bind_test(test: Callable,n: int) -> void:
 	var solver := Contact.new()
 	var c := Command.new()
 	var d := Command.new()
+	# Set the same short reach for both sides of this bind.
+	c.extension = .25
+	d.extension = .25
 	c.aim = Vector2(0.50,1.55)
 	d.aim = Vector2(-0.18,1.55)
 	var min_gap := INF

@@ -16,6 +16,7 @@ class Contact:
 var sliding := 0.0
 var normal_force := 0.0
 var location := Vector3.ZERO
+var distance_from_guard := -1.0 # arc length on the first blade, for practice feedback
 var guard_hit := false
 # For positional contact audio. The solver does not consume these readings.
 var closing_speed := 0.
@@ -93,6 +94,7 @@ func first_contact(a: Weapon,b: Weapon) -> Contact:
 
 func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 	normal_force = 0
+	distance_from_guard = -1.
 	sliding = 0
 	guard_hit = false
 	closing_speed = 0.
@@ -134,6 +136,7 @@ func solve(a: Weapon,b: Weapon,dt: float) -> bool:
 			b.impulse(-impulse,fb,dt)
 			closing_speed = maxf(0.,-speed.dot(n))
 			location = hit.location
+			distance_from_guard = fa*a.cfg.blade_length
 			normal_force = magnitude/dt
 			sliding = tangent.length()
 		var correction := n*hit.depth/inv

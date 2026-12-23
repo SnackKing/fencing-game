@@ -1,12 +1,14 @@
 extends RefCounted
 ## One body-relative control sample. Actions are edges, directions are held.
+const GUARD_AIM := Vector2(0,1.65)
+const GUARD_EXTENSION := 0.40
 var tick := 0
 var initiated := false
-var aim := Vector2(0,1.24)
+var aim := GUARD_AIM
 var hand := Vector2.ZERO
 var wrist := Vector2.ZERO
 var roll := 0.0
-var extension := 0.25
+var extension := GUARD_EXTENSION
 var speed := 2.8
 var move := Vector2.ZERO
 var step_press := 0 # Signed leading edge, independent of a sustained direction.

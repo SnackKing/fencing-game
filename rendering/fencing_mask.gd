@@ -2,6 +2,11 @@ extends Node3D
 const G = preload("res://rendering/geometry.gd")
 const Cut = preload("res://rendering/tailoring.gd")
 var grille := ShaderMaterial.new()
+var signal_color := Color.BLACK:
+	set(value):
+		if signal_color==value: return
+		signal_color = value
+		grille.set_shader_parameter("signal_color",value)
 
 # Unlike a ball, a fencing mask has a shallow, almost flat wire face,
 # a deep side grille, a rolled binding and an open back.

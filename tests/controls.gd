@@ -11,12 +11,15 @@ static func key(code: Key,pressed := true) -> InputEventKey:
 
 func run(test: Callable) -> void:
 	var h := Human.new()
+	test.call(h.link_hand and Prefs.new().data.link_hand==1,"controlled hand and point sweep is the default")
+	h.link_hand = false
 	var motion := InputEventMouseMotion.new()
 	motion.screen_relative = Vector2(36,18)
 	var aim := h.c.aim
+	var initial := h.c.extension
 	h.event(key(KEY_SHIFT))
 	h.event(motion)
-	var c := h.sample(1,0.25)
+	var c := h.sample(1,initial)
 	test.call(c.aim==aim and c.hand.x>0 and c.hand.y<0 and not c.explosive,"Shift moves hand")
 	h.event(key(KEY_SHIFT,false))
 	test.call(c.hand!=Vector2.ZERO,"default holds hand when Shift released")
@@ -24,24 +27,26 @@ func run(test: Callable) -> void:
 	middle.button_index = MOUSE_BUTTON_MIDDLE
 	middle.pressed = true
 	h.event(middle)
-	test.call(c.hand==Vector2.ZERO and c.aim==aim and c.extension==0.25,"middle click only centers hand")
+	test.call(c.hand==Vector2.ZERO and c.aim==aim and c.extension==initial,"middle click only centers hand")
 	h.auto_center = true
 	h.event(key(KEY_SHIFT))
 	h.event(motion)
 	h.event(key(KEY_SHIFT,false))
 	test.call(c.hand==Vector2.ZERO,"optional Shift release centers hand")
+	check_linked_motion(test)
+	check_arm_speed(test)
 	h.event(key(KEY_CTRL))
-	test.call(h.sample(2,0.25).explosive,"Ctrl accelerates")
+	test.call(h.sample(2,initial).explosive,"Ctrl accelerates")
 	for reverse in [true,false]:
 		h.reverse_wheel = reverse
 		var scroll := InputEventMouseButton.new()
 		scroll.pressed = true
 		scroll.button_index = MOUSE_BUTTON_WHEEL_DOWN if reverse else MOUSE_BUTTON_WHEEL_UP
 		h.event(scroll)
-		test.call(h.sample(3,0.25).extension>0.25,"forward wheel extends")
+		test.call(h.sample(3,initial).extension>initial,"forward wheel extends")
 		scroll.button_index = MOUSE_BUTTON_WHEEL_UP if reverse else MOUSE_BUTTON_WHEEL_DOWN
 		h.event(scroll)
-		test.call(is_equal_approx(h.sample(4,0.25).extension,0.25),"backward wheel retracts")
+		test.call(is_equal_approx(h.sample(4,initial).extension,initial),"backward wheel retracts")
 	for bounce in [false,true]:
 		h = Human.new()
 		var body := Body.new()
@@ -78,6 +83,7 @@ func run(test: Callable) -> void:
 	cfg.set_value("bindings","look",-MOUSE_BUTTON_MIDDLE)
 	cfg.save(p.file)
 	p.read()
+	test.call(p.data.link_hand==1 and p.data.sweep_speed==Human.DEFAULT_SWEEP_SPEED,"older profiles get the controlled sweep")
 	test.call(p.keys.center_hand==KEY_B and p.keys.look==-MOUSE_BUTTON_MIDDLE,"preserve old middle click binding")
 	test.call(p.keys.hand==KEY_SHIFT and p.keys.quick==KEY_CTRL and p.keys.wrist==KEY_K,
 			"move only old default modifiers")
@@ -89,10 +95,67 @@ func run(test: Callable) -> void:
 	test.call(p.keys.hand==KEY_J and p.keys.quick==KEY_SHIFT and not p.data.reverse_wheel,
 			"respect custom bindings and wheel direction")
 	p.keys.hand = KEY_CTRL
+	p.data.link_hand = 0
 	p.data.reverse_wheel = 1
 	p.save()
+	p = Prefs.new()
+	p.file = "user://test-legacy-controls.cfg"
 	p.read()
+	test.call(p.data.link_hand==0,"preserve saved hand-only movement")
 	test.call(p.keys.hand==KEY_CTRL and p.data.reverse_wheel,"saved options override migration")
+
+func check_linked_motion(test: Callable) -> void:
+	var h := Human.new()
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(-100,-20)
+	var start := h.c.aim
+	h.event(key(KEY_SHIFT))
+	h.event(motion)
+	h.sample(0,.25)
+	test.call(is_equal_approx(h.c.hand.length(),1.5/240),"one large mouse report moves by one sweep step")
+	test.call(h.c.aim.is_equal_approx(start+2*h.c.hand) and h.c.wrist==Vector2.ZERO,"linked sweep preserves wrist input")
+	h.event(key(KEY_SHIFT,false))
+	for i in range(1,32): h.sample(i,.25)
+	test.call(h.c.hand.is_equal_approx(Vector2(-.14,.028)),"linked sweep reaches the full input distance")
+	h.event(motion)
+	var reset := InputEventMouseButton.new()
+	reset.button_index = MOUSE_BUTTON_MIDDLE
+	reset.pressed = true
+	h.event(reset)
+	h.sample(32,.25)
+	test.call(h.c.hand.length()>.13,"centering avoids a sudden wrist turn")
+	for i in range(33,64): h.sample(i,.25)
+	test.call(h.c.hand==Vector2.ZERO and h.c.aim.is_equal_approx(start+Vector2(-.14,.028)),"reset keeps independent aim")
+	h.auto_center = true
+	motion.screen_relative = Vector2(900,0)
+	h.event(motion)
+	var held := h.c.aim
+	h.event(key(KEY_SHIFT))
+	h.event(motion)
+	for i in range(64,124): h.sample(i,.25)
+	test.call(h.c.hand.length()<=.32001 and is_equal_approx(h.c.aim.x,1.4),"linked movement respects command limits")
+	h.event(key(KEY_SHIFT,false))
+	for i in range(124,184): h.sample(i,.25)
+	test.call(h.c.aim.is_equal_approx(held) and h.c.hand==Vector2.ZERO,"release removes a clipped sweep without drift")
+	h.begin_exchange()
+	h.sweep_speed = .9
+	h.event(key(KEY_SHIFT))
+	motion.screen_relative = Vector2(100,0)
+	for i in 3: h.event(motion)
+	h.sample(0,.25)
+	test.call(is_equal_approx(h.c.hand.x,.9/240),"speed setting is independent of mouse report count")
+	motion.screen_relative = Vector2(-10,0)
+	h.event(motion)
+	h.sample(1,.25)
+	test.call(h.c.hand.is_zero_approx(),"reverse immediately during a large sweep")
+	h.clear_keys()
+	h.sample(2,.25)
+	test.call(h.c.hand.is_zero_approx(),"pause discards outstanding sweep travel")
+	h.event(key(KEY_SHIFT))
+	h.event(motion)
+	h.begin_exchange()
+	h.sample(0,.25)
+	test.call(h.c.aim==start and h.c.hand==Vector2.ZERO,"linked aim and pending input clear between touches")
 
 func taps(test: Callable,k: Key,second: int) -> int:
 	var h := Human.new()
@@ -197,3 +260,34 @@ func check_rhythm(test: Callable) -> void:
 	h.clear_keys()
 	var c := h.sample(58,0.)
 	test.call(not c.bounce and not c.bounce_press,"pause cancels an unsampled bounce")
+
+func check_arm_speed(test: Callable) -> void:
+	var h := Human.new()
+	h.reverse_wheel = false
+	var a := Body.new()
+	var tick := 0
+	# Time to within half a percent of travel, starting each stroke at rest.
+	for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_LEFT,
+			MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+		var e := InputEventMouseButton.new()
+		e.pressed = true
+		e.button_index = button
+		h.event(e)
+		var start := a.w.extension
+		var elapsed := 0
+		for i in 140:
+			var sample := h.sample(tick,a.w.extension)
+			a.step(sample,1./240.)
+			tick += 1
+			if i==0: test.call(a.w.extension!=start,"arm moves on the first tick, even on an immediate reversal")
+			if elapsed==0 and absf(sample.extension-a.w.extension)<.005: elapsed = i+1
+			if button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and a.w.extension==sample.extension: break
+		e.pressed = false
+		h.event(e)
+		if button in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var expected := 1. if button==MOUSE_BUTTON_WHEEL_UP else .915
+			test.call(absf(a.w.extension-expected)<.001 and elapsed in range(30,35),"fine wheel movement keeps its distance")
+		elif is_equal_approx(start,Human.Command.GUARD_EXTENSION):
+			test.call(a.w.extension>.995 and elapsed in range(54,61),"rapid extension from en garde")
+		else:
+			test.call(absf(a.w.extension-start)>.995 and elapsed in range(77,84),"full travel in either direction in about a third of a second")

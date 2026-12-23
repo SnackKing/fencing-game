@@ -107,8 +107,31 @@ func show_page(name: String) -> void:
 			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(list)
 			if name=="Settings":
-				for row in [["hand","Hand",["Right","Left"]],["grip","Grip",["Pistol","French"]],["replays","Instant replay",["Off","On"]],["sensitivity","Sensitivity",0.3,2.5,0.05],["reverse_wheel","Reverse wheel",["Off","On"]],["auto_center","Center on release",["Off","On"]],["stride","Step length · m",0.2,0.5,0.02],["depth","Lunge · m",0.42,1.03,0.01],["fov","Field of view",55,95,1],["mask","Mask",["Off","On"]],["reduced","Head motion",["Full","Reduced"]],["quality","Graphics",["Low","High"]],["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],["volume","Volume",0,1,0.05]]:
-					setting(list,row)
+				var hand_mode: OptionButton
+				for row in [
+					["hand","Hand",["Right","Left"]],
+					["grip","Grip",["Pistol","French"]],
+					["replays","Instant replay",["Off","On"]],
+					["sensitivity","Sensitivity",0.3,2.5,0.05],
+					["reverse_wheel","Reverse wheel",["Off","On"]],
+					["link_hand","Hand movement",["Hand only","Hand + point"]],
+					["sweep_speed","Sweep speed · m/s",Human.MIN_SWEEP_SPEED,Human.MAX_SWEEP_SPEED,0.05],
+					["auto_center","Center on release",["Off","On"]],
+					["stride","Step length · m",0.2,0.5,0.02],
+					["depth","Lunge · m",0.42,1.03,0.01],
+					["fov","Field of view",55,95,1],
+					["mask","Mask",["Off","On"]],
+					["reduced","Head motion",["Full","Reduced"]],
+					["quality","Graphics",["Low","High"]],
+					["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],
+					["volume","Volume",0,1,0.05]
+				]:
+					var control := setting(list,row)
+					if row[0]=="link_hand": hand_mode = control
+					if row[0]=="sweep_speed":
+						var speed_row := control.get_parent()
+						speed_row.visible = bool(prefs.data.link_hand)
+						hand_mode.item_selected.connect(func(index): speed_row.visible = bool(index))
 				button(column,"Control bindings",show_page.bind("Controls"),55)
 			else:
 				for key in prefs.keys:
@@ -142,7 +165,7 @@ func done() -> void:
 	prefs.save()
 	app.configure()
 	show_page("Settings" if page=="Controls" else return_page)
-func setting(parent: Node,row: Array) -> void:
+func setting(parent: Node,row: Array) -> Control:
 	var h := HBoxContainer.new()
 	h.custom_minimum_size.y = 58
 	parent.add_child(h)
@@ -157,6 +180,7 @@ func setting(parent: Node,row: Array) -> void:
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		option.item_selected.connect(func(i): prefs.data[key]=i)
 		h.add_child(option)
+		return option
 	else:
 		var slider := HSlider.new()
 		slider.min_value = row[2]
@@ -168,6 +192,7 @@ func setting(parent: Node,row: Array) -> void:
 		h.add_child(slider)
 		var value := label(h,"  %.2f"%slider.value,21,ICE)
 		slider.value_changed.connect(func(x): prefs.data[key]=x; value.text="  %.2f"%x)
+		return slider
 func listen(key: String,b: Button) -> void:
 	waiting = key
 	current = b

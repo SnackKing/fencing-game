@@ -2,9 +2,15 @@
 
 ## Weapon
 
-Move the mouse to aim relative to your body. Hold **Shift** and move the mouse to reposition the hand while keeping the aiming reference fixed. Hold **Alt** for the wrist. **Q/E** roll the forearm.
+You start en garde with a bent arm and the point raised. Move the mouse down to aim at the torso or at the centre of the Precision target. Extending alone preserves your chosen aim.
 
-Release Shift to keep the hand in its new position. **Middle-click** to bring it back to center without losing your aim, extension or wrist angle. If you prefer a spring return, turn on **Settings → Center on release**. You can rebind **Center hand** like any other action.
+Move the mouse to aim relative to your body. **Shift + mouse** sweeps the hand and point together by default. Release Shift to hold the hand in place and aim the point independently. Hold **Alt** to angle the wrist. **Q/E** roll the forearm.
+
+**Middle-click** centers the hand and removes the linked turn while preserving your independent aim adjustments, extension and wrist angle. Enable **Settings → Center on release** for a spring return. You can rebind **Center hand** like any other action.
+
+Choose **Settings → Hand movement → Hand only** to move the hand while keeping the aiming reference fixed. The game retains saved choices for either mode.
+
+**Sweep speed** appears under **Hand + point**. It limits how quickly the hand moves during a linked sweep or return. The default is 1.50 m/s. Try 1.20 m/s for a gentler sweep, or increase it toward 1.75 m/s if you consistently arrive late. The same drag still covers the same distance. Reversing direction checks the sweep immediately. Ordinary aim, wrist motion and hand-only controls keep their usual sensitivity.
 
 Push the wheel forward to extend a little and pull it back to retract. If the directions feel backward, toggle **Settings → Reverse wheel**. The default is on for macOS natural scrolling and off for Windows. Hold the primary mouse button for rapid extension or the secondary button for rapid retraction. Release to hold the current extension.
 
@@ -20,12 +26,22 @@ Push the wheel forward to extend a little and pull it back to retract. If the di
 - **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche runs through two footfalls before braking. A held key only triggers once. Choose the passing lane and extend the arm yourself.
 - **C** ducks, **R/V** lean forward or back, and **Z** looks down.
 
+## Practice an inside parry
+
+Choose **Practice → Attack drill**. Your partner uses the same handedness and repeats a straight lunge that reaches you at the starting distance.
+
+1. Use **Hand + point** and leave **Center on release** off for the first few tries.
+2. Leave the point raised at its starting angle for your first attempt. Keep the guard below the point.
+3. As the front foot starts forward, hold **Shift** and sweep across your body, left for a right-handed fencer or right for a left-handed fencer. Hold the line until the opposing point is clear.
+4. Check where the blades first met. Try to catch the attack on the stronger half, within 45 cm of your guard. A crossing alone can still let the point through. A miss without blade contact can also leave you untouched.
+5. Middle-click to return the guard for the next repetition. Use **T** to restart if you changed distance.
+
 ## Blade work
 
 Choose **Practice → Blade work**. Your partner presents a steady blade and uses the same handedness as you. The force and speed readouts hold brief peaks for 0.65 s. **T** restores the starting distance and pose.
 
-- **Beat**. Start in guard and make a short, fast sweep across the partner’s blade. Sweep right if left-handed or left if right-handed in this drill. Stop the sweep and watch their point move. Compare with the same motion made slowly. Blade contact alone never scores.
-- **Flick**. Aim above the forearm. Raise your hand with Shift and let go to hold it high. Take a short step with X + W and extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.
+- **Beat**. Lower your point to the height of the partner’s blade, then make a short, fast sweep across it. Sweep right if left-handed or left if right-handed in this drill. Stop the sweep and watch their point move. Compare with the same motion made slowly. Blade contact alone never scores.
+- **Flick**. Move the point down and across to line up with the forearm. Hold Shift and raise your hand until the point is above the arm. Let go to hold it high. With **Hand only**, raise the point separately. Take a short step with X + W and extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.
 
 These movements also work in bouts. Use the practice trail and flex readout to learn the timing.
 
@@ -34,6 +50,10 @@ These movements also work in bouts. Use the practice trail and flex readout to l
 Use **Practice → Mannequin** to feel blade pressure. Extend into the jacket, then hold W. The blade bows and forward travel stops at full bend. Pull back the arm or retreat to release. In the two target drills, pull away from the board to rearm it. **Tab** toggles practice diagnostics and **T** resets the drill.
 
 **Escape** pauses. **Enter** skips a period break. Wait for Allez before moving or extending. A press during Prêts can earn a false-start card. Aiming alone is safe. At Allez, use fresh inputs. The previous hand, wrist, point, roll, extension and held controls clear between exchanges. Competition hides the practice aiming markers.
+
+## Scoring lights
+
+The mask of the fencer who lands a touch lights up. Your lights are red and the opponent’s are green, matching the scoring box. With the first-person mask enabled, your light reflects along the upper inside rim. In replay, look for the front and side panels on each mask. A double lights both masks at their respective contact times, even when the rules award no point.
 
 ## Instant replay
 

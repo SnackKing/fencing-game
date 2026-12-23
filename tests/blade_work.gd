@@ -15,6 +15,8 @@ func run(test: Callable) -> void:
 					"faster sweep displaces the other point farther "+label)
 			var snap := flick(hand,french,12)
 			var lower := flick(hand,french,100)
+			var independent := flick(hand,french,12,false)
+			test.call(independent.arm and not independent.screened and independent.hits==1,"hand-only flick "+label)
 			test.call(snap.arm and not snap.screened and snap.hits==1,"flick over guard to forearm "+label)
 			test.call(snap.tip>0.2 and snap.hilt<0 and lower.hits==0,"bent tip direction and speed matter "+label)
 			print(label," beat N ",snappedf(quick.force,0.1)," displacement m ",snappedf(quick.deflection,0.001),
@@ -24,6 +26,9 @@ func beat(hand: int,french: bool,duration: int) -> Dictionary:
 	var world := World.new(Drills.BLADE_WORK,hand,french)
 	var h := Human.new()
 	var motion := InputEventMouseMotion.new()
+	# Lower the point to the presented blade before sweeping sideways.
+	motion.screen_relative = Vector2(0,280)
+	h.event(motion)
 	motion.screen_relative = Vector2(-180.0*hand/duration,0)
 	var start_x := 0.0
 	var result := {"guard":false,"initial":0.0,"force":0.0,"deflection":0.0,"hits":0}
@@ -42,16 +47,18 @@ func beat(hand: int,french: bool,duration: int) -> Dictionary:
 
 # Same setup for both trials. Aim above the forearm, raise the hand, take
 # a short step, extend, then lower the mouse the same distance at two rates.
-func flick(hand: int,french: bool,duration: int) -> Dictionary:
+func flick(hand: int,french: bool,duration: int,linked := true) -> Dictionary:
 	var world := World.new(Drills.BLADE_WORK,hand,french)
 	var h := Human.new()
+	h.link_hand = linked
 	var motion := InputEventMouseMotion.new()
 	var w := world.a.w
 	var result := {"arm":false,"screened":false,"hits":0,"tip":0.0,"hilt":0.0,"tick":-1,"speed":0.0}
 	for i in range(-440,112):
 		match i:
 			-440:
-				motion.screen_relative = Vector2(-0.23*hand,-0.46)/0.0014
+				# The linked hand lift supplies the same 0.46 m point rise.
+				motion.screen_relative = Vector2(-0.23*hand,0.41 if linked else -0.05)/0.0014
 				h.event(motion)
 			-360:
 				h.event(Controls.key(KEY_SHIFT))

@@ -40,7 +40,7 @@ func _init(count := 0, grip_offset := 0.065) -> void:
 
 func integrate(dt: float, acceleration: Vector2) -> void:
 	var k := Vector2(cfg.anisotropy,1)*stiffness/mass
-	var damping := Vector2(sqrt(k.x),sqrt(k.y))*2*float(cfg.damping)
+	var damping: Vector2 = Vector2(sqrt(k.x),sqrt(k.y))*2*cfg.damping
 	velocity -= (bend*k + velocity*damping + acceleration*participation)*dt
 	velocity = velocity.limit_length(8)
 	bend = (bend+velocity*dt).limit_length(0.23)

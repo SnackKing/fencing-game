@@ -137,6 +137,9 @@ func advance(dt: float) -> Contact.Impact:
 func current_impact() -> Contact.Impact:
 	return frames[tick%CAPACITY].impact
 
+func landed(side: int) -> bool:
+	return touches[side]!=null and tick>=touches[side].tick
+
 func pose() -> void:
 	var frame := frames[tick%CAPACITY]
 	frame.a.apply(a)

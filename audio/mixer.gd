@@ -11,7 +11,7 @@ func _ready() -> void:
 	var voices := DisplayServer.tts_get_voices_for_language("fr")
 	if voices.size(): voice = voices[0]
 	clips = preload("res://audio/steel.gd").bank()
-	for spec in [["tip",2950,0.04,0.6],["step",112,0.12,0.52],["lunge",87,0.19,0.41],["cross",98,0.22,0.57],["cloth",195,0.15,0.98],["breath",127,0.68,1.0],["box",510,0.53,0.01],["crowd",54,3.4,1.0]]:
+	for spec in [["tip",2950,0.04,0.6],["step",112,0.12,0.52],["lunge",87,0.19,0.41],["cross",98,0.22,0.57],["box",510,0.53,0.01],["crowd",54,3.4,1.0]]:
 		clips[spec[0]] = synth(spec[1],spec[2],spec[3])
 	clips.crowd.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	clips.crowd.loop_end = clips.crowd.data.size()/2
@@ -31,7 +31,6 @@ func synth(hz: float,duration: float,noise: float) -> AudioStreamWAV:
 		hiss = lerpf(hiss,rng.randf_range(-1,1),0.11 if noise>=0.95 else 0.85)
 		var envelope := exp(-5*t/duration) if hz!=510 else minf(1,(duration-t)*30)
 		if duration>3: envelope = 1
-		if hz==127: envelope = sin(PI*t/duration)
 		var waveform := 0.56*sin(phase)+0.23*sin(phase*2.73)+0.13*sin(phase*4.16)
 		bytes.encode_s16(i*2,int(29000*lerpf(waveform,hiss,noise)*envelope))
 	stream.data = bytes
@@ -59,8 +58,6 @@ func update(world,dt: float,live := true) -> Contact.Impact:
 	for body in [world.a,world.b]:
 		if body.footfall: play("step",body.front,-11,1.0+body.velocity.length()*0.03)
 		if body.elapsed==dt and body.phase in ["lunge","cross"]: play(body.phase,body.center,-9)
-		if world.tick%96==0 and absf(body.w.drive)>0.65: play("cloth",body.w.guard,-16)
-		if world.tick%720==0: play("breath",body.joints.head,-22+body.load_state.value*7)
 	# The solver has no new events during the referee's recovery.
 	var impact: Contact.Impact
 	if live:

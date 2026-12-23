@@ -14,8 +14,8 @@ var previous := [0.0,0.0]
 
 func _init(mode := -1,hand := 1.0,french := false,enemy := 1.0,grip := false) -> void:
 	a = Athlete.new(1,hand,french)
-	# A consistent presented blade can be practised from either side.
-	if mode==Drills.BLADE_WORK:
+	# A consistent blade line can be practised from either side.
+	if mode==Drills.BLADE_WORK or mode==Drills.ATTACK:
 		enemy = hand
 		grip = false
 	b = Athlete.new(-1,enemy,grip)
@@ -50,7 +50,7 @@ func step(c: Command,d: Command,active := true) -> void:
 			if a.w.load_contact.part>=0: target_test.sample(a,b,DT)
 			if b.w.load_contact.part>=0: target_test.sample(b,a,DT)
 	if drills:
-		drills.observe(a.w,collision.normal_force,DT)
+		drills.observe(a.w,collision,hits[1]>=0,DT)
 		for i in 2:
 			if hits[i]>=0:
 				drills.hits[i] += 1

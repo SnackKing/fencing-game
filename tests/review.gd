@@ -42,6 +42,7 @@ func run(test: Callable) -> void:
 				"circular buffer keeps the lead-up to the earlier touch")
 		test.call(clip.last_tick==clip.touches[0].tick and clip.touches[1].tick<clip.last_tick,
 				"stop on the later hit, before the decision")
+		test.call(not clip.landed(0) and not clip.landed(1),"both masks dark during replay lead-in")
 		for side in 2:
 			var hit := clip.touches[side]
 			test.call(hit.region=="Torso" and hit.point.is_equal_approx(tips[side]),
@@ -52,9 +53,12 @@ func run(test: Callable) -> void:
 		test.call(clip.tick==clip.slow_tick and clip.speed==.25,"slow motion begins 250 ms before contact")
 		for i in 4: clip.advance(World.DT)
 		test.call(clip.tick==clip.slow_tick+1,"quarter speed advances one sample in four ticks")
+		var saw_first := false
 		for i in 340:
 			var sound := clip.advance(World.DT)
 			if sound: events.append(sound)
+			if clip.tick==clip.touches[1].tick: saw_first = clip.landed(1) and not clip.landed(0)
+		test.call(saw_first and clip.landed(0) and clip.landed(1),"each mask lights at its own hit, including 14 all")
 		test.call(events==[cue],"play each recorded blade impact once even in slow motion")
 		clip.pose()
 		test.call(clip.tick==clip.last_tick and clip.hold>0. and clip.a.w.tip().is_equal_approx(tips[0]),

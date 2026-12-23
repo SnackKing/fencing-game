@@ -31,7 +31,7 @@ func run(check: Callable) -> void:
 	check.call(scored,"novice can still score with the shared physical weapon")
 	novice.begin_exchange()
 	var reset := novice.sample(3200,w.b,w.a,0,60)
-	check.call(reset.extension==0.25 and not reset.lunge and novice.objective=="Measure","no stale attack after a restart")
+	check.call(reset.extension==Command.GUARD_EXTENSION and not reset.lunge and novice.objective=="Measure","no stale attack after a restart")
 
 	# Interrupt the next preparation, then begin another point well past its
 	# scheduled launch. Commands from the previous point must not survive.
@@ -44,4 +44,4 @@ func run(check: Callable) -> void:
 			break
 	novice.begin_exchange()
 	reset = novice.sample(5000,w.b,w.a,0,60)
-	check.call(interrupted and reset.extension==.25 and not reset.lunge,"halt cancels a prepared attack")
+	check.call(interrupted and reset.extension==Command.GUARD_EXTENSION and not reset.lunge,"halt cancels a prepared attack")
