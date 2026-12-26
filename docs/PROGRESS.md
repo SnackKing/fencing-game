@@ -91,3 +91,9 @@ Passed 539 simulation checks and 1,427 integration assertions. The seeded bout f
 Removed the periodic breathing and arm movement noise. Raised the starting point and moved the glove slightly forward and down to match the side-view reference. The elbow stays bent beneath the hand. Button and wheel movements are faster, and a reversal at full reach starts immediately. Updated practice guidance for the new guard.
 
 Passed 576 simulation checks and 1,428 integration assertions. The seeded bout finished 10–15 at tick 64,344. Verified the exported Mac game in Metal with scripted mouse input, measured the pose and stroke times, and logged sound triggers with output muted. The Mac signature and Windows archive passed verification. See TESTING.md for the measurements and the remaining listening, mouse feel and Windows limitations.
+
+## 2026-12-25 · Shift drags
+
+Hold Shift and right-drag to move the hand independently, or left-drag to sweep the hand and point together. Each button keeps its role until released. Ordinary clicks still control extension and retraction. Shift with no button uses the saved setting. The controls page and Attack drill show the current bindings.
+
+Passed 607 checks and 1,428 integration assertions. Inspected the exported Mac pack in Metal with scripted drags, Shift-first releases and fresh clicks. Verified the Mac signature and Windows archive. See TESTING.md for the separate parry measurements. Blade physics and default sensitivity are unchanged.

@@ -115,3 +115,19 @@ Both `tools/godot --headless --script tests/run.gd` and the simulation stage of 
 - The close-range parry fixture sets both arms short and places the defending bell above the thrust. Withdrawal on tick 90 left the point clear after timely sweeps. With withdrawal on tick 85 a sweep on tick 32 made blade contact on tick 48 and still conceded a graze on tick 93. In the exported Attack drill a horizontal Shift sweep from the new guard caught the blade 0.236 m from a right-handed pistol guard and 0.186 m from a left-handed French guard. Both kept the point out. Control trials without the sweep still conceded a touch.
 - Ran the exported Mac pack in muted, non-focusing Metal windows. Inspected en garde from the side and first person, extension, withdrawal, a Precision hit and both parries. Logged no one-shot cues in 6.25 s of idle and free arm movement. Precision produced one tip and box pair. The attack trials produced movement, steel, slide and guard events. These checks verify audio triggers. No recording of the reported sound was available for a listening comparison.
 - Normal menu exit, strict Mac signature verification and Windows ZIP integrity passed. Windows execution and hands-on evaluation of mouse feel remain untested.
+
+## Shift drags and blade retention, 2026-12-25
+
+- Ran `tools/godot --headless --script tests/run.gd` and `tools/check`. Both passed 607 checks. Integration passed 1,428 assertions. The seeded bout finished 10–15 at tick 64,344. The benchmark completed at 16, 24 and 32 spans.
+- Tested both release orders, no arm activation or early start, fresh ordinary clicks, overlapping drags, the opposite saved preference, centering, remapping and pause. The Attack drill regression sends actual Shift and mouse events for each grip and hand.
+- Inspected Controls, Settings and the Attack drill in a muted Metal window using the exported Mac pack. Both scripted drags moved the hand 0.301 m. The left drag moved the aim reference 0.602 m and the right drag left it fixed. Releasing Shift on tick 324 and the mouse on tick 400 left extension at 40% throughout. The next ordinary presses requested 100% and 0% respectively. The Mac signature and Windows ZIP passed verification. Physical mouse feel and Windows execution remain untested.
+- In that right-handed pistol drill, the linked sweep first met the attacking blade 0.236 m from the guard and prevented the touch. Hand-only motion met it 0.246 m from the guard. The solver recorded blade force for one tick and the attack scored 16 ticks (67 ms) later.
+- For a separate comparison, repeated the same straight lunge with right-handed pistol and left-handed French defenders. Each used five inward horizontal left-button drags (100 to 220 screen units in steps of 30) at eight start ticks (275 to 345 in steps of 10). Each drag comprised six equal reports over 0.10 s. Sweep speed was 1.50 m/s throughout. Each row below covers the same 80 trials. Parameter changes were confined to the test process.
+
+| Trial | Blade contact before or at touch | Contact followed by no touch | Touch more than 25 ms after last blade force | Touch within 25 ms of last blade force |
+| --- | ---: | ---: | ---: | ---: |
+| Current settings | 34 | 13 | 12 | 9 |
+| Friction coefficient 0.44 instead of 0.22 | 34 | 13 | 12 | 9 |
+| Mouse sensitivity 1.50 instead of 1.00 | 42 | 27 | 7 | 8 |
+
+The remaining trials conceded a touch without blade force. The time buckets show how recently the blades exerted force. They cannot establish that every gap was a physical separation. Results apply only to the scripted drill.

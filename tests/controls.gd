@@ -9,6 +9,12 @@ static func key(code: Key,pressed := true) -> InputEventKey:
 	e.pressed = pressed
 	return e
 
+static func mouse(button: MouseButton,pressed := true) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
+	return e
+
 func run(test: Callable) -> void:
 	var h := Human.new()
 	test.call(h.link_hand and Prefs.new().data.link_hand==1,"controlled hand and point sweep is the default")
@@ -34,6 +40,7 @@ func run(test: Callable) -> void:
 	h.event(key(KEY_SHIFT,false))
 	test.call(c.hand==Vector2.ZERO,"optional Shift release centers hand")
 	check_linked_motion(test)
+	check_drags(test)
 	check_arm_speed(test)
 	h.event(key(KEY_CTRL))
 	test.call(h.sample(2,initial).explosive,"Ctrl accelerates")
@@ -156,6 +163,81 @@ func check_linked_motion(test: Callable) -> void:
 	h.begin_exchange()
 	h.sample(0,.25)
 	test.call(h.c.aim==start and h.c.hand==Vector2.ZERO,"linked aim and pending input clear between touches")
+
+func check_drags(test: Callable) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(40,-10)
+	for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		var linked: bool = button==MOUSE_BUTTON_LEFT
+		for shift_first in [true,false]:
+			var h := Human.new()
+			h.link_hand = not linked
+			var aim := h.c.aim
+			var extension := h.c.extension
+			h.event(key(KEY_SHIFT))
+			h.event(mouse(button))
+			h.event(motion)
+			h.sample(0,extension)
+			test.call(h.c.hand.x>0 and (h.c.aim!=aim)==linked,"drag overrides the saved Shift mode")
+			test.call(not h.rapid and not h.c.initiated and h.c.extension==extension,"drag never initiates an arm stroke")
+			if shift_first: h.event(key(KEY_SHIFT,false))
+			else: h.event(mouse(button,false))
+			var held := true
+			for i in range(1,60):
+				h.sample(i,.62)
+				held = held and not h.rapid and not h.c.initiated and h.c.extension==extension
+			test.call(held,"neither release order can turn a drag into an arm stroke")
+			if shift_first: h.event(mouse(button,false))
+			else: h.event(key(KEY_SHIFT,false))
+			h.sample(60,.62)
+			test.call(h.c.extension==extension and h.link_hand!=linked,"drag release preserves extension and preference")
+			h.event(mouse(button))
+			h.sample(61,.62)
+			test.call(h.rapid and h.c.initiated and h.c.extension==(1. if linked else 0.),"fresh unmodified press drives the arm")
+			h.event(mouse(button,false))
+			test.call(h.sample(62,.62).extension==.62,"ordinary release holds current extension")
+
+	var h := Human.new()
+	var initial := h.c.aim
+	h.event(key(KEY_SHIFT))
+	h.event(mouse(MOUSE_BUTTON_RIGHT))
+	h.event(motion)
+	var offset := h.c.hand
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	h.sample(0,.4)
+	test.call(h.c.aim==initial and h.c.hand==offset,"switching drags without moving cannot turn the blade")
+	h.event(motion)
+	h.sample(1,.4)
+	var turned := h.c.aim
+	test.call(turned.is_equal_approx(initial+Human.SWEEP_GAIN*(h.c.hand-offset)) and turned!=initial,
+			"only new linked travel turns the point")
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	h.event(motion)
+	for i in range(2,32): h.sample(i,.4)
+	test.call(h.c.aim==turned,"resuming a held hand-only drag cancels pending sweep travel")
+	h.event(key(KEY_SHIFT,false))
+	h.event(motion)
+	h.event(mouse(MOUSE_BUTTON_RIGHT,false))
+	h.event(mouse(MOUSE_BUTTON_MIDDLE))
+	for i in range(32,96): h.sample(i,.4)
+	test.call(h.c.hand==Vector2.ZERO and h.c.aim.is_equal_approx(initial+offset),"centering keeps independent aim after mixed drags")
+
+	h.keys.hand = KEY_J
+	h.keys.extend = -MOUSE_BUTTON_RIGHT
+	h.keys.retract = -MOUSE_BUTTON_LEFT
+	h.auto_center = true
+	h.event(key(KEY_J))
+	h.event(mouse(MOUSE_BUTTON_RIGHT))
+	h.event(motion)
+	h.sample(96,.4)
+	test.call(h.c.aim.x>offset.x and not h.rapid,"drag roles follow rebound controls")
+	h.event(key(KEY_J,false))
+	for i in range(97,110): h.sample(i,.4)
+	test.call(h.c.hand==Vector2.ZERO and h.c.aim.is_equal_approx(initial+offset) and not h.rapid,
+			"spring return works while the drag button remains down")
+	h.clear_keys()
+	h.event(mouse(MOUSE_BUTTON_RIGHT))
+	test.call(h.sample(110,.4).extension==1.,"pause clears a drag even if button release was missed")
 
 func taps(test: Callable,k: Key,second: int) -> int:
 	var h := Human.new()

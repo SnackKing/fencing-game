@@ -107,14 +107,13 @@ func show_page(name: String) -> void:
 			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(list)
 			if name=="Settings":
-				var hand_mode: OptionButton
 				for row in [
 					["hand","Hand",["Right","Left"]],
 					["grip","Grip",["Pistol","French"]],
 					["replays","Instant replay",["Off","On"]],
 					["sensitivity","Sensitivity",0.3,2.5,0.05],
 					["reverse_wheel","Reverse wheel",["Off","On"]],
-					["link_hand","Hand movement",["Hand only","Hand + point"]],
+					["link_hand",key_name(prefs.keys.hand)+" + move",["Hand only","Hand + point"]],
 					["sweep_speed","Sweep speed · m/s",Human.MIN_SWEEP_SPEED,Human.MAX_SWEEP_SPEED,0.05],
 					["auto_center","Center on release",["Off","On"]],
 					["stride","Step length · m",0.2,0.5,0.02],
@@ -126,14 +125,11 @@ func show_page(name: String) -> void:
 					["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],
 					["volume","Volume",0,1,0.05]
 				]:
-					var control := setting(list,row)
-					if row[0]=="link_hand": hand_mode = control
-					if row[0]=="sweep_speed":
-						var speed_row := control.get_parent()
-						speed_row.visible = bool(prefs.data.link_hand)
-						hand_mode.item_selected.connect(func(index): speed_row.visible = bool(index))
+					setting(list,row)
 				button(column,"Control bindings",show_page.bind("Controls"),55)
 			else:
+				label(list,hand_drag(false)+"     /     Hand only",21,ICE)
+				label(list,hand_drag(true)+"     /     Hand + point",21,ICE)
 				for key in prefs.keys:
 					var title_text: String = ACTION_NAMES.get(key,key.capitalize())
 					var b := button(list,title_text+"     /     "+key_name(prefs.keys[key]),func(): pass,53)
@@ -199,10 +195,20 @@ func listen(key: String,b: Button) -> void:
 	b.text = "Press a key or mouse button"
 func key_name(k: int) -> String:
 	k = Human.wheel_code(k,bool(prefs.data.reverse_wheel))
+	if k==-MOUSE_BUTTON_LEFT: return "Left click"
+	if k==-MOUSE_BUTTON_RIGHT: return "Right click"
 	if k==-MOUSE_BUTTON_MIDDLE: return "Middle click"
 	if k==-MOUSE_BUTTON_WHEEL_UP: return "Wheel up"
 	if k==-MOUSE_BUTTON_WHEEL_DOWN: return "Wheel down"
 	return OS.get_keycode_string(k) if k>0 else "Mouse %d" % -k
+
+func hand_drag(linked: bool) -> String:
+	var k: int = prefs.keys.extend if linked else prefs.keys.retract
+	var gesture := key_name(k)+" + move"
+	if k==-MOUSE_BUTTON_LEFT: gesture = "left drag"
+	if k==-MOUSE_BUTTON_RIGHT: gesture = "right drag"
+	return key_name(prefs.keys.hand)+" + "+gesture
+
 func capture(e: InputEvent) -> void:
 	var k := Human.wheel_code(Human.code(e),bool(prefs.data.reverse_wheel))
 	if not k or not e.is_pressed() or e.is_echo(): return

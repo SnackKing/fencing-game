@@ -96,12 +96,16 @@ func free_sweep(test: Callable,hand: float,french: bool) -> void:
 func drill(hand: float,french: bool,at: int,linked := true) -> World.Drills:
 	var world := World.new(World.Drills.ATTACK,hand,french,-hand,true)
 	var human := Human.new()
-	human.link_hand = linked
+	human.link_hand = not linked
+	var button := MOUSE_BUTTON_LEFT if linked else MOUSE_BUTTON_RIGHT
 	var motion := InputEventMouseMotion.new()
 	motion.screen_relative = Vector2(-hand*215/24.,0)
 	for i in 600:
-		if i==at: human.event(Controls.key(KEY_SHIFT))
+		if i==at:
+			human.event(Controls.key(KEY_SHIFT))
+			human.event(Controls.mouse(button))
 		if i>=at and i<at+24: human.event(motion)
 		if i==at+24: human.event(Controls.key(KEY_SHIFT,false))
+		if i==at+48: human.event(Controls.mouse(button,false))
 		world.step(human.sample(i,world.a.w.extension),world.drills.step(World.DT))
 	return world.drills

@@ -91,3 +91,9 @@ Use the supplied side-view photo to estimate a relaxed starting arm. The two fen
 Use the same neutral command for both athletes, the referee’s guard and each new exchange. Start at 40% extension with a 1.65 m aim height. The initial wrist angle follows the requested line so a new weapon does not swing up from horizontal. All subsequent changes use the ordinary torque and contact model. Lowering the point for a torso attack requires mouse input. Keep aim, roll, hand offsets and footwork independent. Set the practice lunge distance to 2.60 m between body centres and raise the Blade work partner’s hand offset by 0.034 m to preserve the presentation of the forearm.
 
 Remove the synthesized breathing swell and uniform hiss at the player’s request. Both fencers emitted filtered noise together every 3 s. A second cue sampled arm speed every 0.4 s. Retain the continuous crowd, event-driven footwork, blade and scoring sounds, referee calls and visible breathing motion.
+
+## 2026-12-25 · Choosing the hand motion during a phrase
+
+Determine each button's role when it goes down. Holding the hand modifier turns the retract binding into hand-only movement and the extend binding into a linked sweep. Keep these presses out of the arm and start-of-action inputs through release. The most recently pressed drag takes priority while both buttons are held. Releasing the modifier restores plain aim. A fresh click is required for arm travel.
+
+Apply the linked turn only to new hand travel. Switching from hand-only movement to a sweep leaves the previous hand offset out of the turn. Keep independent aim as the return target. Preserve the existing preference for movement with the modifier alone, and expose sweep speed for both preferences because both support the linked drag.

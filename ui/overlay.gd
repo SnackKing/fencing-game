@@ -110,10 +110,7 @@ func draw_attack(drills,hand: float) -> void:
 	var direction := "left" if hand>0 else "right"
 	text_at(Vector2(1354,81),"INSIDE PARRY",19,ICE)
 	text_at(Vector2(1354,116),"From guard, sweep "+direction+" as they lunge.",22)
-	var modifier: String = app.menu.key_name(app.prefs.keys.hand)
-	var hint := modifier+" + mouse moves the hand and point."
-	if not app.human.link_hand: hint = "Try Settings → Hand movement → Hand + point"
-	text_at(Vector2(1354,148),hint,19,ICE)
+	text_at(Vector2(1354,148),app.menu.hand_drag(true)+" moves the hand and point.",19,ICE)
 	var state := "Get ready"
 	var color := ICE
 	if drills.touch_received:

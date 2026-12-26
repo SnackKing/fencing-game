@@ -4,13 +4,17 @@
 
 You start en garde with a bent arm and the point raised. Move the mouse down to aim at the torso or at the centre of the Precision target. Extending alone preserves your chosen aim.
 
-Move the mouse to aim relative to your body. **Shift + mouse** sweeps the hand and point together by default. Release Shift to hold the hand in place and aim the point independently. Hold **Alt** to angle the wrist. **Q/E** roll the forearm.
+Move the mouse to aim relative to your body. For hand movement, hold **Shift** before pressing a mouse button.
+
+- **Shift + right drag** moves the hand while keeping your aim fixed. The blade can still flex or move on contact.
+- **Shift + left drag** sweeps the hand and point together.
+- **Shift + mouse movement** with no button held uses **Settings → Shift + move**. The default is **Hand + point**. Both drags work with either setting.
+
+Release the button and Shift in either order. If you release Shift first, you can aim immediately. The held button cannot extend or retract your arm until you release it and press again. Hold **Alt** to angle the wrist. **Q/E** roll the forearm.
 
 **Middle-click** centers the hand and removes the linked turn while preserving your independent aim adjustments, extension and wrist angle. Enable **Settings → Center on release** for a spring return. You can rebind **Center hand** like any other action.
 
-Choose **Settings → Hand movement → Hand only** to move the hand while keeping the aiming reference fixed. The game retains saved choices for either mode.
-
-**Sweep speed** appears under **Hand + point**. It limits how quickly the hand moves during a linked sweep or return. The default is 1.50 m/s. Try 1.20 m/s for a gentler sweep, or increase it toward 1.75 m/s if you consistently arrive late. The same drag still covers the same distance. Reversing direction checks the sweep immediately. Ordinary aim, wrist motion and hand-only controls keep their usual sensitivity.
+**Settings → Sweep speed** limits how quickly the hand moves during a linked sweep or return. The default is 1.50 m/s. Try 1.20 m/s for a gentler sweep, or increase it toward 1.75 m/s if you consistently arrive late. The same drag still covers the same distance. Reversing direction checks the sweep immediately. Ordinary aim, wrist motion and hand-only controls keep their usual sensitivity.
 
 Push the wheel forward to extend a little and pull it back to retract. If the directions feel backward, toggle **Settings → Reverse wheel**. The default is on for macOS natural scrolling and off for Windows. Hold the primary mouse button for rapid extension or the secondary button for rapid retraction. Release to hold the current extension.
 
@@ -30,9 +34,9 @@ Push the wheel forward to extend a little and pull it back to retract. If the di
 
 Choose **Practice → Attack drill**. Your partner uses the same handedness and repeats a straight lunge that reaches you at the starting distance.
 
-1. Use **Hand + point** and leave **Center on release** off for the first few tries.
+1. Leave **Center on release** off for the first few tries.
 2. Leave the point raised at its starting angle for your first attempt. Keep the guard below the point.
-3. As the front foot starts forward, hold **Shift** and sweep across your body, left for a right-handed fencer or right for a left-handed fencer. Hold the line until the opposing point is clear.
+3. As the front foot starts forward, hold **Shift** and **left-drag** across your body. Move left for a right-handed fencer or right for a left-handed fencer. Hold the line until the opposing point is clear.
 4. Check where the blades first met. Try to catch the attack on the stronger half, within 45 cm of your guard. A crossing alone can still let the point through. A miss without blade contact can also leave you untouched.
 5. Middle-click to return the guard for the next repetition. Use **T** to restart if you changed distance.
 
@@ -41,7 +45,7 @@ Choose **Practice → Attack drill**. Your partner uses the same handedness and 
 Choose **Practice → Blade work**. Your partner presents a steady blade and uses the same handedness as you. The force and speed readouts hold brief peaks for 0.65 s. **T** restores the starting distance and pose.
 
 - **Beat**. Lower your point to the height of the partner’s blade, then make a short, fast sweep across it. Sweep right if left-handed or left if right-handed in this drill. Stop the sweep and watch their point move. Compare with the same motion made slowly. Blade contact alone never scores.
-- **Flick**. Move the point down and across to line up with the forearm. Hold Shift and raise your hand until the point is above the arm. Let go to hold it high. With **Hand only**, raise the point separately. Take a short step with X + W and extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.
+- **Flick**. Move the point down and across to line up with the forearm. Hold Shift and left-drag up until the point is above the arm. Release both controls to hold it high. Take a short step with X + W and press left again to extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.
 
 These movements also work in bouts. Use the practice trail and flex readout to learn the timing.
 
