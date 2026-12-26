@@ -16,30 +16,65 @@ void vertex() {
 	gather = 0.;
 	vec3 warp = vec3(.25,1.,0.);
 	if (kind == 1 || kind == 2) {
-		// Round the hinge with a quadratic blend. Away from it the ring
-		// centres follow the two rigid bones exactly, including at the cuff.
+		// A circular fillet meets both bones tangentially. Use metres on
+		// each side so the shortened sleeve and the cuff stay aligned.
 		float d = p.y-1.;
-		float radius = kind == 1 ? .32 : .27;
-		float t = clamp(.5+.5*d/radius,0.,1.);
-		vec3 centre = mix(upper*d,lower*d,t)+(lower-upper)*radius*t*(1.-t);
-		vec3 side = normalize(cross(upper,lower));
-		vec3 along = normalize(mix(upper,lower,t));
+		vec3 u = normalize(upper);
+		vec3 v = normalize(lower);
+		float bend = clamp(dot(u,v),-.9999,.9999);
+		vec3 axis = cross(u,v);
+		if (dot(axis,axis)<.000001) {
+			axis = cross(u,abs(u.x)<.9 ? vec3(1.,0.,0.) : vec3(0.,1.,0.));
+		}
+		vec3 side = normalize(axis);
+		float arc = acos(bend);
+		float half_angle = tan(.5*arc);
+		float reach = min((kind==1 ? .087 : .108)*half_angle,
+			.59*min(length(upper),length(lower)));
+		float distance_along = d*(d<0. ? length(upper) : length(lower));
+		float t = clamp(.5+.5*distance_along/reach,0.,1.);
+		vec3 centre = d<0. ? upper*d : lower*d;
+		vec3 along = d<0. ? u : v;
+		if (abs(distance_along)<reach && bend<.9998) {
+			vec3 inward = cross(side,u);
+			float theta = arc*t;
+			along = u*cos(theta)+inward*sin(theta);
+			centre = -reach*u+reach/half_angle*(u*sin(theta)+inward*(1.-cos(theta)));
+		}
 		mat3 frame = mat3(side,along,cross(side,along));
-		gather = 4.*t*(1.-t)*(1.-dot(normalize(upper),normalize(lower)))*max(p.z,0.)*6.;
+		gather = 4.*t*(1.-t)*(1.-bend)*max(p.z,0.)*6.;
 		vec2 section = p.xz;
+		// Ease the inner fold and leave a fuller kneecap or elbow outside.
+		section.y -= (kind==1 ? .009 : .012)*sin(3.14159265*t)*min(1.,1.-bend);
+		float blend;
 		if (kind==2) {
-			// Tuck the thigh into the pelvis instead of exposing a rounded cap.
-			float seat = 1.-smoothstep(-.07,.37,p.y);
-			section *= 1.-.12*seat;
-			centre += join*.33*seat;
+			blend = 1.-smoothstep(-.08,.40,p.y);
+			centre += join*.31*blend;
 		} else {
-			// Bring the sleeve cap inside the shoulder seam. The outer
-			// deltoid stays round as the elbow travels underneath it.
-			float cap = 1.-smoothstep(-.18,.16,p.y);
-			centre += (join*.38-upper*p.y)*cap;
+			blend = 1.-smoothstep(-.18,.30,p.y);
+			centre += join*.23*blend;
 		}
 		VERTEX = centre + frame*vec3(section.x,0.,section.y);
 		NORMAL = normalize(frame*NORMAL);
+		// Blend shading into the adjacent shoulder or seat. Both remain
+		// attached to the solved joint when the athlete turns or reaches.
+		vec3 local = VERTEX+upper;
+		if (kind==2) {
+			// Ease the tops of both thighs under the jacket hem as the
+			// leading knee rises. Keep the underside full in a deep lunge.
+			float tuck = (1.-smoothstep(.0,.47,p.y))*smoothstep(-.095,.055,local.y);
+			local.xz = mix(local.xz,join.xz,.24*tuck);
+			local.y -= .028*tuck;
+		} else {
+			// Blend the upper sleeve into the yoke rather than exposing
+			// a spherical end when the arm rotates toward the camera.
+			float cap = 1.-smoothstep(-.19,.11,p.y);
+			local = mix(local,join,.30*cap);
+		}
+		VERTEX = local-upper;
+		vec3 socket = local-join*clamp(dot(local,join)/max(dot(join,join),.000001),0.,1.);
+		vec3 radial = normalize(socket+vec3(.00001));
+		NORMAL = normalize(mix(NORMAL,radial,blend*.65));
 		warp = frame[1];
 	} else if (kind == 0) {
 		// The shoulder line and pelvis turn independently. The jacket
@@ -86,13 +121,13 @@ void fragment() {
 		fabric.y *= kind==1 ? .35 : .47;
 		float creases = sin(u*61.+a*2.+2.*sin(4.*a+u*8.));
 		fold = creases*exp(-11.*(u-1.)*(u-1.))+.24*sin(10.*a+u*3.);
-		seam = line(p.z+.018,.0014);
+		seam = line(p.z+.018,.0014)*smoothstep(.07,.22,u);
 		color *= 1.-.28*gather;
 		if (kind==1) {
-			color *= .94+.06*smoothstep(.02,.19,u);
-			seam += line(u-1.89,.005)+line(u-.115,.003);
+			color *= .98+.02*smoothstep(.02,.19,u);
+			seam += line(u-1.89,.005)+.52*line(u-.115,.003);
 		} else {
-			color *= .79+.21*smoothstep(.07,.32,u);
+			color *= .94+.06*smoothstep(.07,.32,u);
 			seam += line(u-1.21,.005);
 			if (u>1.244) {
 				fold = .2*cos(a*39.)*(1.-smoothstep(.03,.14,fwidth(a)));
@@ -100,6 +135,10 @@ void fragment() {
 				seam = line(u-1.265,.009);
 			}
 		}
+	} else if (kind==4) {
+		color *= .94;
+		fold = .22*sin(u*90.+2.*a);
+		seam = .48*line(p.x,.002);
 	} else if (kind==3) {
 		float border = length(vec2(p.x*.94,p.y+.093));
 		seam = line(border-.176,.0022)+.6*line(border-.166,.0012);

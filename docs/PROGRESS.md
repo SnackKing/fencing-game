@@ -97,3 +97,41 @@ Passed 576 simulation checks and 1,428 integration assertions. The seeded bout f
 Hold Shift and right-drag to move the hand independently, or left-drag to sweep the hand and point together. Each button keeps its role until released. Ordinary clicks still control extension and retraction. Shift with no button uses the saved setting. The controls page and Attack drill show the current bindings.
 
 Passed 607 checks and 1,428 integration assertions. Inspected the exported Mac pack in Metal with scripted drags, Shift-first releases and fresh clicks. Verified the Mac signature and Windows archive. See TESTING.md for the separate parry measurements. Blade physics and default sensitivity are unchanged.
+
+## 2026-12-25 · Parry control and pressure
+
+Added independent sweep sensitivity, damped recoil for steel contact and a guard-to-tip practice display with first and last contact locations and elapsed pressure time. Opponents above novice can attempt to go around a held blade after their usual perception delay. Players can still beat, slide, withdraw and disengage manually.
+
+Passed 631 checks and 1,429 integration assertions. The new defaults stopped 31 of the same 80 scripted attacks, up from 13. Verified the practice display and a free-sparring disengagement in a muted Metal window using the exported Mac game pack. Rebuilt both local distributions. See TESTING.md for the parameters and limitations.
+
+## 2026-12-25 · Left-handed quarte
+
+Corrected mirrored forearm roll and lateral tremor. Both grips now give under blade pressure and recover gradually. Reworked contact at the bell so a blade sliding down the forte stays outside the guard. The Attack drill distinguishes a touch under pressure from a touch after separation.
+
+Both builds made blade contact in 106 of 192 scripted left-on-left attacks. The updated build stopped 51 of those attacks, up from 39. Short or late catches can still concede a touch. Passed 659 checks and 1,429 integration assertions. Verified the exported Mac game in a Metal window and updated both local distributions. See TESTING.md for scope and limitations.
+
+## 2026-12-26 · Sustained opposition
+
+A strong catch now holds the opposing point off line more effectively as the attacker extends. Sustained pressure on the foible makes the grip yield and slows wrist return. A disengagement under the blade or a withdrawal still frees it.
+
+Passed 672 checks and 1,429 integration assertions. The shorter left-handed quarte that previously conceded a torso touch stopped the attack with both grips. Across the same 192 scripted lunges, 57 of the 106 blade contacts kept the point out, up from 51. Observed the shorter catch, an insufficient sweep and a bot disengagement in the exported Mac game. Rebuilt both local distributions. See TESTING.md for limitations.
+
+## 2026-12-26 · Local blade flex and nine parries
+
+Blade contact now bends the steel according to where the blades meet. Corrected excess flex under steady wrist pressure and the response when the tip is supported by a target. High hand positions now allow prime and neuvième within the same arm reach. Added a nine-parry guide to CONTROLS.md.
+
+All nine prepared parries worked for right/right, right/left, left/right and left/left, with each pairing of pistol and French grips. Each of the 144 defenses was paired with the same attack scoring unopposed. The wider left-on-left quarte grid held 57 of 106 contacts, matching the previous total. Timing and blade position still matter.
+
+Passed 1,282 checks and 1,429 integration assertions. Replayed all 36 pistol-grip combinations in a muted Metal window with the exported Mac game pack. Rebuilt the local Mac and Windows distributions. See TESTING.md for measurements and limitations.
+
+## 2026-12-26 · Switch practice hands and match the opening guard
+
+Added H and an Attack drill pause button to switch the opponent’s weapon hand. Both athletes now start in the same mirrored guard before each practice attack. Shift + left click extends, a stationary hold continues extending and a drag sweeps. Smoothed the shoulder, elbow, hip and knee transitions, matched the fabric across the breeches and relaxed the free arm in guard.
+
+Passed 1,318 simulation checks and 1,437 integration assertions, including all 144 prepared parry trials. Inspected the controls, models and attack in the exported Mac game. Updated the local Mac and Windows builds. See TESTING.md for the test conditions and limitations.
+
+## 2026-12-26 · Guided tutorials
+
+Added Basic (14 drills) and Advanced (19 drills) to the home menu. Lessons wait for physical outcomes, show the next control and give feedback on missed attempts. Previous, skip, retry, a drill list and a course review are available. The advanced course includes all nine parries, a quarte–riposte, sustained pressure, changes of tempo, a feint, a disengage, a beat and a scoring flick. The game keeps completion marks within the active course.
+
+The full suite passed 1,461 checks and 1,456 integration assertions. Inspected the exported Mac game with scripted inputs including a complete quarte and a flick touch. Replaced the local Mac and Windows builds after checking the Mac signature and the Windows archive. Human playtesting is still needed to assess ease of execution. See TESTING.md for the conditions and limitations.

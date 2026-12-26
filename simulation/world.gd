@@ -12,16 +12,21 @@ var tick := 0
 var hits := [-1.0,-1.0]
 var previous := [0.0,0.0]
 
-func _init(mode := -1,hand := 1.0,french := false,enemy := 1.0,grip := false) -> void:
+func _init(mode := -1,hand := 1.0,french := false,enemy := 0.0,grip := false) -> void:
 	a = Athlete.new(1,hand,french)
-	# A consistent blade line can be practised from either side.
+	# The Attack drill starts with matching hands unless a side was selected.
+	if enemy==0.: enemy = hand if mode==Drills.ATTACK else 1.
 	if mode==Drills.BLADE_WORK or mode==Drills.ATTACK:
-		enemy = hand
+		if mode==Drills.BLADE_WORK: enemy = hand
 		grip = false
 	b = Athlete.new(-1,enemy,grip)
 	if mode>=0:
 		drills = Drills.new(mode)
 		drills.place(a,b)
+		if mode==Drills.ATTACK:
+			# Rebuild both poses at drill distance before the first frame.
+			a.step(Command.new(),DT)
+			b.step(Command.new(),DT)
 		if mode==2 or mode==Drills.BLADE_WORK:
 			b.balance.stationary = true
 			# Settle the stationary partner and both arms before first contact.

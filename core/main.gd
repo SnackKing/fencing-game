@@ -1,5 +1,6 @@
 extends Node3D
 const World = preload("res://simulation/world.gd")
+const Tutorial = preload("res://practice/tutorial.gd")
 const Human = preload("res://input/human.gd")
 const AI = preload("res://ai/opponent.gd")
 const Referee = preload("res://referee/director.gd")
@@ -21,6 +22,7 @@ var player: View
 var opponent: View
 var world: World
 var human := Human.new()
+var tutorial: Tutorial
 var ref: Referee
 var bot: AI
 var target := Node3D.new()
@@ -75,6 +77,7 @@ func configure() -> void:
 	var p := prefs.data
 	human.keys = prefs.keys
 	human.sensitivity = p.sensitivity
+	human.sweep_sensitivity = p.sweep_sensitivity
 	human.auto_center = bool(p.auto_center)
 	human.link_hand = bool(p.link_hand)
 	human.sweep_speed = p.sweep_speed
@@ -93,6 +96,7 @@ func configure() -> void:
 	if not showcase and not review.playing: camera.fov = p.fov
 
 func home() -> void:
+	tutorial = null
 	active = false
 	finish_review()
 	showcase = true
@@ -114,7 +118,8 @@ func home() -> void:
 	camera.look_at(world.b.center+Vector3(-0.68,0.90,0))
 	menu.show_page("Home")
 
-func start(drill: int,rating: int) -> void:
+func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -> void:
+	tutorial = lesson
 	finish_review()
 	set_score_lights(false,false)
 	sound.contact.reset()
@@ -125,6 +130,10 @@ func start(drill: int,rating: int) -> void:
 	rng.seed = seed_value
 	var enemy_grip := rng.randf()>0.5
 	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
+	if mode==World.Drills.ATTACK: enemy_hand = practice_hand
+	if tutorial:
+		enemy_hand = 1. if prefs.data.hand==0 else -1.
+		enemy_grip = false
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
 	opponent.set_skin((seed_value & 1)==1)
@@ -134,6 +143,10 @@ func start(drill: int,rating: int) -> void:
 	showcase = false
 	last_call = -1
 	configure()
+	if tutorial:
+		tutorial.setup(world,human)
+		overlay.coach_keys = overlay.TutorialView.bindings(menu,prefs.keys)
+		smooth_y = world.a.joints.head.y+.027
 	overlay.trail.clear()
 	player.visible = true
 	opponent.visible = mode<0 or mode>=2
@@ -142,8 +155,40 @@ func start(drill: int,rating: int) -> void:
 	aim_pitch = -0.32
 	resume()
 
+func start_tutorial(advanced: bool,index := 0,passed := {}) -> void:
+	var lesson := Tutorial.new(advanced,index,passed)
+	start(lesson.mode,0,0.,lesson)
+
+func open_lesson(index: int) -> void:
+	if index<0: return
+	if index>=tutorial.lessons.size():
+		active = false
+		human.clear_keys()
+		overlay.hide()
+		menu.show_page("Summary")
+		return
+	start_tutorial(tutorial.advanced,index,tutorial.passed)
+
 func restart() -> void:
-	start(mode,level)
+	if tutorial: open_lesson(tutorial.index)
+	else: start(mode,level,world.b.hand)
+
+func switch_opponent_hand() -> void:
+	if tutorial or mode!=World.Drills.ATTACK or showcase: return
+	# Start a fresh repetition without changing the player's kit, the
+	# opponent's appearance or either practice score.
+	var hits := world.drills.hits
+	world = World.new(mode,world.a.hand,world.a.w.french,-world.b.hand)
+	world.drills.hits = hits
+	human.begin_exchange()
+	overlay.trail.clear()
+	sound.contact.reset()
+	set_score_lights(false,false)
+	aim_yaw = 0.
+	aim_pitch = -.32
+	smooth_y = world.a.joints.head.y+.027
+	if not active: resume()
+
 func resume() -> void:
 	menu.visible = false
 	active = true
@@ -154,6 +199,7 @@ func resume() -> void:
 func pause() -> void:
 	active = false
 	review_ui.hide()
+	if tutorial: overlay.hide()
 	human.clear_keys()
 	if human.auto_center: human.center_hand()
 	menu.show_page("Pause")
@@ -177,6 +223,7 @@ func _input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
 		if active: pause()
 		elif menu.page=="Pause": resume()
+		elif menu.page=="Lessons": menu.show_page("Pause")
 		elif menu.page in ["Settings","Controls"]: menu.done()
 		elif menu.page!="Home": home()
 		get_viewport().set_input_as_handled()
@@ -187,10 +234,26 @@ func _input(e: InputEvent) -> void:
 			finish_review()
 			get_viewport().set_input_as_handled()
 		return
+	if tutorial:
+		if e.is_pressed() and not e.is_echo():
+			var key := Human.wheel_code(Human.code(e),human.reverse_wheel)
+			# Never steal a custom movement or weapon binding for navigation.
+			if key==prefs.keys.reset:
+				restart()
+				return
+			if key==prefs.keys.skip and tutorial.done:
+				open_lesson(tutorial.index+1)
+				return
+			if key in [KEY_LEFT,KEY_RIGHT] and not prefs.keys.values().has(key):
+				open_lesson(tutorial.index+(1 if key==KEY_RIGHT else -1))
+				return
+		if not tutorial.done and not tutorial.failure: tutorial.input(human.event(e))
+		return
 	var action := human.event(e)
 	if action=="skip" and ref and ref.phase=="Break": ref.skip = true
 	if mode>=0:
 		if action=="reset": restart()
+		elif action=="switch_hand": switch_opponent_hand()
 		elif action=="diagnostics": overlay.diagnostics = not overlay.diagnostics
 
 func begin_review() -> void:
@@ -230,6 +293,7 @@ func _physics_process(dt: float) -> void:
 		sound.play_impact(review.advance(dt))
 		if review.hold>=review.HOLD_SECONDS: finish_review()
 		return
+	if tutorial and not tutorial.takes_tick(human): return
 	var before := Time.get_ticks_usec()
 	var c := human.sample(world.tick,world.a.w.extension)
 	var d := Command.new()
@@ -253,9 +317,10 @@ func _physics_process(dt: float) -> void:
 				record.finish(world,ref)
 				menu.show_page("Results")
 	else:
-		d = world.drills.step(dt)
+		d = tutorial.partner(world) if tutorial else world.drills.step(dt)
 		if mode==4: d = bot.sample(world.tick,world.b,world.a,0,180)
 		world.step(c,d)
+		if tutorial: tutorial.coach(world,human)
 		if world.hits[0]>=0 or world.hits[1]>=0: practice_lights = [world.hits[0]>=0,world.hits[1]>=0]
 	c.initiated = false
 	c.lunge = false

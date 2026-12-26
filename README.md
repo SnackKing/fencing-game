@@ -2,7 +2,7 @@
 
 An offline first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
 
-Start with Practice and read [controls](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. No account or network is required.
+Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. No account or network is required.
 
 ## Play the local build
 
@@ -14,9 +14,13 @@ open "$HOME/Projects/epee-sim/build/Project Epee.app"
 
 The local app is ad hoc signed. Windows users can extract **build/Project-Epee-Windows.zip** and run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
-Choose **Practice → Precision**. The point starts high. Move the mouse down to put the amber ring on the target, then hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
+Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. Press **Enter** after a pass, **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
 
-For beats and flicks choose **Practice → Blade work**. The drill shows the direction to sweep, peak blade force and point speed. Hold **Shift** first, then **right-drag** to move just the hand or **left-drag** to sweep the hand and point together. Release either control first. **Middle-click** centers the hand. Try **Practice → Attack drill** for parries.
+For independent practice, choose **Practice → Precision**. The point starts high. Move the mouse down to put the amber ring on the target, then hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
+
+For beats and flicks choose **Practice → Blade work**. The drill shows the direction to sweep, peak blade force and point speed. Hold **Shift** first, then **right-drag** to move just the hand or **left-drag** to sweep the hand and point together. Release either control first. **Shift + left click** extends the arm. **Middle-click** centers the hand. In **Practice → Attack drill**, press **H** or use the pause menu to switch the opponent’s weapon hand.
+
+**Settings → Sweep sensitivity** changes how far a linked drag travels. **Sweep speed** limits its pace. In practice, the blade diagram shows where the blades met, how long they pressed together and where contact ended. Use **Tab** to toggle the readout.
 
 Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 

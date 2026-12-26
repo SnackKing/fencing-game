@@ -40,7 +40,9 @@ func run(test: Callable) -> void:
 	h.event(key(KEY_SHIFT,false))
 	test.call(c.hand==Vector2.ZERO,"optional Shift release centers hand")
 	check_linked_motion(test)
+	check_sweep_sensitivity(test)
 	check_drags(test)
+	check_shift_extension(test)
 	check_arm_speed(test)
 	h.event(key(KEY_CTRL))
 	test.call(h.sample(2,initial).explosive,"Ctrl accelerates")
@@ -88,10 +90,14 @@ func run(test: Callable) -> void:
 	cfg.set_value("bindings","quick",KEY_SHIFT)
 	cfg.set_value("bindings","wrist",KEY_K)
 	cfg.set_value("bindings","look",-MOUSE_BUTTON_MIDDLE)
+	cfg.set_value("bindings","bounce",KEY_H)
 	cfg.save(p.file)
 	p.read()
-	test.call(p.data.link_hand==1 and p.data.sweep_speed==Human.DEFAULT_SWEEP_SPEED,"older profiles get the controlled sweep")
+	test.call(p.data.link_hand==1 and p.data.sweep_speed==Human.DEFAULT_SWEEP_SPEED
+			and p.data.sweep_sensitivity==Human.DEFAULT_SWEEP_SENSITIVITY,"older profiles get the controlled sweep")
 	test.call(p.keys.center_hand==KEY_B and p.keys.look==-MOUSE_BUTTON_MIDDLE,"preserve old middle click binding")
+	test.call(p.keys.bounce==KEY_H and p.keys.switch_hand!=KEY_H and p.keys.switch_hand!=0,
+			"an existing H binding takes priority over the new drill shortcut")
 	test.call(p.keys.hand==KEY_SHIFT and p.keys.quick==KEY_CTRL and p.keys.wrist==KEY_K,
 			"move only old default modifiers")
 	cfg.set_value("bindings","hand",KEY_J)
@@ -113,6 +119,7 @@ func run(test: Callable) -> void:
 
 func check_linked_motion(test: Callable) -> void:
 	var h := Human.new()
+	h.sweep_sensitivity = 1.
 	var motion := InputEventMouseMotion.new()
 	motion.screen_relative = Vector2(-100,-20)
 	var start := h.c.aim
@@ -163,6 +170,27 @@ func check_linked_motion(test: Callable) -> void:
 	h.begin_exchange()
 	h.sample(0,.25)
 	test.call(h.c.aim==start and h.c.hand==Vector2.ZERO,"linked aim and pending input clear between touches")
+
+func check_sweep_sensitivity(test: Callable) -> void:
+	var h := Human.new()
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(100,0)
+	h.sensitivity = .5
+	for gain in [1.5,1.]:
+		h.begin_exchange()
+		h.event(motion)
+		test.call(is_equal_approx(h.c.aim.x,.07),"fine aim remains independent of sweep sensitivity")
+		h.event(key(KEY_SHIFT))
+		h.event(mouse(MOUSE_BUTTON_LEFT))
+		h.event(motion)
+		h.sample(0,.4)
+		test.call(is_equal_approx(h.c.hand.x,1.5/240),"sweep sensitivity leaves speed capped")
+		for i in range(1,60): h.sample(i,.4)
+		test.call(is_equal_approx(h.c.hand.x,.14*gain),"linked drag uses independent sweep sensitivity")
+		h.event(mouse(MOUSE_BUTTON_RIGHT))
+		h.event(motion)
+		test.call(is_equal_approx(h.c.hand.x,.14*gain+.07),"hand-only drag retains fine sensitivity")
+		h.sweep_sensitivity = 1.
 
 func check_drags(test: Callable) -> void:
 	var motion := InputEventMouseMotion.new()
@@ -238,6 +266,53 @@ func check_drags(test: Callable) -> void:
 	h.clear_keys()
 	h.event(mouse(MOUSE_BUTTON_RIGHT))
 	test.call(h.sample(110,.4).extension==1.,"pause clears a drag even if button release was missed")
+
+func check_shift_extension(test: Callable) -> void:
+	var h := Human.new()
+	var start := h.c.extension
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(1,-1)
+	h.event(key(KEY_SHIFT))
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	h.event(motion)
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	h.sample(0,start)
+	test.call(is_equal_approx(h.c.extension,start+Human.EXTENSION_STEP) and h.c.hand==Vector2.ZERO
+			and h.c.initiated,"a shifted tap between ticks extends once despite click jitter")
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	for i in 20: h.sample(i,start)
+	test.call(h.rapid and h.c.extension==1.,"holding the shifted button still extends fully")
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	test.call(h.sample(21,.67).extension==.67,"a shifted extension holds achieved reach on release")
+	h.begin_exchange()
+	h.event(key(KEY_SHIFT))
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	for i in 16: h.sample(i,start)
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	test.call(is_equal_approx(h.sample(16,start+.002).extension,start+Human.EXTENSION_STEP),
+			"releasing just after the hold threshold still produces a full tap")
+	h.begin_exchange()
+	h.event(key(KEY_SHIFT))
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	for i in 5: h.sample(i,start)
+	h.event(key(KEY_SHIFT,false))
+	for i in 30: h.sample(i,start)
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	test.call(h.sample(31,start).extension==start and not h.c.initiated,"early modifier release cancels a pending click")
+	h.event(key(KEY_SHIFT))
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	for i in 4:
+		h.event(motion)
+		h.sample(i,start)
+	for i in 24: h.sample(i,start)
+	h.event(mouse(MOUSE_BUTTON_LEFT,false))
+	h.sample(30,start)
+	test.call(h.c.hand.is_equal_approx(Vector2(4,4)*.0014*h.sweep_sensitivity) and not h.c.initiated
+			and h.c.extension==start,"slow movement keeps the full drag and never becomes a hold")
+	h.event(mouse(MOUSE_BUTTON_LEFT))
+	h.clear_keys()
+	for i in 24: h.sample(i,start)
+	test.call(not h.c.initiated and h.c.extension==start,"pausing cancels a pending shifted click")
 
 func taps(test: Callable,k: Key,second: int) -> int:
 	var h := Human.new()

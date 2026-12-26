@@ -5,17 +5,29 @@ const AIM_MAX := Vector2(1.4,2.4)
 const HAND_RANGE := .32
 const RAPID_RATE := 4.1 # fraction of arm travel per second
 const WHEEL_RATE := 1.28
+const EXTENSION_STEP := .085
+const SHIFT_HOLD_TIME := .060 # s before a stationary press becomes a held extension
+const DRAG_THRESHOLD := 3.0 # pixels of travel distinguish a drag from click jitter
 const SWEEP_GAIN := 2.0
 const DEFAULT_LINK_HAND := true
+const DEFAULT_SWEEP_SENSITIVITY := 1.5
+const MIN_SWEEP_SENSITIVITY := .3
+const MAX_SWEEP_SENSITIVITY := 2.5
 const DEFAULT_SWEEP_SPEED := 1.5 # m/s of hand travel in linked mode
 const MIN_SWEEP_SPEED := .75
 const MAX_SWEEP_SPEED := 1.75
 var c := Command.new()
-var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_CTRL,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_SHIFT,"center_hand":-MOUSE_BUTTON_MIDDLE,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-MOUSE_BUTTON_WHEEL_UP,"less":-MOUSE_BUTTON_WHEEL_DOWN,"reset":KEY_T,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
+var keys := {"forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"lunge":KEY_F,"fleche":KEY_G,"quick":KEY_CTRL,"bounce":KEY_SPACE,"short":KEY_X,"duck":KEY_C,"lean":KEY_R,"away":KEY_V,"hand":KEY_SHIFT,"center_hand":-MOUSE_BUTTON_MIDDLE,"wrist":KEY_ALT,"pronate":KEY_Q,"supinate":KEY_E,"extend":-1,"retract":-2,"more":-MOUSE_BUTTON_WHEEL_UP,"less":-MOUSE_BUTTON_WHEEL_DOWN,"reset":KEY_T,"switch_hand":KEY_H,"diagnostics":KEY_TAB,"skip":KEY_ENTER,"look":KEY_Z}
 var down := {}
-# A shifted press stays a drag until its own release, even if Shift comes up first.
+# Once movement chooses a drag it stays one until that button is released.
 var drag_buttons: Array[String] = []
+var extend_wait := 0.
+var click_motion := Vector2.ZERO
+var shift_minimum := 0.
 var sensitivity := 1.0
+var sweep_sensitivity := DEFAULT_SWEEP_SENSITIVITY:
+	set(value):
+		sweep_sensitivity = clampf(value,MIN_SWEEP_SENSITIVITY,MAX_SWEEP_SENSITIVITY)
 var stride := 0.36
 var depth := 0.74
 var wheel := 0.0
@@ -49,6 +61,9 @@ func begin_exchange() -> void:
 func clear_keys() -> void:
 	down.clear()
 	drag_buttons.clear()
+	extend_wait = 0.
+	click_motion = Vector2.ZERO
+	shift_minimum = 0.
 	cancel_sweep()
 	pending_step = 0
 	pending_bounce = false
@@ -65,6 +80,12 @@ func center_hand() -> void:
 	centering = c.aim != point_aim
 	if not centering: c.hand = Vector2.ZERO
 
+# Allow the hand to rise across the mask without increasing the lateral
+# sweep or downward travel. The arm still stops at anatomical reach.
+static func hand_limit(offset: Vector2) -> Vector2:
+	var lift := Vector2(0,clampf(offset.y,0.,.20))
+	return lift+(offset-lift).limit_length(HAND_RANGE)
+
 func sample_sweep() -> void:
 	var step := sweep_speed/Engine.physics_ticks_per_second
 	if centering:
@@ -78,7 +99,7 @@ func sample_sweep() -> void:
 		var remaining := sweep_target-c.hand
 		if remaining.x*sweep_delta.x<0: sweep_target.x = c.hand.x
 		if remaining.y*sweep_delta.y<0: sweep_target.y = c.hand.y
-		sweep_target = (sweep_target+sweep_delta).limit_length(HAND_RANGE)
+		sweep_target = hand_limit(sweep_target+sweep_delta)
 		sweep_delta = Vector2.ZERO
 	if c.hand!=sweep_target:
 		# Only travel during a linked sweep turns the point. A preceding
@@ -101,14 +122,21 @@ static func wheel_code(k: int,reverse: bool) -> int:
 
 func event(e: InputEvent) -> String:
 	if e is InputEventMouseMotion:
-		var delta: Vector2 = e.screen_relative*Vector2(1,-1)*sensitivity*0.0014
+		var movement: Vector2 = e.screen_relative
+		if extend_wait>0.:
+			click_motion += movement
+			if click_motion.length()<DRAG_THRESHOLD: return ""
+			movement = click_motion
+			extend_wait = 0.
+		var travel := movement*Vector2(1,-1)*0.0014
+		var delta := travel*sensitivity
 		if down.has("hand"):
 			var linked := link_hand if drag_buttons.is_empty() else drag_buttons[-1]=="extend"
 			if linked:
 				if centering: cancel_sweep()
-				sweep_delta += delta
+				sweep_delta += travel*sweep_sensitivity
 			else:
-				c.hand = (c.hand+delta).limit_length(HAND_RANGE)
+				c.hand = hand_limit(c.hand+delta)
 				cancel_sweep()
 		elif down.has("wrist"):
 			c.wrist = (c.wrist+delta).limit_length(0.55)
@@ -124,12 +152,21 @@ func event(e: InputEvent) -> String:
 	var action = keys.find_key(wheel_code(k,reverse_wheel))
 	if action == null: return ""
 	if not e.is_pressed():
+		if extend_wait>0. and action in ["hand","extend"]:
+			# A quick click can fall entirely between two physics samples.
+			# Releasing the modifier first cancels an undecided press.
+			if action=="extend":
+				wheel += EXTENSION_STEP
+				c.initiated = true
+			extend_wait = 0.
 		if action=="hand" and auto_center: center_hand()
 		down.erase(action)
 		drag_buttons.erase(action)
 		return ""
 	if action in drag_buttons or (down.has(action) and k>0): return ""
 	if down.has("hand") and action in ["extend","retract"]:
+		extend_wait = SHIFT_HOLD_TIME if action=="extend" and drag_buttons.is_empty() else 0.
+		click_motion = Vector2.ZERO
 		drag_buttons.append(action)
 		if action=="retract": cancel_sweep()
 		return ""
@@ -143,8 +180,8 @@ func event(e: InputEvent) -> String:
 		"bounce": pending_bounce = true
 		"lunge": c.lunge = true
 		"fleche": c.fleche = true
-		"more": wheel += 0.085
-		"less": wheel -= 0.085
+		"more": wheel += EXTENSION_STEP
+		"less": wheel -= EXTENSION_STEP
 	return action
 
 func axis(a: String,b: String) -> float:
@@ -152,10 +189,19 @@ func axis(a: String,b: String) -> float:
 
 func sample(tick: int, current: float) -> Command:
 	c.tick = tick
+	if extend_wait>0.:
+		extend_wait = maxf(0.,extend_wait-1./Engine.physics_ticks_per_second)
+		if extend_wait==0.:
+			down.extend = true
+			# A click just past the hold threshold should still advance
+			# at least one tap while the physical arm is accelerating.
+			shift_minimum = minf(1.,current+EXTENSION_STEP)
+			c.initiated = true
 	sample_sweep()
 	var push := axis("extend","retract")
 	if push: c.extension = 1.0 if push>0 else 0.0
-	elif rapid: c.extension = current
+	elif rapid: c.extension = maxf(current,shift_minimum)
+	if push<=0.: shift_minimum = 0.
 	rapid = push != 0
 	c.extension = clampf(c.extension+wheel,0,1)
 	c.speed = RAPID_RATE if rapid else WHEEL_RATE

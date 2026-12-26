@@ -6,6 +6,7 @@ const TORSO := 0
 const ARM := 1
 const LEG := 2
 const BIB := 3
+const SEAT := 4
 
 static func textile(kind: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -48,21 +49,33 @@ static func loft(rows: Array,unit := 1.0,wrinkle := 0.0,sculpt := Callable()) ->
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
 
+static func limb(pattern: Array,unit: float,wrinkle: float) -> ArrayMesh:
+	# Round the corners of the garment profile before computing normals.
+	# This runs once at mesh creation, never during an exchange.
+	var rows := [pattern.front()]
+	for i in range(1,pattern.size()):
+		for t in [.25,.75]:
+			var row := []
+			for axis in 3: row.append(lerpf(pattern[i-1][axis],pattern[i][axis],t))
+			rows.append(row)
+	rows.append(pattern.back())
+	return loft(rows,unit,wrinkle)
+
 static func sleeve() -> ArrayMesh:
-	return loft([
-		[-.215,.001,.001],[-.196,.033,.032],[-.14,.069,.064],[-.055,.077,.074],
-		[.05,.08,.078],[.16,.078,.077],[.29,.074,.073],[.37,.072,.074],
+	return limb([
+		[-.25,.002,.002],[-.229,.04,.037],[-.175,.066,.06],[-.092,.081,.076],
+		[.025,.087,.083],[.15,.084,.081],[.26,.078,.076],[.37,.073,.074],
 		[.49,.071,.073],[.58,.070,.071],[.65,.07,.069],[.69,.075,.072],
 		[.72,.07,.067],[.78,.068,.067],[.81,.072,.071],[.85,.066,.065],
-		[.91,.068,.066],[.97,.065,.065],[1,.066,.066],[1.05,.065,.065],
+		[.91,.066,.065],[.97,.064,.064],[1,.065,.066],[1.05,.064,.065],
 		[1.11,.067,.066],[1.16,.064,.063],[1.2,.068,.067],[1.24,.064,.063],
 		[1.32,.062,.061],[1.45,.057,.055],[1.68,.047,.045],[1.86,.041,.04],
 		[1.9,.044,.042],[1.95,.042,.04],[1.96,.002,.002]],.35,.018)
 
 static func leg() -> ArrayMesh:
-	return loft([
-		[-.18,.003,.003],[-.13,.078,.078],[-.07,.101,.099],[.02,.108,.112],
-		[.12,.108,.114],[.26,.105,.109],[.4,.098,.105],[.54,.091,.098],
+	return limb([
+		[-.24,.003,.003],[-.19,.073,.082],[-.10,.102,.111],[.02,.115,.122],
+		[.12,.117,.119],[.26,.109,.113],[.4,.101,.107],[.54,.091,.098],
 		[.65,.084,.087],[.74,.081,.082],[.78,.077,.078],[.81,.079,.08],
 		[.86,.074,.078],[.91,.074,.079],[.97,.075,.079],[1,.075,.078],
 		[1.07,.073,.074],[1.13,.071,.07],[1.16,.074,.073],[1.18,.068,.068],

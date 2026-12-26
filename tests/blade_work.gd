@@ -62,7 +62,8 @@ func flick(hand: int,french: bool,duration: int,linked := true) -> Dictionary:
 				h.event(motion)
 			-360:
 				h.event(Controls.key(KEY_SHIFT))
-				motion.screen_relative = Vector2(0,-0.23/0.0014)
+				var sensitivity := h.sweep_sensitivity if linked else h.sensitivity
+				motion.screen_relative = Vector2(0,-0.23/(0.0014*sensitivity))
 				h.event(motion)
 				h.event(Controls.key(KEY_SHIFT,false))
 			-300:

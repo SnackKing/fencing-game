@@ -22,6 +22,7 @@ var roll := 0.0
 var offset := Vector2.ZERO
 var angle := Vector2.ZERO
 var omega := Vector2.ZERO
+var previous_rate := Vector2.ZERO
 var palm := Vector3.ZERO
 var guard := Vector3.ZERO
 var axis := Vector3.FORWARD
@@ -31,6 +32,20 @@ var requested := Vector3.ZERO
 var points := PackedVector3Array()
 var old := PackedVector3Array()
 var recoil := Vector3.ZERO
+const HAND_INVERSE_MASS := 0.5 # 1/kg, effective hand and arm mass estimate
+var recoil_velocity := Vector3.ZERO
+# Estimated angular compliance of the grip under a transverse steel impact.
+const GRIP_COMPLIANCE := .30 # rad per N·m·s
+const GRIP_RETURN := .125 # s
+const BASE_GRIP_LIMIT := .10 # rad, before sustained pressure
+var grip_yield := Vector2.ZERO
+# Estimate the sustained transverse load in the blade's bending mode.
+# Only this estimate saturates. The impact still reaches the hand and steel.
+const LOAD_TIME := .040 # s
+const LOAD_SAMPLE_LIMIT := 9. # N
+const LOAD_ONSET := .40 # N
+const LOAD_FULL := 1. # N
+var blade_load := Vector2.ZERO
 var last_base := Vector3.ZERO
 var base_speed := Vector3.ZERO
 var contact := 0.0
@@ -60,8 +75,15 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	# full reach spends several frames decelerating a stationary hand.
 	if extension==0. or extension==1.: drive = 0.
 	offset = offset.move_toward(c.hand,dt*1.75)
-	roll = move_toward(roll,c.roll,dt*6)
-	recoil *= exp(-dt*16)
+	# Commands describe pronation and supination relative to the weapon arm.
+	roll = move_toward(roll,c.roll*handed,dt*6)
+	# A blade impulse changes hand velocity. Apply a critically damped
+	# return so a loaded grip yields continuously over successive ticks.
+	var decay := exp(-dt*cfg.recoil_rate)
+	recoil = (recoil+recoil_velocity*dt)*decay
+	recoil_velocity *= decay
+	var pressure := smoothstep(LOAD_ONSET,LOAD_FULL,blade_load.length())
+	grip_yield *= exp(-dt*(1.-.8*pressure)/GRIP_RETURN)
 	# The bent arm carries the hand lower. Keep the same full reach.
 	var reach := Vector3(offset.x*side,-0.26+extension*0.16+offset.y,-side*(0.3+0.39*extension))
 	# An extended arm stays high as the torso drops. Extension and manual
@@ -72,7 +94,7 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	var dir := (requested-palm).normalized()
 	var intent := Vector2(atan2(dir.x*side,-dir.z*side),asin(dir.y))+c.wrist
 	var t := c.tick/240.0
-	intent += Vector2(sin(t*49),cos(t*54))*0.0014*(1+extension+fatigue)
+	intent += Vector2(handed*sin(t*49),cos(t*54))*0.0014*(1+extension+fatigue)
 	intent = intent.clamp(Vector2(-1.12,-1.22),Vector2(1.12,1.05))
 	# Feed forward rapid changes of the requested line, separately from
 	# movement of the shoulder and guard. Slow corrections stay precise.
@@ -86,8 +108,17 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	last_aim = c.aim
 	last_wrist = c.wrist
 	var follow := smoothstep(1.1,2.8,intent_rate.length())*intent_rate.limit_length(5.0)
-	var torque: Vector2 = (intent-angle)*(31 if french else 38) - omega*2.1 + follow*cfg.wrist_drive
-	var alpha := torque.limit_length(6.8 if french else 8.0)/beam.inertia
+	var spring := (intent+grip_yield-angle)*(31. if french else 38.)
+	# Soften only the return into pressure. Steering around the other
+	# blade, active wrist drive and angular damping retain their authority.
+	if pressure>0.:
+		var load_axis := blade_load.normalized()
+		var returning := minf(0.,spring.dot(load_axis))
+		spring -= load_axis*returning*.75*pressure
+	blade_load *= exp(-dt/LOAD_TIME)
+	var torque: Vector2 = spring - omega*2.1 + follow*cfg.wrist_drive
+	var max_torque := 6.8 if french else 8.0
+	var alpha := torque.limit_length(max_torque)/beam.inertia
 	omega = (omega+alpha*dt).limit_length(8.0)
 	angle += omega*dt
 	update_frame()
@@ -95,7 +126,13 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	var accel := ((speed-base_speed)/dt).limit_length(55) if initialized else Vector3.ZERO
 	last_base = guard
 	base_speed = speed if initialized else Vector3.ZERO
-	var inertial := Vector2(accel.dot(right),accel.dot(up)) + alpha.rotated(roll)*0.88
+	# Include the previous contact impulse and speed limit. Wrist torque
+	# balancing a blade load does not by itself accelerate the blade.
+	# Limit only the base excitation of the first mode to the wrist's
+	# drive range. The full steel impulse already reaches the shaft.
+	var net_alpha := ((omega-previous_rate)/dt).limit_length(max_torque/beam.inertia)
+	previous_rate = omega
+	var inertial := Vector2(accel.dot(right),accel.dot(up)) + net_alpha.rotated(roll)*0.88
 	beam.integrate(dt,inertial)
 	rebuild_curve()
 	if not initialized:
@@ -114,6 +151,9 @@ func rebuild_curve() -> void:
 	var dx: float = cfg.blade_length/beam.n
 	for i in range(1,beam.n+1):
 		var dy := lateral*(beam.shape[i]-beam.shape[i-1])
+		if beam.active:
+			var diff := beam.profile[i]-beam.profile[i-1]
+			dy += right*diff.x+up*diff.y
 		points[i] = points[i-1]+(axis*dx+dy).normalized()*dx
 
 	free_tip = tip()
@@ -141,12 +181,14 @@ func project_contact(j: Vector3, fraction: float) -> void:
 	var local := Vector2(j.dot(right),j.dot(up))
 	angle += local.rotated(-roll)*(grip+cfg.blade_length*fraction)/beam.inertia
 	beam.bend += local*shape_at(fraction)/beam.mass
+	beam.load_profile(fraction,local*beam.response*beam.response,true)
 	update_frame()
 	last_base = guard
 	rebuild_curve()
 
-func impulse(j: Vector3, fraction: float, dt: float) -> void:
+func impulse(j: Vector3, fraction: float, dt: float, steel := false) -> void:
 	var local := Vector2(j.dot(right),j.dot(up))
+	var shape := shape_at(fraction)
 	# With the endpoint supported, the target takes the share of an
 	# impact proportional to its distance from the hand. Do not excite
 	# the free cantilever mode through a pinned point.
@@ -154,7 +196,22 @@ func impulse(j: Vector3, fraction: float, dt: float) -> void:
 	if load_contact.part>=0 and load_contact.shortening>0.006:
 		hand_share = 1.0-fraction
 	else:
-		beam.velocity += local*shape_at(fraction)/beam.mass
-	omega += local.rotated(-roll)*hand_share*(grip+cfg.blade_length*fraction)/beam.inertia
-	recoil += (j*hand_share*0.045).limit_length(0.015)
+		beam.strike(fraction,shape,local)
+	var transverse := local.rotated(-roll)*hand_share
+	var angular_impulse: Vector2 = transverse*(grip+cfg.blade_length*fraction)
+	omega += angular_impulse/beam.inertia
+	if steel:
+		# Only continuing pressure in the same direction increases yield.
+		# Keep the existing deflection as the limit falls so release is smooth.
+		var sustained := blade_load.dot(transverse.normalized())
+		var give := smoothstep(LOAD_ONSET,LOAD_FULL,sustained)
+		var compliance := GRIP_COMPLIANCE*(1.+3.*give)
+		var limit := maxf(grip_yield.length(),BASE_GRIP_LIMIT*(1.+give))
+		grip_yield = (grip_yield+angular_impulse*compliance).limit_length(limit)
+		# Use the same shape as the flexible beam. A push on the foible
+		# loads it more than one at the forte. The bell contributes zero.
+		blade_load += (transverse/dt).limit_length(LOAD_SAMPLE_LIMIT)*shape*(1.-exp(-dt/LOAD_TIME))
+		recoil_velocity += j*hand_share*HAND_INVERSE_MASS
+	else:
+		recoil += (j*hand_share*0.045).limit_length(0.015)
 	contact = maxf(contact,j.length()/dt)

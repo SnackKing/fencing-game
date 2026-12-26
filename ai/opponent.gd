@@ -17,6 +17,9 @@ var habit := 0.0
 var previous := false
 var objective := "Measure"
 var error := Vector2.ZERO
+var pressure_samples := 0
+var escape_side := 0.
+var escape_until := 0
 
 func _init(rating: int,seed_value: int,french: bool) -> void:
 	level = rating
@@ -35,11 +38,22 @@ func begin_exchange() -> void:
 	reset_until = 0
 	objective = "Measure"
 	previous = false
+	pressure_samples = 0
+	escape_side = 0.
+	escape_until = 0
 
 func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -> Command:
-	# Only visible poses are queued. The policy sees the delayed sample.
+	# Queue vision and the fencer's own sense of pressure together. Compare
+	# the felt point displacement to the intended line, never to player input.
 	if tick%4==0 or history.is_empty():
-		history.append([tick,other.joints.chest,other.w.guard,other.w.tip(),other.velocity])
+		var w := body.w
+		var offset := (w.tip()-w.guard).normalized()-(w.requested-w.guard).normalized()
+		var pushed := 0
+		if w.contact>.5 and w.load_contact.part<0 and absf(offset.x)>.025:
+			pushed = int(signf(offset.x*body.side))
+		if pushed==0 or pushed*pressure_samples<0: pressure_samples = 0
+		pressure_samples = clampi(pressure_samples+pushed,-6,6)
+		history.append([tick,other.joints.chest,other.w.guard,other.w.tip(),other.velocity,pressure_samples,w.tip()])
 	c.tick = tick
 	c.fleche = false
 	c.lunge = false
@@ -66,7 +80,18 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	c.hand = Vector2.ZERO
 	c.wrist = Vector2.ZERO
 	c.depth = clampf(distance-1.65,0.48,1.03)
-	if tick<attack_until:
+	var blade: Vector3 = guard.lerp(obs[3],.5)
+	var own_tip: Vector3 = obs[6]
+	var across := objective=="Disengage" and (own_tip.x-blade.x)*body.side*escape_side>.10
+	if try_disengage(tick,obs[5],across and own_tip.y>=blade.y):
+		objective = "Disengage"
+		c.extension = minf(.42,c.extension)
+		# Try to clear the lower edge of the observed blade before crossing.
+		# Retarget at each decision with the same latency and error as an attack.
+		var below := own_tip.y<minf(guard.y,obs[3].y)-.06
+		target.x = blade.x+body.side*escape_side*(.32 if below or across else -.08)
+		target.y = minf(1.68,blade.y+.20) if across else clampf(minf(guard.y,obs[3].y)-.40,.55,1.05)
+	elif tick<attack_until:
 		objective = "Finish"
 		c.extension = 1
 	elif body.phase=="lunged":
@@ -103,6 +128,15 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	error = error.lerp(Vector2(rng.randfn(0,sigma),rng.randfn(0,sigma)),0.72)
 	c.aim = Vector2((target.x-body.center.x)*body.side,target.y)+error
 	return c
+
+func try_disengage(tick: int,pressure: int,clear: bool) -> bool:
+	if objective=="Disengage":
+		return tick<escape_until and not clear
+	# Ignore isolated beats. A late read can still miss, or arrive after release.
+	if absi(pressure)<3 or rng.randf()>.12+.06*level: return false
+	escape_side = -signi(pressure)
+	escape_until = tick+rng.randi_range(158,186)
+	return true
 
 # U fencers take one action at a time. Commit to the line they saw during
 # preparation, so a change of distance or a disengagement can fool them.

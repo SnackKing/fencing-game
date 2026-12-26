@@ -1,4 +1,6 @@
 extends Control
+const TutorialView = preload("res://ui/tutorial_view.gd")
+var coach_keys := {}
 var app
 var diagnostics := true
 var trail := PackedVector3Array()
@@ -27,6 +29,9 @@ func _draw() -> void:
 				draw_mask_reflection(center,s)
 		for i in 16:
 			draw_rect(Rect2(0,i*2,1920,2),Color(0.015,0.025,0.04,0.65-i*0.04))
+	if app.tutorial:
+		TutorialView.draw(self,app.tutorial,coach_keys)
+		return
 	if mode<0:
 		var ref = app.ref
 		var r = ref.rules
@@ -46,9 +51,14 @@ func _draw() -> void:
 			if ref.phase=="Break": text_at(Vector2(660,252),"Skip break  ·  "+app.menu.key_name(app.prefs.keys.skip),22,ICE,600)
 	else:
 		var drills = app.world.drills
-		panel(48,45,455,98)
+		panel(48,45,455,151 if mode==drills.ATTACK else 98)
 		text_at(Vector2(73,86),drills.NAMES[mode].to_upper(),26)
 		text_at(Vector2(73,119),"RESET  "+app.menu.key_name(app.prefs.keys.reset)+"      DATA  "+app.menu.key_name(app.prefs.keys.diagnostics)+"      PAUSE  ESC",18,ICE)
+		if mode==drills.ATTACK:
+			draw_line(Vector2(73,139),Vector2(478,139),Color("314764"),1.)
+			var hand := "Right" if drills.partner_hand>0 else "Left"
+			text_at(Vector2(73,174),"Opponent   "+hand+"-handed",21)
+			text_at(Vector2(338,173),"SWITCH  "+app.menu.key_name(app.prefs.keys.switch_hand),18,GREEN,140)
 		if mode!=4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
 		if lights[0] or lights[1]:
 			if lights[0] and lights[1]:
@@ -76,6 +86,9 @@ func _draw() -> void:
 				text_at(Vector2(1380,154),"FLICK",19,ICE)
 				text_at(Vector2(1380,186),"Raise your hand and reach over the guard.",21)
 				text_at(Vector2(1380,215),"Snap the point down, then stop.",21)
+			if mode>=2 and (mode==drills.ATTACK or drills.blade_distance>=0 or drills.guard_contact):
+				var top := 245 if mode in [drills.ATTACK,drills.BLADE_WORK] else 45
+				draw_blade_contact(drills,w.cfg.blade_length,top)
 			panel(48,689,454,345)
 			var a = app.world.a
 			var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
@@ -106,15 +119,17 @@ func draw_mask_reflection(center: Vector2,side: int) -> void:
 		draw_polyline_colors(points,colors,40.-band*10.,true)
 
 func draw_attack(drills,hand: float) -> void:
-	panel(1330,45,542,205)
+	panel(1330,45,542,188)
 	var direction := "left" if hand>0 else "right"
-	text_at(Vector2(1354,81),"INSIDE PARRY",19,ICE)
+	text_at(Vector2(1354,81),"QUARTE    /    INSIDE PARRY",19,ICE)
 	text_at(Vector2(1354,116),"From guard, sweep "+direction+" as they lunge.",22)
 	text_at(Vector2(1354,148),app.menu.hand_drag(true)+" moves the hand and point.",19,ICE)
 	var state := "Get ready"
 	var color := ICE
 	if drills.touch_received:
 		state = "Hit received"
+		if drills.blade_loaded: state = "Hit during blade contact"
+		elif drills.release_to_hit>0: state = "Hit %d ms after blade contact"%roundi(drills.release_to_hit*1000)
 		color = RED
 	elif drills.attacking:
 		state = "Incoming"
@@ -122,7 +137,33 @@ func draw_attack(drills,hand: float) -> void:
 		state = "No hit received"
 		color = GREEN
 	text_at(Vector2(1354,191),state,23,color)
-	var contact := "No blade contact"
-	if drills.blade_distance>=0: contact = "Blade contact   ·   %d cm from your guard"%roundi(drills.blade_distance*100)
-	elif drills.guard_contact: contact = "Guard contact only"
-	text_at(Vector2(1354,225),contact,21)
+
+func draw_blade_contact(drills,length: float,top: float) -> void:
+	var met: float = drills.blade_distance
+	var last: float = drills.last_blade_distance
+	panel(1330,top,542,155 if met>=0 else 65)
+	if met<0:
+		text_at(Vector2(1354,top+40),"Guard contact only" if drills.guard_contact else "No blade contact",21,ICE)
+		return
+	var live: bool = drills.blade_loaded
+	var color := GREEN if live else Color("ffc55c")
+	var status := "At touch" if live and drills.touch_received else ("On blade" if live else "Released")
+	text_at(Vector2(1354,top+35),"Total contact    %d ms"%roundi(drills.blade_time*1000),22)
+	text_at(Vector2(1700,top+35),status,21,color,148)
+	# Show the measured arc positions on the player's blade, from bell to tip.
+	var base := Vector2(1358,top+72)
+	var axis := Vector2(484,0)
+	draw_line(base,base+axis,Color("6682a0"),3)
+	for mark in 10:
+		var p := base+axis*(mark/9.)
+		draw_line(p-Vector2(0,6),p+Vector2(0,6),ICE,2)
+	var start := base+axis*(met/length)
+	var end := base+axis*(last/length)
+	draw_line(start,end,color,5)
+	draw_arc(start,9,0,TAU,24,Color.WHITE,2.5,true)
+	draw_circle(end,6,color,true,-1.,true)
+	text_at(Vector2(1354,top+101),"GUARD",16,ICE)
+	text_at(Vector2(1750,top+101),"TIP",16,ICE,158)
+	text_at(Vector2(1354,top+135),"First   %d cm"%roundi(met*100),20)
+	var label := "Now" if live and not drills.touch_received else "Last"
+	text_at(Vector2(1505,top+135),"%s   %d cm from guard"%[label,roundi(last*100)],20,color)

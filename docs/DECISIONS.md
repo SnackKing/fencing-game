@@ -97,3 +97,57 @@ Remove the synthesized breathing swell and uniform hiss at the player’s reques
 Determine each button's role when it goes down. Holding the hand modifier turns the retract binding into hand-only movement and the extend binding into a linked sweep. Keep these presses out of the arm and start-of-action inputs through release. The most recently pressed drag takes priority while both buttons are held. Releasing the modifier restores plain aim. A fresh click is required for arm travel.
 
 Apply the linked turn only to new hand travel. Switching from hand-only movement to a sweep leaves the previous hand offset out of the turn. Keep independent aim as the return target. Preserve the existing preference for movement with the modifier alone, and expose sweep speed for both preferences because both support the linked drag.
+
+## 2026-12-25 · Blade pressure and disengagement
+
+Separate sweep distance from both the fine mouse sensitivity and the sweep speed cap. Use an independent default sensitivity of 1.50 for linked hand and point motion. Leave the 1.50 m/s command cap and the physical limits of both athletes intact. The control mapping uses only mouse movement.
+
+Steel impacts previously displaced the grip by 0.045 m per N·s at the next step. At 240 Hz that jump could reopen a loaded contact. Apply the impulse to grip velocity using the same effective inverse mass of 0.5 kg⁻¹ as the solver. Integrate the damped response with a decay rate of 16 s⁻¹. Resolve penetration by position correction. Apply compressive impulses only for closing motion, with a restitution estimate rising smoothly from zero at 0.6 m/s to 0.15 at 2.5 m/s. Friction stays at 0.22. There is no force pulling separated weapons together and no minimum engagement duration. These are tuning estimates. The shared 0.90 m blade, flex model and scoring thresholds are unchanged.
+
+In bouts and free sparring, opponents above novice can try to change lines when their own loaded point has been pushed aside over multiple observations. Queue that observation with their delayed view of the weapons. The opponent can misjudge the line or react too late. It uses normal aim, extension and movement commands with its usual execution error. Keep the novice's committed attack and the repeatable Attack drill intact.
+
+Only practice reads the contact summary. Display cumulative time with positive normal force and both arc positions on the user's blade. A 0.10 s gap between exchanges resets the readout on the next contact outside the Attack drill. The display never changes the physical response.
+
+## 2026-12-25 · Left-handed quarte
+
+Mirror forearm roll and lateral tremor with the weapon arm. A transverse impact now also changes the grip angle in proportion to the angular impulse about the hand. Use an estimated 0.45 rad per N·m·s, limited to 0.10 rad, with a 0.125 s exponential recovery time. This gives pressure near the opposing point more leverage. Either fencer can still release pressure or move around the blade. The same model applies to both weapons regardless of the command or fencing line.
+
+The first span inside the bell could be shallow while another span penetrated deeply. Resolve the deepest point across all spans against the existing spherical approximation, with an effective radius of 0.068 m and center 0.032 m behind the socket. Account for the direction of bending and wrist motion when resolving an oblique impact. Recheck bell and blade constraints together up to five times per tick, applying each impact impulse once. These are modeling estimates. Blade dimensions, friction, input sensitivity and scoring criteria are unchanged by this correction.
+
+## 2026-12-26 · Sustained opposition
+
+Use the transverse impulse on each weapon to estimate load in its bending mode. Weight the force by the existing beam shape at the contact point. The same push loads the foible more than the forte and the bell contributes zero to this estimate. Limit each force sample to 9 N before weighting and filter with a 0.040 s time constant. This cap applies only to the grip response estimate. The solver still transfers the full collision impulse.
+
+Between 0.40 and 1.00 N of filtered load, progressively slow grip recovery by up to 80% and reduce the component of wrist spring torque returning against that load by up to 75%. Continuing pressure in the same direction can raise angular compliance from 0.45 to 1.80 rad per N·m·s and the deflection limit from 0.10 to 0.20 rad. Let existing deflection recover smoothly as pressure falls. These are tuning estimates. The blade length, flex calibration, friction, commanded wrist drive, physical torque limits and scoring remain unchanged.
+
+The response uses each weapon's own contact history. It has no knowledge of the attacker, defender, target or command being attempted. The load estimate decays freely and applies no force between separated blades. Both fencers can still slide, withdraw or change lines.
+
+## 2026-12-26 · Local blade flex and nine parries
+
+Keep the 0.90 m blade and the existing BF D estimate. Rigidity along the blade is `EI(x) = 15.9 (1 − 0.75 x/L)³ N·m²` on the more flexible axis, with a factor of 1.38 on the other axis. “Forte” and “foible” describe a continuous change in leverage and flexibility. Crossing the midpoint has no special effect on a collision.
+
+For a load at distance a, integrate `(a−x)(b−x)/EI(x)` from the guard to the nearer of a and b to get the displacement per newton at b. Precompute this symmetric response at the span endpoints. Retain the dynamic tip mode and subtract its contribution from the table to avoid counting it twice. Interpolate between neighbouring rows for contact within a span. Two damped stages with an estimated time constant of 0.020 s each approximate local bending and recovery. Rebuild each span at its original length. This approximates higher modes without modelling every vibration of the steel.
+
+Use the change in angular velocity after wrist drive, external impulse and speed limiting for inertial flex. Bound the base excitation of the tip mode by the wrist torque limit divided by rotational inertia. Apply the contact impulse separately after damping. A steady balancing torque then contributes no extra acceleration. Retune the estimated angular compliance to 0.30 rad per N·m·s at first contact and up to 1.20 under sustained pressure. Hand recoil decays at 28 s⁻¹. This supersedes the earlier grip estimates. There is no sustained force across a gap.
+
+The impulse accounts for hand recoil. Instantaneous position corrections keep the hand fixed and use only the motion available to wrist rotation and local bending. A supported point restricts the arch to rotation about its chord. Bound the inverse mass used for positional correction below by 0.1 kg⁻¹ to avoid singular corrections. These rules apply equally to both weapons.
+
+Allow 0.20 m of extra upward hand travel above the existing 0.32 m command radius. The shoulder-to-hand reach limit still applies. As the raised arm pronates, the elbow opens outward. Its solved position drives both the sleeve and the target capsules. The reference chart determines the nine test positions. Only the tests know their names or issue their input sequences.
+
+## 2026-12-26 · Attack partner, Shift clicks and en garde
+
+Use a remappable H shortcut while the mouse is controlling the weapon, plus a clickable button in the Attack drill pause menu. Start a fresh repetition when switching. Recreate both athletes so the new partner has the correct weapon, joints, footwork and contact geometry. Keep the player's grip and hand, practice totals and opponent appearance. T preserves the selected hand and clears the totals. A new visit to the drill starts with a matching partner. Blade work and competitive opponents keep their own selection rules.
+
+The Attack drill uses the shared neutral guard command and clock for both fencers. Start with a bent elbow, 40% arm extension and a raised point. Lower the partner's point onto the drill line over 0.65–0.90 s, extend after 1.0 s, lunge at 1.21 s, then recover to guard. The mixed-hand partner stands 0.04 m to the player's non-weapon side to clear the overlapping blade lines at the 2.60 m starting measure. This is a fixed placement at setup. The command producer has no access to the player's aim or timing.
+
+The new shifted extension gesture uses a 0.060 s decision window and 3 screen pixels of motion. Crossing the movement threshold first commits a linked drag with the accumulated motion. A stationary release gives one 0.085 arm increment. A stationary hold uses rapid extension with the same minimum increment. Releasing the modifier first cancels an undecided press. A committed drag stays a drag through release. The existing secondary drag still moves only the hand.
+
+Relax the off hand near the rear hip in guard and keep the extended counterarm on a drive. Round the garment profiles at mesh creation, bend the sleeves and breeches tangentially around each hinge and blend them into the jacket and seat. The visible sleeve and glove follow the same joint positions as the scoring volumes. The surface detailing is visual only.
+
+## 2026-12-26 · Guided practice
+
+Run each lesson in a new practice world. Only the course completion marks travel between attempts. Use the ordinary human controller, athlete commands and scoring path. A lesson can observe solved motion, contact and switches, or supply the partner's fixed practice commands. The HUD markers never feed into the player's controls. Pause at the sweep and riposte cues and slow selected phases by scheduling fewer whole 1/240 s ticks for both fencers. The shared simulation time step and athlete parameters stay unchanged.
+
+The partner uses the same hand as the learner. Set distance once at setup, including grip allowance at the board and half-step distance in the flick. Parry cues account for the player's configured sweep speed. Check roll, guard, point, loaded contact within 0.45 m of the guard, displacement of the attacking point off its requested line and a clean defense. A riposte also needs a scoring extension. These are coaching estimates for specific lines in this simulation. They are neither FIE judging requirements nor an exhaustive definition of valid fencing form.
+
+Freeze successful attempts until the player chooses to continue. Leaving a drill without passing never increments progress. Keep this record in memory for one course and preserve existing key bindings. A bound arrow remains available to its original action, with navigation available from the pause menu.

@@ -338,8 +338,13 @@ func step(c: Command,dt: float) -> void:
 	var attack := maxf(balance.lunge,balance.flight)
 	var raise_hand := minf(.30,maxf(0.,cfg.shoulder_height-shoulder.y))*attack
 	w.step(c,shoulder,load_state.value,dt,raise_hand)
+	# As the raised arm turns palm down the elbow opens to the side.
+	# The same hinge locates the visible sleeve and the scoring capsules.
+	var raised := smoothstep(0.,.16,w.palm.y-shoulder.y)
+	var turn := raised*smoothstep(.3,1.35,-w.roll*hand)
+	var pole := (lateral*.42+Vector3.DOWN).lerp(lateral+Vector3.UP*.4,turn)
 	joints = {"hip":pelvis,"chest":chest,"head":chest+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
-		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,lateral*0.42+Vector3.DOWN,cfg.upper_arm,cfg.forearm),"hand":w.palm}
+		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,pole,cfg.upper_arm,cfg.forearm),"hand":w.palm}
 	velocity = (center-before)/dt
 	balance.solve(self,dt)
 	targets = []

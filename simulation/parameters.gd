@@ -8,7 +8,10 @@ extends Resource
 @export var anisotropy := 1.38
 # Estimated lateral and vertical modal damping ratios in the blade frame.
 @export var damping := Vector2(0.15,0.085)
+# Estimated settling time per stage for local bending (s).
+@export var local_flex_time := .020
 @export var friction := 0.22
+@export var recoil_rate := 28. # 1/s, estimated recovery of hand displacement
 # Estimated wrist response time (s) and angular velocity gain (N m s/rad).
 @export var wrist_response := 0.018
 @export var wrist_drive := 1.4

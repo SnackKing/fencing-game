@@ -34,3 +34,51 @@ func run(test: Callable) -> void:
 	for i in 480: w.beam.integrate(1.0/240,Vector2.ZERO)
 	test.call(w.beam.bend.length()<0.002,"elastic recovery")
 	test.call(w.button.sample(0.02,1,true,0.01)<0,"grounded")
+	for spans in [16,24,32]:
+		for index in [spans/4,spans/2,3*spans/4,spans]:
+			section_load(test,spans,index)
+	balanced_wrist(test)
+
+# A clamped shaft under a constant transverse load. Check both sides of
+# the contact and the unloaded continuation, not just the tip coordinate.
+func section_load(test: Callable,n: int,index: int) -> void:
+	var w := Weapon.new(1.,1.,false,n)
+	w.update_frame()
+	var length: float = w.cfg.blade_length
+	var fraction := float(index)/n
+	var dt := 1./240.
+	var force := Vector2(1.,.5)
+	for i in 480:
+		w.impulse(Vector3(force.x,force.y,0.)*dt,fraction,dt,true)
+		w.beam.integrate(dt,Vector2.ZERO)
+	w.rebuild_curve()
+	var worst := 0.
+	var arc := 0.
+	for j in range(1,n+1):
+		var c := w.beam.compliance(0.,fraction*length,j*length/n)
+		var expected := Vector2(force.x/w.cfg.anisotropy,force.y)*c
+		var p := w.points[j]-w.guard
+		worst = maxf(worst,Vector2(p.x,p.y).distance_to(expected)/expected.length())
+		arc += w.points[j].distance_to(w.points[j-1])
+	test.call(worst<.01 and absf(arc-length)<1e-6,"distributed flex at span %d of %d"%[index,n])
+	for i in 480: w.beam.integrate(dt,Vector2.ZERO)
+	w.rebuild_curve()
+	test.call(not w.beam.active and w.beam.bend.length()<.001,"local flex unloads at span %d of %d"%[index,n])
+
+# Subtract the unloaded arm's normal tremor. A wrist resisting a steady
+# push must not feed its motor torque back into the blade as acceleration.
+func balanced_wrist(test: Callable) -> void:
+	var dt := 1./240.
+	for f in [.25,.50,.75]:
+		var w := Weapon.new()
+		var free := Weapon.new()
+		var c := Command.new()
+		var mean := 0.
+		for i in 960:
+			c.tick = i
+			for blade in [w,free]: blade.step(c,Vector3(.18,1.405,1.),0.,dt)
+			w.impulse(w.right*dt,f,dt,true)
+			if i>=480: mean += (w.beam.bend.x-free.beam.bend.x)/480.
+		var expected: float = w.beam.compliance(0.,f*w.cfg.blade_length,w.cfg.blade_length)/w.cfg.anisotropy
+		print("Balanced load ",f," tip flex mm ",snappedf(mean*1000,.01))
+		test.call(absf(mean-expected)<.0001,"balanced wrist preserves tip compliance at %.2f"%f)

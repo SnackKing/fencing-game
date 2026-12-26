@@ -1,8 +1,9 @@
 extends CanvasLayer
 const AI = preload("res://ai/opponent.gd")
 const Drills = preload("res://practice/drills.gd")
+const Tutorial = preload("res://practice/tutorial.gd")
 const Human = preload("res://input/human.gd")
-const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche","skip":"Skip replay or break"}
+const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche","skip":"Skip replay or break","switch_hand":"Switch opponent hand"}
 const ICE := Color("a6c7ef")
 const INK := Color("081321")
 var app
@@ -82,6 +83,7 @@ func show_page(name: String) -> void:
 	label(column,"P R O J E C T     /     É P É E",21,ICE)
 	spacer(16)
 	var title := {"Home":"ÉPÉE","Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Paused","Results":"Victory" if app.ref and app.ref.rules.winner==0 else "Defeat"}
+	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
 	label(column,title[name],126 if name=="Home" else 66)
 	spacer(12)
 	match name:
@@ -89,9 +91,25 @@ func show_page(name: String) -> void:
 			label(column,"INDIVIDUAL    /    15 TOUCHES",20,ICE)
 			spacer(66)
 			button(column,"Start",func(): practice=false; show_page("Start"))
+			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
 			button(column,"Settings",settings.bind("Home"))
 			button(column,"Quit",app.shutdown)
+		"Tutorial":
+			label(column,"LEARN AT YOUR OWN PACE",20,ICE)
+			spacer(16)
+			button(column,"Basic     /     %d drills"%Tutorial.BASIC.size(),app.start_tutorial.bind(false))
+			label(column,"Control the point, arm and feet. Score a touch.",22,ICE)
+			spacer(24)
+			button(column,"Advanced     /     %d drills"%Tutorial.ADVANCED.size(),app.start_tutorial.bind(true))
+			label(column,"Tempo, disengage, beat, flick and all nine parries.",22,ICE)
+			spacer(36)
+			label(column,"Press Esc during a drill to jump to any lesson.",21)
+			label(column,"You can repeat or skip a drill at any time.",21)
+			spacer(16)
+			button(column,"Back",app.home,52)
+		"Lessons","Summary":
+			lesson_list(name=="Summary")
 		"Start":
 			label(column,"SELECT A RATING",19,ICE)
 			for i in 6: button(column,AI.LEVELS[i],app.start.bind(4 if practice else -1,i))
@@ -111,9 +129,10 @@ func show_page(name: String) -> void:
 					["hand","Hand",["Right","Left"]],
 					["grip","Grip",["Pistol","French"]],
 					["replays","Instant replay",["Off","On"]],
-					["sensitivity","Sensitivity",0.3,2.5,0.05],
+					["sensitivity","Aim sensitivity",0.3,2.5,0.05],
 					["reverse_wheel","Reverse wheel",["Off","On"]],
 					["link_hand",key_name(prefs.keys.hand)+" + move",["Hand only","Hand + point"]],
+					["sweep_sensitivity","Sweep sensitivity",Human.MIN_SWEEP_SENSITIVITY,Human.MAX_SWEEP_SENSITIVITY,0.05],
 					["sweep_speed","Sweep speed · m/s",Human.MIN_SWEEP_SPEED,Human.MAX_SWEEP_SPEED,0.05],
 					["auto_center","Center on release",["Off","On"]],
 					["stride","Step length · m",0.2,0.5,0.02],
@@ -130,15 +149,23 @@ func show_page(name: String) -> void:
 			else:
 				label(list,hand_drag(false)+"     /     Hand only",21,ICE)
 				label(list,hand_drag(true)+"     /     Hand + point",21,ICE)
+				label(list,key_name(prefs.keys.hand)+" + "+key_name(prefs.keys.extend)+"     /     Extend",21,ICE)
 				for key in prefs.keys:
 					var title_text: String = ACTION_NAMES.get(key,key.capitalize())
 					var b := button(list,title_text+"     /     "+key_name(prefs.keys[key]),func(): pass,53)
 					b.pressed.connect(listen.bind(key,b))
 			button(column,"Done",done,55)
 		"Pause":
-			button(column,"Resume",app.resume)
-			button(column,"Settings",settings.bind("Pause"))
-			button(column,"Restart",app.restart)
+			if app.tutorial:
+				lesson_pause()
+			else:
+				button(column,"Resume",app.resume)
+			if not app.tutorial and app.mode==Drills.ATTACK:
+				var next_hand := "left" if app.world.b.hand>0 else "right"
+				button(column,"Switch opponent to "+next_hand+" hand",app.switch_opponent_hand)
+			if not app.tutorial:
+				button(column,"Settings",settings.bind("Pause"))
+				button(column,"Restart",app.restart)
 			button(column,"Main menu",app.home)
 		"Results":
 			label(column,"%02d   —   %02d"%app.ref.rules.score,64)
@@ -148,6 +175,41 @@ func show_page(name: String) -> void:
 			button(column,"Main menu",app.home)
 	var foot := label(root,"PISTE  01       /       INDIVIDUAL ÉPÉE",18,ICE)
 	foot.position = Vector2(114,1000)
+
+func lesson_pause() -> void:
+	var t: Tutorial = app.tutorial
+	label(column,"%02d    /    %s"%[t.index+1,t.title],22,ICE)
+	button(column,"Resume",app.resume,60)
+	button(column,"Retry drill",app.restart,60)
+	if t.index>0: button(column,"Previous drill",app.open_lesson.bind(t.index-1),60)
+	button(column,"Next drill" if t.done else "Skip drill",app.open_lesson.bind(t.index+1),60)
+	button(column,"Choose a drill",show_page.bind("Lessons"),60)
+	button(column,"Change course",show_page.bind("Tutorial"),60)
+
+func lesson_list(summary: bool) -> void:
+	var t: Tutorial = app.tutorial
+	var total := t.lessons.size()
+	var score := "%d of %d passed"%[t.passed.size(),total]
+	label(column,("Advanced" if t.advanced else "Basic")+"     /     "+score,24,ICE)
+	if summary:
+		label(column,"All drills complete." if t.passed.size()==total else "Choose a skipped drill to try it again.",22)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(584,428)
+	scroll.follow_focus = true
+	column.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for i in total:
+		var status := "Passed" if t.passed.has(i) else ("Skipped" if summary or i<t.index else "")
+		var b := button(list,"%02d    %s"%[i+1,t.lessons[i]],app.open_lesson.bind(i),50)
+		var mark := label(b,status,18,Color("53e8b4") if t.passed.has(i) else ICE)
+		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		mark.position.x -= 22
+	if summary:
+		button(column,"Tutorial menu",show_page.bind("Tutorial"),55)
+		button(column,"Main menu",app.home,55)
+	else: button(column,"Back",show_page.bind("Pause"),55)
 
 func select_drill(index: int) -> void:
 	if index==4:

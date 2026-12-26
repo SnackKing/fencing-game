@@ -66,9 +66,11 @@ func solve(body,dt: float) -> void:
 	# The mask projects ahead of the eyes. Keep the first-person camera
 	# at the eye landmark and the contact volume centred on the mask.
 	j.mask = j.head+f*(.015+.031*drive)+Vector3.UP*(.003*breath-.011*drive)
-	var spread: float = .278+.019*body.w.extension+.018*breath-.133*drive
-	var backwards := lerpf(.325+.04*sway,.678,drive)
-	var lift: float = lerpf(-.128+.026*breath-.036*sway,.056+.157*flight,drive)
+	# Relax the free hand beside the trailing hip in guard. The elbow
+	# stays behind the torso until the counterarm opens on the drive.
+	var spread: float = lerpf(.105+.019*body.w.extension+.010*breath,.156,drive)
+	var backwards := lerpf(.115+.04*sway,.678,drive)
+	var lift: float = lerpf(-.443+.016*breath-.036*sway,.056+.157*flight,drive)
 	# The shoulder opens as the leading arm extends. Throw the relaxed
 	# trailing arm back during a drive and fold it back in on recovery.
 	var turn: float = .038*drive+.016*body.w.extension

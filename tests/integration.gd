@@ -23,6 +23,7 @@ func exercise() -> void:
 	prefs.data.hand = 1
 	prefs.data.auto_center = 1
 	prefs.data.link_hand = 1
+	prefs.data.sweep_sensitivity = 1.35
 	prefs.data.sweep_speed = 1.2
 	prefs.keys.forward = KEY_UP
 	prefs.save()
@@ -32,6 +33,8 @@ func exercise() -> void:
 	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
 	check(recalled.data.replays==0,"replay opt-out survives relaunch")
 	check(recalled.data.link_hand==1,"linked hand movement survives relaunch")
+	check(is_equal_approx(recalled.data.sweep_sensitivity,1.35) and recalled.data.sensitivity==1.0,
+			"sweep and aim sensitivities save independently")
 	check(is_equal_approx(recalled.data.sweep_speed,1.2),"sweep speed survives relaunch")
 	var w := World.new()
 	for level in 6:
@@ -59,6 +62,8 @@ func exercise() -> void:
 	check(rim.size()>=64 and spacing_error<0.000001,"circular 134 mm rolled rim")
 	check_glove(game.player.weapon)
 	check_mask_lights(game)
+	check_partner_switch(game)
+	check_tutorial(game)
 	game.start(0,0)
 	var lower := InputEventMouseMotion.new()
 	lower.screen_relative = Vector2(0,293)/game.human.sensitivity
@@ -134,6 +139,40 @@ func exercise() -> void:
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_partner_switch(game: Main) -> void:
+	var saved := game.prefs.keys
+	game.prefs.keys = Human.new().keys
+	game.start(World.Drills.ATTACK,0)
+	var hand := game.world.a.hand
+	var french := game.world.a.w.french
+	check(game.world.b.hand==hand,"Attack starts with a matching partner")
+	for i in 365: game._physics_process(World.DT)
+	game._process(World.DT)
+	var previous_hits := game.world.drills.hits.duplicate()
+	game._input(Controls.key(KEY_H))
+	game._input(Controls.key(KEY_H,false))
+	var w := game.world
+	check(w.b.hand==-hand and w.b.w.handed==-hand and w.drills.partner_hand==-hand,
+			"practice shortcut switches the arm, weapon and incoming line")
+	check(w.a.hand==hand and w.a.w.french==french and not w.b.w.french and w.drills.hits==previous_hits,
+			"hand switch keeps kit and practice scores")
+	check(game.active and w.tick==0 and w.drills.blade_distance<0 and game.overlay.trail.is_empty()
+			and not w.drills.touch_received,"fresh repetition after changing hand")
+	check_masks(game,false,false,"changing the practice opponent hand clears both lights")
+	game._input(Controls.key(KEY_T))
+	check(game.world.b.hand==-hand and game.world.drills.hits==[0,0],"reset keeps the chosen hand")
+	game.pause()
+	for item in game.menu.column.get_children():
+		if item is Button and item.text.begins_with("Switch opponent"):
+			item.pressed.emit()
+			break
+	check(game.active and game.world.b.hand==hand,"pause button changes opponent hand and resumes")
+	game.start(World.Drills.BLADE_WORK,0)
+	var other := game.world
+	game._input(Controls.key(KEY_H))
+	check(game.world==other and game.world.b.hand==hand,"hand switch is exclusive to Attack")
+	game.prefs.keys = saved
 
 func check_masks(game: Main,red: bool,green: bool,label: String) -> void:
 	var player_color := game.overlay.RED if red else Color.BLACK
@@ -259,3 +298,80 @@ func check_replays(game: Main) -> void:
 				"next exchange starts once with a fresh buffer")
 		game._process(World.DT)
 		check_masks(game,false,false,"next exchange starts with both masks dark")
+
+func menu_button(game: Main,prefix: String) -> void:
+	for item in game.menu.column.get_children():
+		if item is Button and item.text.begins_with(prefix):
+			item.pressed.emit()
+			return
+	check(false,"missing button "+prefix)
+
+func check_tutorial(game: Main) -> void:
+	var prefs := game.prefs
+	var saved := prefs.keys
+	var previous := prefs.data.duplicate()
+	prefs.keys = Human.new().keys
+	prefs.data.hand = 1
+	prefs.data.grip = 1
+	prefs.data.auto_center = 1
+	game.home()
+	menu_button(game,"Tutorial")
+	menu_button(game,"Basic")
+	check(game.tutorial.index==0 and game.active and game.target.visible,"Basic opens in point control")
+	for i in 330: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_ENTER))
+	check(game.tutorial.index==0 and not game.tutorial.done,"no timeout or early continue")
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(0,293)/game.human.sensitivity
+	game._input(motion)
+	for i in 180: game._physics_process(World.DT)
+	var tick := game.world.tick
+	for i in 120: game._physics_process(World.DT)
+	check(game.tutorial.done and tick==game.world.tick,"success freezes for review")
+	game._input(Controls.key(KEY_ENTER))
+	check(game.tutorial.index==1 and game.tutorial.passed.size()==1,"continue after passing")
+	game._input(Controls.key(KEY_RIGHT))
+	check(game.tutorial.index==2 and not game.tutorial.passed.has(1),"skip gives no credit")
+	game._input(Controls.key(KEY_LEFT))
+	check(game.tutorial.index==1 and game.human.c.aim==game.Command.GUARD_AIM,"previous with fresh stance")
+	game._input(Controls.key(KEY_T))
+	check(game.world.tick==0 and game.tutorial.passed.has(0),"retry preserves completed lessons")
+	game.pause()
+	menu_button(game,"Previous drill")
+	check(game.active and game.tutorial.index==0,"pause menu previous")
+	game.pause()
+	menu_button(game,"Skip drill")
+	check(game.active and game.tutorial.index==1,"pause menu skip")
+	game.pause()
+	menu_button(game,"Choose a drill")
+	check(game.menu.page=="Lessons","drill index")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.menu.page=="Pause" and not game.active,"exit picker back to pause")
+	menu_button(game,"Change course")
+	menu_button(game,"Advanced")
+	check(game.tutorial.advanced and game.tutorial.passed.is_empty(),"advanced starts a separate course")
+	game.open_lesson(game.tutorial.lessons.find("Quarte"))
+	var w := game.world
+	game._input(Controls.key(KEY_H))
+	check(game.world==w and w.a.hand<0 and w.b.hand<0 and w.a.w.french,"fixed tutorial partner with selected kit")
+	check(not game.human.auto_center and prefs.data.auto_center==1,"hold position only for guided setup")
+	game.pause()
+	game._physics_process(World.DT)
+	check(w.tick==0 and not game.overlay.visible,"paused lesson")
+	game.resume()
+	game.open_lesson(game.tutorial.lessons.size()-1)
+	game._input(Controls.key(KEY_RIGHT))
+	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.is_empty(),"review after final skip")
+	prefs.keys.forward = KEY_RIGHT
+	game.start_tutorial(false,7)
+	game._input(Controls.key(KEY_RIGHT))
+	game._physics_process(World.DT)
+	check(game.tutorial.index==7 and game.world.a.phase=="step" and game.overlay.coach_keys.forward==game.menu.key_name(KEY_RIGHT),
+			"navigation yields to remapped footwork and hints")
+	game.start(World.Drills.ATTACK,0)
+	check(not game.tutorial and game.human.auto_center,"ordinary practice restores control preferences")
+	game.home()
+	check(not game.tutorial and game.menu.page=="Home","exit tutorial")
+	prefs.keys = saved
+	prefs.data = previous
+	game.configure()
