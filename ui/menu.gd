@@ -139,6 +139,7 @@ func show_page(name: String) -> void:
 					["depth","Lunge · m",0.42,1.03,0.01],
 					["fov","Field of view",55,95,1],
 					["mask","Mask",["Off","On"]],
+					["practice_info","Practice info panel",["Off","On"]],
 					["reduced","Head motion",["Full","Reduced"]],
 					["quality","Graphics",["Low","High"]],
 					["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],

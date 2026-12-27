@@ -11,6 +11,8 @@ var hits := [0,0]
 var time := 0.0
 var last := -2.0
 var partner_hand := 1.0
+var shoulder := Vector2.ZERO
+var extended_hand := Vector2.ZERO
 var peak_speed := 0.0
 var peak_force := 0.0
 var speed_time := -1.0
@@ -37,11 +39,17 @@ func place(a,b) -> void:
 		var delta: Vector3 = -body.forward*distance-body.center
 		# Opposite weapon hands occupy the same line at this short measure.
 		# Stagger the feet slightly so the blades start clear in neutral guard.
-		if mode==ATTACK and body==b and a.hand!=b.hand: delta -= a.lateral*.04
+		if mode==ATTACK and body==b and a.hand!=b.hand: delta -= a.lateral*.18
 		body.front += delta
 		body.rear += delta
 		body.center += delta
 		body.w.initialized = false
+	if mode==ATTACK:
+		# Fix the line at setup. The coach cannot track the player or read
+		# their commands once play begins.
+		var mark: Vector3 = a.center+(a.joints.shoulder-a.joints.chest)+Vector3.UP*a.cfg.shoulder_height
+		shoulder = Vector2((mark.x-b.center.x)*b.side,mark.y)
+		extended_hand = Vector2(.18*b.hand,b.cfg.shoulder_height-.10)
 	target.center.z = -0.80
 func step(dt: float) -> Command:
 	time += dt
@@ -62,10 +70,13 @@ func step(dt: float) -> Command:
 		# Match the player's zero-based command clock, including tremor.
 		c.tick = roundi((time-dt)*240)
 		var t := fmod(time,3.5)
-		# Start and recover in the player's neutral guard. Lower the point
-		# onto the practice line during preparation for each extension.
-		var prep := smoothstep(.65,.90,t)*(1.-smoothstep(2.,2.5,t))
-		c.aim = Command.GUARD_AIM.lerp(Vector2(.04*partner_hand,1.33),prep)
+		# Turn onto the shoulder line as the hand goes forward. Project
+		# the same mark onto the command plane, 0.87 m past an extended
+		# hand, as the lunge closes the initial 1.744 m to the shoulder.
+		var reach := .87/(1.744-.81*smoothstep(1.20,1.52,t))
+		var line := extended_hand.lerp(shoulder,reach)
+		var extension := smoothstep(1.,1.15,t)*(1.-smoothstep(2.,2.35,t))
+		c.aim = Command.GUARD_AIM.lerp(line,extension)
 		# Include withdrawal and hold the result until the next extension.
 		var incoming := t>=1.0 and t<2.3
 		if incoming and not attacking:

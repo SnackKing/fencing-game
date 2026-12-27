@@ -135,3 +135,9 @@ Passed 1,318 simulation checks and 1,437 integration assertions, including all 1
 Added Basic (14 drills) and Advanced (19 drills) to the home menu. Lessons wait for physical outcomes, show the next control and give feedback on missed attempts. Previous, skip, retry, a drill list and a course review are available. The advanced course includes all nine parries, a quarte–riposte, sustained pressure, changes of tempo, a feint, a disengage, a beat and a scoring flick. The game keeps completion marks within the active course.
 
 The full suite passed 1,461 checks and 1,456 integration assertions. Inspected the exported Mac game with scripted inputs including a complete quarte and a flick touch. Replaced the local Mac and Windows builds after checking the Mac signature and the Windows archive. Human playtesting is still needed to assess ease of execution. See TESTING.md for the conditions and limitations.
+
+## 2026-12-26 · Coaching gym and parry feedback
+
+Moved tutorials and practice into a fencing club with a black-clad coach. The Attack drill holds en garde until extension toward the starting weapon-side shoulder. Removed its fixed quarte prompt and made the lower-left info panel opt-in. Guided parries now use line-specific attacks, mirrored finish drawings and a physical deflection check. Passing a lesson automatically opens the next one after 1.25 s, or the review after the last drill.
+
+The final run passed all 1,491 simulation checks and 1,462 integration assertions. Verified automatic progression and the return to the competition arena in a muted Metal window with the exported Mac pack. Updated local builds and verified the Mac signature and Windows archive. Physical playtesting and Windows execution remain open.

@@ -106,6 +106,8 @@ func home() -> void:
 	target.visible = false
 	ref = null
 	world = World.new()
+	arena.set_training(false)
+	opponent.set_coach(false)
 	opponent.set_skin(true)
 	set_score_lights(false,false)
 	showcase_pose.aim = Vector2(0.13,1.56)
@@ -136,6 +138,8 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 		enemy_grip = false
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
+	arena.set_training(mode>=0)
+	opponent.set_coach(mode>=0)
 	opponent.set_skin((seed_value & 1)==1)
 	ref = Referee.new(seed_value) if mode<0 else null
 	record = Record.new()
@@ -241,9 +245,6 @@ func _input(e: InputEvent) -> void:
 			if key==prefs.keys.reset:
 				restart()
 				return
-			if key==prefs.keys.skip and tutorial.done:
-				open_lesson(tutorial.index+1)
-				return
 			if key in [KEY_LEFT,KEY_RIGHT] and not prefs.keys.values().has(key):
 				open_lesson(tutorial.index+(1 if key==KEY_RIGHT else -1))
 				return
@@ -293,7 +294,13 @@ func _physics_process(dt: float) -> void:
 		sound.play_impact(review.advance(dt))
 		if review.hold>=review.HOLD_SECONDS: finish_review()
 		return
-	if tutorial and not tutorial.takes_tick(human): return
+	if tutorial:
+		if tutorial.done:
+			tutorial.success_time += dt
+			if tutorial.success_time>=Tutorial.SUCCESS_DELAY:
+				open_lesson(tutorial.index+1)
+			return
+		if not tutorial.takes_tick(human): return
 	var before := Time.get_ticks_usec()
 	var c := human.sample(world.tick,world.a.w.extension)
 	var d := Command.new()

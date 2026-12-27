@@ -1,4 +1,5 @@
 extends RefCounted
+const Diagram = preload("res://ui/parry_diagram.gd")
 const Tutorial = preload("res://practice/tutorial.gd")
 const GOLD := Color("ffcf80")
 const LINE := Color("365271")
@@ -70,12 +71,16 @@ static func draw(o,t: Tutorial,keys: Dictionary) -> void:
 	for line in notes:
 		o.text_at(Vector2(76,y),line,24,o.ICE)
 		y += 32
+	if t.parry: Diagram.draw(o,t.parry,t.hand)
 	if t.marker and not t.done and not t.failure: draw_guide(o,t)
 	if t.done or t.failure:
 		o.panel(48,60+height,606,78)
-		var instruction_key: String = keys.skip if t.done else keys.reset
-		var forward := "Course review" if t.index+1==t.lessons.size() else "Continue"
-		o.text_at(Vector2(76,110+height),instruction_key+"     /     "+(forward if t.done else "Retry drill"),27,accent)
+		if t.done:
+			var next := "Course review" if t.index+1==t.lessons.size() else "Up next     /     "+str(t.lessons[t.index+1])
+			o.text_at(Vector2(76,109+height),next,25,accent)
+			o.draw_rect(Rect2(48,132+height,606*t.success_time/t.SUCCESS_DELAY,6),accent)
+		else:
+			o.text_at(Vector2(76,110+height),keys.reset+"     /     Retry drill",27,accent)
 	var options := PackedStringArray()
 	if t.index>0 and not app.prefs.keys.values().has(KEY_LEFT): options.append("←   Previous")
 	if not app.prefs.keys.values().has(KEY_RIGHT): options.append("→   Next" if t.done else "→   Skip")
@@ -88,7 +93,8 @@ static func draw(o,t: Tutorial,keys: Dictionary) -> void:
 
 # Give small corrections more screen space without moving the real point.
 static func draw_guide(o,t: Tutorial) -> void:
-	var center := Vector2(1714,235)
+	var shift := Vector2(-32,386) if t.parry else Vector2.ZERO
+	var center := Vector2(1714,235)+shift
 	var offset := t.error*Vector2(-1,1)
 	var distance := offset.length()
 	var radius := 25.
@@ -96,8 +102,8 @@ static func draw_guide(o,t: Tutorial) -> void:
 	if length>radius: length = minf(108.,radius+29.*log(distance/t.tolerance))
 	var dot := center+offset.normalized()*length
 	var ready := distance<=t.tolerance
-	o.panel(1556,46,316,369)
-	o.text_at(Vector2(1556,89),t.marker+"    /    GUIDE",20,o.ICE,316)
+	o.panel(1492 if t.parry else 1556,46+shift.y,380 if t.parry else 316,369)
+	o.text_at(Vector2(1556,89)+shift,t.marker+"    /    GUIDE",20,o.ICE,316)
 	for axis in [Vector2.RIGHT,Vector2.DOWN]:
 		o.draw_line(center-axis*110,center+axis*110,LINE,1.5,true)
 	o.draw_arc(center,109,0,TAU,80,LINE,1.5,true)
@@ -112,4 +118,4 @@ static func draw_guide(o,t: Tutorial) -> void:
 		if absf(t.error.y)>.37*distance: dir = "up" if t.error.y>0 else "down"
 		if absf(t.error.x)>.37*distance: dir += (" " if dir else "")+("right" if t.error.x>0 else "left")
 		move = "Move "+dir
-	o.text_at(Vector2(1556,389),move,24,o.GREEN if ready else GOLD,316)
+	o.text_at(Vector2(1556,389)+shift,move,24,o.GREEN if ready else GOLD,316)

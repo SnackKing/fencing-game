@@ -39,6 +39,12 @@ func set_skin(warm: bool) -> void:
 	hand.skin.albedo_color = Color("965f48") if warm else Color("724535")
 	hand.nail.albedo_color = Color("bd7d66") if warm else Color("995f4b")
 
+func set_coach(enabled: bool) -> void:
+	for item in [jacket,hips]+arms+legs:
+		item.material_override.set_shader_parameter("coach",enabled)
+	hood.bib_material.set_shader_parameter("coach",enabled)
+	belt.visible = not enabled
+
 func update(body: Body) -> void:
 	var j := body.joints
 	weapon.update(body.w,j.elbow)

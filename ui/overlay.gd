@@ -76,8 +76,6 @@ func _draw() -> void:
 				prev = pos
 			for p in [w.requested,w.tip()]:
 				if not cam.is_position_behind(p): draw_arc(cam.unproject_position(p),10,0,TAU,24,Color("ffc55c") if p==w.requested else GREEN,2.5,true)
-			if mode==drills.ATTACK:
-				draw_attack(drills,w.handed)
 			if mode==drills.BLADE_WORK:
 				panel(1356,45,516,188)
 				text_at(Vector2(1380,82),"BEAT",19,ICE)
@@ -86,24 +84,12 @@ func _draw() -> void:
 				text_at(Vector2(1380,154),"FLICK",19,ICE)
 				text_at(Vector2(1380,186),"Raise your hand and reach over the guard.",21)
 				text_at(Vector2(1380,215),"Snap the point down, then stop.",21)
-			if mode>=2 and (mode==drills.ATTACK or drills.blade_distance>=0 or drills.guard_contact):
-				var top := 245 if mode in [drills.ATTACK,drills.BLADE_WORK] else 45
+			if mode>=2 and (drills.blade_distance>=0 or drills.guard_contact or drills.touch_received):
+				var top := 245 if mode==drills.BLADE_WORK else 45
 				draw_blade_contact(drills,w.cfg.blade_length,top)
-			panel(48,689,454,345)
 			var a = app.world.a
-			var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
-			var phase: String = "Flèche" if a.phase in ["cross","run","brake"] else a.phase.capitalize()
-			var lines := [
-				"POINT CONTROL     /     240 Hz",
-				"Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],
-				"Flex   %.1f mm     Contact   %.1f N"%[maxf(w.load_contact.sag,w.beam.bend.length())*1000,w.contact],
-				"Button   %.2f mm     %.1f N"%[w.button.travel*1000,absf(w.button.force)],
-				"Peak tip   %.1f m/s     Blade   %.1f N"%[drills.peak_speed,drills.peak_force],
-				"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],
-				"%s    %.2f m/s"%[phase,a.velocity.length()],
-				"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]
-			]
-			for i in lines.size(): text_at(Vector2(72,730+i*38),lines[i],21,ICE if i==0 else Color.WHITE)
+			if app.prefs.data.practice_info:
+				draw_info(a,w,drills,mode)
 			for foot in [a.front,a.rear]:
 				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)
 
@@ -118,32 +104,16 @@ func draw_mask_reflection(center: Vector2,side: int) -> void:
 	for band in 4:
 		draw_polyline_colors(points,colors,40.-band*10.,true)
 
-func draw_attack(drills,hand: float) -> void:
-	panel(1330,45,542,188)
-	var direction := "left" if hand>0 else "right"
-	text_at(Vector2(1354,81),"QUARTE    /    INSIDE PARRY",19,ICE)
-	text_at(Vector2(1354,116),"From guard, sweep "+direction+" as they lunge.",22)
-	text_at(Vector2(1354,148),app.menu.hand_drag(true)+" moves the hand and point.",19,ICE)
-	var state := "Get ready"
-	var color := ICE
-	if drills.touch_received:
-		state = "Hit received"
-		if drills.blade_loaded: state = "Hit during blade contact"
-		elif drills.release_to_hit>0: state = "Hit %d ms after blade contact"%roundi(drills.release_to_hit*1000)
-		color = RED
-	elif drills.attacking:
-		state = "Incoming"
-	elif drills.time>=2.3:
-		state = "No hit received"
-		color = GREEN
-	text_at(Vector2(1354,191),state,23,color)
-
 func draw_blade_contact(drills,length: float,top: float) -> void:
 	var met: float = drills.blade_distance
 	var last: float = drills.last_blade_distance
-	panel(1330,top,542,155 if met>=0 else 65)
+	var height := 155 if met>=0 else 65
+	if met>=0 and drills.touch_received: height += 36
+	panel(1330,top,542,height)
 	if met<0:
-		text_at(Vector2(1354,top+40),"Guard contact only" if drills.guard_contact else "No blade contact",21,ICE)
+		var event := "Guard contact only" if drills.guard_contact else "No blade contact"
+		if drills.touch_received: event = "Touch received   ·   "+event
+		text_at(Vector2(1354,top+40),event,21,ICE)
 		return
 	var live: bool = drills.blade_loaded
 	var color := GREEN if live else Color("ffc55c")
@@ -167,3 +137,22 @@ func draw_blade_contact(drills,length: float,top: float) -> void:
 	text_at(Vector2(1354,top+135),"First   %d cm"%roundi(met*100),20)
 	var label := "Now" if live and not drills.touch_received else "Last"
 	text_at(Vector2(1505,top+135),"%s   %d cm from guard"%[label,roundi(last*100)],20,color)
+	if drills.touch_received:
+		var timing := "Hit during blade contact" if live else "Hit %d ms after blade contact"%roundi(drills.release_to_hit*1000)
+		text_at(Vector2(1354,top+170),timing,21,RED)
+
+func draw_info(a,w,drills,mode: int) -> void:
+	panel(48,689,454,345)
+	var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
+	var phase: String = "Flèche" if a.phase in ["cross","run","brake"] else a.phase.capitalize()
+	var lines := [
+		"POINT CONTROL     /     240 Hz",
+		"Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],
+		"Flex   %.1f mm     Contact   %.1f N"%[maxf(w.load_contact.sag,w.beam.bend.length())*1000,w.contact],
+		"Button   %.2f mm     %.1f N"%[w.button.travel*1000,absf(w.button.force)],
+		"Peak tip   %.1f m/s     Blade   %.1f N"%[drills.peak_speed,drills.peak_force],
+		"Stance   %.2f m     Lead   %.0f%%"%[a.front.distance_to(a.rear),a.weight*100],
+		"%s    %.2f m/s"%[phase,a.velocity.length()],
+		"%.0f μs / tick     %d fps"%[app.cost,Engine.get_frames_per_second()]
+	]
+	for i in lines.size(): text_at(Vector2(72,730+i*38),lines[i],21,ICE if i==0 else Color.WHITE)

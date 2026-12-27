@@ -1,5 +1,9 @@
 extends Node3D
 const G = preload("res://rendering/geometry.gd")
+const Gym = preload("res://rendering/gym.gd")
+var stadium := Node3D.new()
+var gym: Gym
+var environment: Environment
 var lamps := []
 var signals := Node3D.new()
 var signs: Array[Label3D] = []
@@ -16,12 +20,25 @@ func set_review(enabled: bool) -> void:
 	signals.visible = not enabled
 	for sign in signs: sign.visible = not enabled
 
+func set_training(training: bool) -> void:
+	if training and not gym:
+		gym = Gym.new()
+		add_child(gym)
+	if gym: gym.visible = training
+	stadium.visible = not training
+	environment.ambient_light_color = Color("e6edf2") if training else Color("b6cbe1")
+	environment.ambient_light_energy = .64 if training else .32
+	lights[0].light_energy = 1.05 if training else .87
+	lights[1].light_energy = .45 if training else .29
+
 func _init() -> void:
-	add_child(signals)
+	add_child(stadium)
+	stadium.add_child(signals)
 	strip.shader = preload("res://rendering/strip.gdshader")
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	var e := env.environment
+	environment = e
 	e.background_mode = Environment.BG_SKY
 	e.sky = Sky.new()
 	var ceiling := ShaderMaterial.new()
@@ -57,24 +74,24 @@ func _init() -> void:
 	var floor_mat := G.material("0b1425")
 	floor_mat.roughness = .96
 	floor_mat.metallic_specular = .17
-	G.box(self,Vector3(0,-0.58,0),Vector3(45,0.18,55),floor_mat)
+	G.box(stadium,Vector3(0,-0.58,0),Vector3(45,0.18,55),floor_mat)
 	var apron := ShaderMaterial.new()
 	apron.shader = preload("res://rendering/platform.gdshader")
-	G.box(self,Vector3(0,-0.255,0),Vector3(4.5,0.45,20),apron)
-	G.box(self,Vector3(0,-0.017,0),Vector3(1.5,0.032,18),strip)
+	G.box(stadium,Vector3(0,-0.255,0),Vector3(4.5,0.45,20),apron)
+	G.box(stadium,Vector3(0,-0.017,0),Vector3(1.5,0.032,18),strip)
 	for i in range(-9,10):
-		G.box(self,Vector3(0,0,i),Vector3(1.5,0.001,0.006),navy)
-	for i in 8: G.box(self,Vector3(-0.672+i*0.192,0.001,0),Vector3(0.102,0.002,0.04),line)
+		G.box(stadium,Vector3(0,0,i),Vector3(1.5,0.001,0.006),navy)
+	for i in 8: G.box(stadium,Vector3(-0.672+i*0.192,0.001,0),Vector3(0.102,0.002,0.04),line)
 	for s in [-1,1]:
-		for z in [2,7]: G.box(self,Vector3(0,0.001,z*s),Vector3(1.5,0.002,0.045),line)
-		for j in 20: G.box(self,Vector3(0,0.0006,s*(5.04+j*0.1)),Vector3(1.5,0.001,0.047),G.material("687f96",0.45))
-		G.box(self,Vector3(s*0.77,-0.01,0),Vector3(0.022,0.018,18),blue)
-		G.box(self,Vector3(s*2.22,-0.02,0),Vector3(0.025,0.024,20),cold)
+		for z in [2,7]: G.box(stadium,Vector3(0,0.001,z*s),Vector3(1.5,0.002,0.045),line)
+		for j in 20: G.box(stadium,Vector3(0,0.0006,s*(5.04+j*0.1)),Vector3(1.5,0.001,0.047),G.material("687f96",0.45))
+		G.box(stadium,Vector3(s*0.77,-0.01,0),Vector3(0.022,0.018,18),blue)
+		G.box(stadium,Vector3(s*2.22,-0.02,0),Vector3(0.025,0.024,20),cold)
 		for i in 7:
 			var z := (i-3)*3.34
-			var housing := G.box(self,Vector3(s*1.55,5.28,z),Vector3(0.39,0.13,2.95),navy)
+			var housing := G.box(stadium,Vector3(s*1.55,5.28,z),Vector3(0.39,0.13,2.95),navy)
 			housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var fixture := G.box(self,Vector3(s*1.55,5.19,z),Vector3(0.31,0.05,2.75),cold)
+			var fixture := G.box(stadium,Vector3(s*1.55,5.19,z),Vector3(0.31,0.05,2.75),cold)
 			fixture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if i%2==1:
 				var l := OmniLight3D.new()
@@ -86,7 +103,7 @@ func _init() -> void:
 				lights.append(l)
 		for end in [true,false]:
 			var bank := Node3D.new()
-			add_child(bank)
+			stadium.add_child(bank)
 			bank.rotation.y = (PI/2 if not end else 0.0)+(PI if s<0 else 0.0)
 			bank.position = Vector3(0,0,s*12) if end else Vector3(s*8.6,0,0)
 			stands(bank,end,s<0)

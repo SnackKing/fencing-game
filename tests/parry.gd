@@ -75,7 +75,7 @@ func run(test: Callable) -> void:
 				var sweep := drill(hand,french,tick)
 				test.call(sweep.blade_distance>0 and sweep.blade_distance<.45 and not sweep.touch_received
 						and sweep.hits[1]==0,"manual inside sweep intercepts with the near half of the blade")
-	var missed := drill(1.,false,350)
+	var missed := drill(1.,false,390)
 	test.call(missed.touch_received and missed.blade_distance<0,"ignore contact after the touch")
 	var hand_only := drill(1.,false,300,false)
 	test.call(hand_only.touch_received,"hand alone leaves the point in line in this exercise")
@@ -102,11 +102,17 @@ func check_attack_guard(test: Callable,hand: float,french: bool) -> void:
 		var pose_error := 0.
 		var axis_error := 0.
 		var initial_contact := false
+		var hit := -1
+		var point := Vector3.ZERO
+		var opening: Vector3 = world.a.joints.shoulder
 		var mirror := Vector3(-hand*enemy,1,-1)
 		for i in 420:
 			c.tick = i
 			world.step(c,world.drills.step(World.DT))
-			if i<150:
+			if world.hits[1]>=0. and hit<0:
+				hit = world.b.w.load_contact.part
+				point = world.b.w.tip()
+			if i<240:
 				var a := world.a
 				var b := world.b
 				for key in ["hip","fknee","bknee","elbow","hand","off","mask"]:
@@ -119,6 +125,8 @@ func check_attack_guard(test: Callable,hand: float,french: bool) -> void:
 		test.call(axis_error<.001,"opening blade directions match to one milliradian")
 		test.call(world.drills.touch_received and world.drills.blade_distance<0.,
 				"the selected hand lands an unopposed Attack drill lunge")
+		test.call(hit==7 and absf(point.x-opening.x)<.09 and absf(point.y-opening.y)<.09,
+				"unopposed extension hits the weapon-side shoulder for either grip and hand")
 		if enemy!=hand:
 			var mixed := drill(hand,french,295,true,215.,enemy)
 			test.call(mixed.blade_distance>0. and not mixed.touch_received,"quarte works against the opposite hand")
@@ -145,7 +153,12 @@ func quarte(test: Callable,french: bool,at: int,travel: float,height: float,roll
 			if i>=at and i<at+24 and (i-at)%4==0: h.event(motion)
 			if i==at+24: h.event(Controls.key(KEY_SHIFT,false))
 			if i==at+32: h.event(Controls.mouse(MOUSE_BUTTON_LEFT,false))
-			world.step(h.sample(i,world.a.w.extension),world.drills.step(World.DT))
+			# The bell-clearance regression needs a close inside feed. Keep it
+			# independent of the practice coach's weapon-shoulder attack.
+			var inside := world.drills.step(World.DT)
+			var t := world.drills.time
+			inside.aim = Command.GUARD_AIM.lerp(Vector2(.04*hand,1.33),smoothstep(.65,.90,t)*(1.-smoothstep(2.,2.5,t)))
+			world.step(h.sample(i,world.a.w.extension),inside)
 			var w := world.a.w
 			var incoming := world.b.w
 			if hand>0:

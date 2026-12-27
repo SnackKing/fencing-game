@@ -1,5 +1,6 @@
 shader_type spatial;
 uniform int kind = 0;
+uniform bool coach = false;
 uniform vec3 join;
 uniform float twist;
 uniform float breath;
@@ -154,5 +155,15 @@ void fragment() {
 	float thread = texture(cloth,uv).r-.79;
 	ALBEDO = color*(1.+.12*knit-.25*seam+.073*fold+.85*thread);
 	ROUGHNESS = .81-.06*knit;
+	if (coach) {
+		// Dense padded black jacket, suede bib and matching leg protection.
+		// Use the same fitted folds with subtle edge piping on the yoke.
+		float yoke = kind==0 ? line(u-.474-.13*abs(p.x),.002) : 0.;
+		float cuff = kind==1 ? line(u-1.82,.014) : 0.;
+		vec3 dye = kind==0 || kind==1 ? vec3(.041,.044,.051) : vec3(.026,.030,.038);
+		ALBEDO = ALBEDO*dye + vec3(.012,.014,.017)*(yoke+cuff);
+		ROUGHNESS = kind==0 ? .54 : .66;
+		SPECULAR = .34;
+	}
 	NORMAL = normalize(NORMAL+along_fabric*(.098*fold+.17*thread));
 }

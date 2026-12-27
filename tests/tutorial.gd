@@ -9,12 +9,13 @@ var h: Human
 var t: Tutorial
 var w: World
 
-func begin(title: String,hand := 1.,french := false) -> void:
+func begin(title: String,hand := 1.,french := false,speed := Human.DEFAULT_SWEEP_SPEED) -> void:
 	var hard := title in Tutorial.ADVANCED
 	var list := Tutorial.ADVANCED if hard else Tutorial.BASIC
 	t = Tutorial.new(hard,list.find(title),{})
 	w = World.new(t.mode,hand,french)
 	h = Human.new()
+	h.sweep_speed = speed
 	h.reverse_wheel = false
 	t.setup(w,h)
 
@@ -167,6 +168,31 @@ func defense(test: Callable,wrong := false) -> void:
 		event(Controls.mouse(1))
 		run_frames(810)
 
+# The coach must actually hit the advertised line if the defender holds
+# the preparation without making the catch. Use the same incoming command
+# as the lesson, letting the exercise run through the pause for this trial.
+func unopposed(test: Callable) -> void:
+	var p := t.parry
+	event(Controls.key(KEY_Q if p.pronate else KEY_E))
+	move(p.aim-h.c.aim)
+	drag(p.start,false)
+	run_frames(580)
+	for i in 260:
+		w.step(h.sample(w.tick,w.a.w.extension),t.partner(w))
+		t.coach(w,h)
+		if w.hits[1]>=0: break
+	var point := w.b.w.tip()
+	var x := point.x*w.a.hand
+	var part := w.b.w.load_contact.part
+	var correct: bool = w.hits[1]>=0 and not t.done and not t.failure.is_empty()
+	match p.number:
+		1,4: correct = correct and x<-.02 and point.y>1.25 and part==6
+		2,8: correct = correct and x>.04 and point.y<1.15 and part==6
+		3,6: correct = correct and x>.10 and point.y>1.25 and part==7
+		5,7: correct = correct and x<-.02 and point.y<1.15 and part==6
+		9: correct = correct and point.y>1.50 and part==8
+	test.call(correct,t.title+" unopposed touch on "+p.TARGETS[p.number-1])
+
 func run(test: Callable) -> void:
 	for title in Tutorial.BASIC:
 		begin(title)
@@ -192,6 +218,23 @@ func run(test: Callable) -> void:
 				if t.parry: defense(test)
 				else: blade_lesson(title)
 				test.call(t.done and not t.failure,"%s, hand %d, French %s. %s %s"%[title,hand,french,t.task,t.failure])
+	for hand in [1.,-1.]:
+		for title in Tutorial.Parry.NAMES:
+			begin(title,hand)
+			unopposed(test)
+	begin("Septime",1.,true,Human.MIN_SWEEP_SPEED)
+	defense(test)
+	test.call(t.done,"low inside defense with a French grip at minimum sweep speed")
+	begin("Quarte")
+	event(Controls.key(KEY_E))
+	move(t.parry.aim-h.c.aim)
+	run_frames(580)
+	move(Vector2(.002,0))
+	run_frames(8)
+	test.call(t.parry.clock==t.parry.cue,"small mouse jitter leaves the catch paused")
+	move(Vector2(-.025,0))
+	run_frames(8)
+	test.call(t.parry.clock>t.parry.cue,"independent point movement can restart the action")
 	for title in ["Beat","Flick"]:
 		begin(title)
 		blade_lesson(title,true)

@@ -23,7 +23,9 @@ var origin: Vector3
 var hand: float
 var clock := 0.
 var rate := 1.
+const SUCCESS_DELAY := 1.25 # seconds of real time, even in slow motion
 var done := false
+var success_time := 0.
 var failure := ""
 var task := ""
 var hint := ""
@@ -95,7 +97,7 @@ func input(action: String) -> void:
 func takes_tick(h: Human) -> bool:
 	if done or failure: return false
 	# Pause both athletes at the opening. No movement is generated here.
-	if parry and parry.clock==parry.cue and not h.sweep_delta and h.sweep_target==h.c.hand:
+	if parry and parry.waiting(h):
 		return false
 	if title=="Parry and riposte" and parry.clock==405 and h.c.aim.distance_to(reply_aim)<.015 and not h.down.has("extend"):
 		return false
@@ -456,7 +458,8 @@ func coach_parry(w: World,h: Human) -> void:
 			task = "Hold {pronate} to turn the palm down." if p.pronate else "Hold {supinate} to turn the palm up."
 			hold = 0.
 		elif not guide("AIM",p.aim-c.aim,.038):
-			task = "Use the mouse to set the point."
+			task = "Move the mouse to set the point."
+			hint = "Bring the gold dot into the ring. "+p.tip
 			hold = 0.
 		elif not guide("HAND",p.start-c.hand,.032):
 			task = "{independent} to set the guard."
@@ -470,6 +473,7 @@ func coach_parry(w: World,h: Human) -> void:
 		return
 	p.observe(w)
 	p.clock += 1
+	if p.clock==p.cue: p.at_cue(c)
 	if w.hits[1]>=0:
 		failure = "Their point got through. Sweep through contact and hold."
 	elif title=="Parry and riposte" and p.clock>=405:
@@ -486,8 +490,8 @@ func coach_parry(w: World,h: Human) -> void:
 	elif w.hits[0]>=0 or w.a.center.distance_to(origin)>.04:
 		failure = "Stay in place. Defend with the blade alone."
 	elif p.clock<p.cue:
-		task = "Watch the advance. Wait for the pause."
-		hint = "Next, sweep "+way+" with {linked}."
+		task = "Watch the attack. Wait for the pause."
+		hint = p.TARGETS[p.number-1]+" attack. Sweep "+way+" with {linked}."
 		marker = ""
 	elif p.clock<=384:
 		rate = .33
@@ -496,9 +500,9 @@ func coach_parry(w: World,h: Human) -> void:
 		guide("SWEEP",p.finish-h.sweep_target,.058)
 	else:
 		rate = 1.
-		task = "Keep the line closed until they withdraw."
+		task = "Point deflected. Hold the line." if p.turned else "Carry their point clear."
 		hint = p.tip
 		if title=="Parry and riposte": hint = "Prepare to return the point with the mouse."
-		if p.clock>=570:
+		if p.clock>=553:
 			failure = p.correction()
-			if not failure: complete("Forte contact turned their point clear. No touch conceded.")
+			if not failure: complete("Your blade turned the attack clear. No touch conceded.")

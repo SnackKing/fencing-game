@@ -19,6 +19,8 @@ func exercise() -> void:
 	var prefs := Prefs.new()
 	prefs.file = "user://integration.cfg"
 	check(prefs.data.replays==1,"default instant replay")
+	check(prefs.data.practice_info==0,"practice info hidden by default")
+	prefs.data.practice_info = 1
 	prefs.data.replays = 0
 	prefs.data.hand = 1
 	prefs.data.auto_center = 1
@@ -32,6 +34,7 @@ func exercise() -> void:
 	recalled.read()
 	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
 	check(recalled.data.replays==0,"replay opt-out survives relaunch")
+	check(recalled.data.practice_info==1,"practice info opt-in survives relaunch")
 	check(recalled.data.link_hand==1,"linked hand movement survives relaunch")
 	check(is_equal_approx(recalled.data.sweep_sensitivity,1.35) and recalled.data.sensitivity==1.0,
 			"sweep and aim sensitivities save independently")
@@ -94,6 +97,8 @@ func exercise() -> void:
 	for i in 200: game._physics_process(World.DT)
 	check(game.world.a.phase=="ready" and game.world.a.center.z< -1.1,"flèche run and brake")
 	game.start(-1,0)
+	check(game.arena.stadium.visible and not game.arena.gym.visible
+			and not game.opponent.jacket.material_override.get_shader_parameter("coach"),"bout restores stadium and whites")
 	for i in 820: game._physics_process(World.DT)
 	check(game.ref.phase=="Fence","command sequence")
 	game.record.destination = "user://integration.epee"
@@ -144,6 +149,9 @@ func check_partner_switch(game: Main) -> void:
 	var saved := game.prefs.keys
 	game.prefs.keys = Human.new().keys
 	game.start(World.Drills.ATTACK,0)
+	check(game.arena.gym.visible and not game.arena.stadium.visible
+			and game.opponent.jacket.material_override.get_shader_parameter("coach")
+			and not game.player.jacket.material_override.get_shader_parameter("coach"),"only the practice coach wears black")
 	var hand := game.world.a.hand
 	var french := game.world.a.w.french
 	check(game.world.b.hand==hand,"Attack starts with a matching partner")
@@ -328,8 +336,12 @@ func check_tutorial(game: Main) -> void:
 	var tick := game.world.tick
 	for i in 120: game._physics_process(World.DT)
 	check(game.tutorial.done and tick==game.world.tick,"success freezes for review")
-	game._input(Controls.key(KEY_ENTER))
-	check(game.tutorial.index==1 and game.tutorial.passed.size()==1,"continue after passing")
+	game.pause()
+	for i in 400: game._physics_process(World.DT)
+	check(game.tutorial.index==0,"pause also suspends automatic progression")
+	game.resume()
+	for i in 240: game._physics_process(World.DT)
+	check(game.tutorial.index==1 and game.tutorial.passed.size()==1,"advance automatically after passing")
 	game._input(Controls.key(KEY_RIGHT))
 	check(game.tutorial.index==2 and not game.tutorial.passed.has(1),"skip gives no credit")
 	game._input(Controls.key(KEY_LEFT))
@@ -362,6 +374,14 @@ func check_tutorial(game: Main) -> void:
 	game.open_lesson(game.tutorial.lessons.size()-1)
 	game._input(Controls.key(KEY_RIGHT))
 	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.is_empty(),"review after final skip")
+	game.start_tutorial(false,game.Tutorial.BASIC.size()-1)
+	game._input(Controls.mouse(MOUSE_BUTTON_LEFT))
+	for i in 95: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_G))
+	game._input(Controls.key(KEY_G,false))
+	for i in 580: game._physics_process(World.DT)
+	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.has(game.tutorial.index),
+			"passing the last drill automatically opens the course review")
 	prefs.keys.forward = KEY_RIGHT
 	game.start_tutorial(false,7)
 	game._input(Controls.key(KEY_RIGHT))

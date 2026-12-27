@@ -8,14 +8,17 @@ Read the green instruction, then do that part of the action. When the guide appe
 
 | Default control | During a tutorial |
 | --- | --- |
-| Enter | Continue after passing. This follows your replay skip binding. |
 | T | Reset this drill and attempt it again. |
 | Left arrow / Right arrow | Previous drill / skip ahead. A custom binding on either arrow takes precedence. |
 | Esc | Pause, retry, go back, skip, choose a drill or change course. |
 
-Each drill starts in a fresh guard. A green segment records a pass for the current course, even if you repeat the drill. The review shows which drills you skipped. Starting a new course or leaving the tutorial clears those marks.
+After a pass the action freezes for 1.25 seconds, then the next lesson starts in a fresh guard. The final pass opens the course review. Pausing also pauses the countdown. A green segment records a pass for the current course, even if you repeat the drill. The review shows which drills you skipped. Starting a new course or leaving the tutorial clears those marks.
 
-**Parries.** Roll the forearm with Q or E, release the key, set the point with the mouse, then place the hand with Shift + right drag if asked. Keep your feet planted and your arm bent. The partner attacks once the preparation is steady. At the pause, sweep with Shift + left drag and hold the line through withdrawal. The partner must be turned aside by blade pressure, with the right guard, point and roll for the lesson. In the final drill, release the drag and return the point with the mouse while extending to score the riposte.
+**Parries.** The upper-right picture shows the finish from your side. The gold arrow shows where the hand moves. The green line shows the blade angle and the dot marks the point. The caption names the incoming line and the palm position. Follow the separate aim and hand guides below the picture to prepare.
+
+1. Use **Q** for palm down or **E** for palm up. Release the key, aim with the mouse and place the guard with **Shift + right drag** if prompted.
+2. Keep the feet still and the arm bent. Once the setup is steady, the coach attacks the indicated line. At the pause, use **Shift + left drag** in the direction shown and hold through the attack.
+3. To pass, your blade must make contact, turn the incoming point clear and keep you safe through withdrawal. The finish picture is a guide. A brief successful deflection counts, and a crossing that still lets the point through fails. In the final riposte drill, release the drag and return the point with the mouse while extending to score.
 
 **Beat and flick.** For a beat, cross the blade sharply enough to displace the other point. For a flick, aim high, lift the hand independently, make a half step, extend and snap down onto the forearm. If you miss, raise the point to the guide and repeat the snap. The lesson checks for a touch with real tip flex. A straight push cannot pass.
 
@@ -74,17 +77,15 @@ Use **Q** to pronate (turn the palm down) or **E** to supinate (turn the palm up
 
 These are positions to make by hand. For a low line, lower the point before sweeping. For a high attack, set the point across the line before lifting into neuvième. The **Attack drill** repeats one straight attack. Use **Free sparring** for changes of line.
 
-## Practice quarte (parry 4)
+## Attack drill
 
-Choose **Practice → Attack drill**. Both fencers start in the same en garde position. Your partner initially matches your weapon hand and repeats a straight lunge.
+Choose **Practice → Attack drill** for a repeating straight lunge. The coach in black starts in the same guard as you and extends toward your weapon-side shoulder. The line is set from your starting stance, so you can move out of its path. The coach initially matches your weapon hand.
 
 Press **H** to switch your opponent between left and right hands, or press **Esc** and use **Switch opponent**. The current hand appears in the top-left panel. Switching starts a fresh repetition with your score intact. **T** resets the drill and keeps the selected hand. Leaving the drill and entering it again restores the matching hand. You can rebind **Switch opponent hand** in **Settings → Control bindings**.
 
-1. Leave **Center on release** off for the first few tries.
-2. Leave the point raised at its starting angle for your first attempt. Keep the guard below the point.
-3. As your partner’s front foot starts forward, hold **Shift + left mouse button** and drag across your body. **Drag right if you fence left-handed**, left if you fence right-handed. Continue through first contact and hold the line until their point clears your body. Using the right button keeps your aim fixed, which can leave the point in line with you.
-4. Check where the blades first met. Try to catch the attack on the stronger half, within 45 cm of your guard. A crossing alone can still let the point through. A miss without blade contact can also leave you untouched.
-5. Middle-click to return the guard for the next repetition. Use **T** to restart if you changed distance.
+After each attempt, check where the blades first met. Try to catch the attack within 0.45 m of your guard. Middle-click to center the guard for the next repetition. Use **T** to restart if you changed distance.
+
+For a dedicated high inside attack, choose **Tutorial → Advanced**, then **Esc → Choose a drill → Quarte**. Turn your palm up with **E**, set the point to the guide and sweep inside with **Shift + left drag** at the pause. Sweep left if you fence right-handed or right if you fence left-handed.
 
 ### Holding pressure and disengaging
 
@@ -92,13 +93,13 @@ Catch the half of their blade nearest the tip (the foible) with the half nearest
 
 When your own blade is under pressure, dip your point clear, cross underneath and lift on the other side. You can also withdraw until the blades separate. Try this in **Free sparring**. The Attack drill repeats its straight lunge.
 
-Press **Tab** to show or hide practice data. The white ring marks the first contact on your blade. The green dot shows where the blades are pressing now. When they separate, the dot turns amber and stays at the last contact location. Distances are measured from your guard. **Total contact** counts time under blade pressure, excluding gaps and guard-only impacts.
+The bottom-left panel starts hidden. Enable **Settings → Practice info panel → On** to see distance, arm extension, flex, force, speed and stance. **Tab** toggles the practice data as a group, including the optional panel if enabled. The white ring marks the first contact on your blade. The green dot shows where the blades are pressing now. When they separate, the dot turns amber and stays at the last contact location. Distances are measured from your guard. **Total contact** counts time under blade pressure, excluding gaps and guard-only impacts.
 
 The Attack drill freezes the reading on an incoming touch and resets it for the next lunge. **Hit during blade contact** means the blades were still pressing together. If you lost pressure before the touch, the drill shows how many milliseconds passed since the last blade pressure. A hit on the bell alone does not restart that timer. In other partner drills, new contact after 0.10 s clear starts a fresh reading.
 
 ## Blade work
 
-Choose **Practice → Blade work**. Your partner presents a steady blade and uses the same handedness as you. The force and speed readouts hold brief peaks for 0.65 s. **T** restores the starting distance and pose.
+Choose **Practice → Blade work**. Your partner presents a steady blade and uses the same handedness as you. With **Practice info panel** enabled, the force and speed readouts hold brief peaks for 0.65 s. **T** restores the starting distance and pose.
 
 - **Beat**. Lower your point to the height of the partner’s blade, then make a short, fast sweep across it. Sweep right if left-handed or left if right-handed in this drill. Stop the sweep and watch their point move. Compare with the same motion made slowly. Blade contact alone never scores.
 - **Flick**. Move the point down and across to line up with the forearm. Hold Shift and left-drag up until the point is above the arm. Release both controls to hold it high. Take a short step with X + W and press left again to extend over the bell. Snap the mouse down and stop sharply. The flexible end continues past the grip angle. The tip must still compress against the target. For more direct wrist angulation use your wrist modifier. If the blade strikes the bell first, adjust your distance or raise the hand.

@@ -1,6 +1,7 @@
 extends Node3D
 const G = preload("res://rendering/geometry.gd")
 const Cut = preload("res://rendering/tailoring.gd")
+var bib_material := Cut.textile(Cut.BIB)
 var grille := ShaderMaterial.new()
 var signal_color := Color.BLACK:
 	set(value):
@@ -39,7 +40,7 @@ func _init() -> void:
 		[-.207,.113,.084,.046],[-.186,.123,.113,.015],[-.163,.12,.121,.001],
 		[-.14,.127,.125,.004],[-.12,.12,.119,.006],[-.091,.113,.111,.002],
 		[-.065,.11,.103,.0],[-.058,.103,.09,.0]],1.,.008,drape)
-	G.put(self,bib,Cut.textile(Cut.BIB))
+	G.put(self,bib,bib_material)
 	# Crown spring, white retention straps, black fabric tabs and rivets.
 	var cap := G.oval(self,Vector3(.18,.241,.181),rubber)
 	cap.position = Vector3(0,.008,-.068)
