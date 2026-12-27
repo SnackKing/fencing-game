@@ -1,0 +1,224 @@
+extends RefCounted
+## One two-seat authoritative room. The local host also joins as a regular
+## client. A separate headless server can run this same room on the internet.
+const Wire = preload("res://network/wire.gd")
+const Invite = preload("res://network/invite.gd")
+const Command = Wire.Command
+const World = Wire.World
+const Referee = Wire.Referee
+const Contact = preload("res://audio/blade_contact.gd")
+var socket: ENetConnection
+var port := Invite.PORT
+var remote_host := false
+var pending := {}
+var players: Array[ENetPacketPeer] = [null,null]
+var gear := [255,255]
+var token := 0
+var ready := 0
+var roster := 0
+var loaded := 0
+var skipping := 0
+var world: World
+var ref: Referee
+var commands: Array[Command] = [Command.new(),Command.new()]
+var received := [0,0]
+var serial := [0,0]
+var clock := 0
+var sounds := 0
+var contact := Contact.new()
+var load_deadline := 0
+
+func listen(dedicated := false,local_only := false) -> Error:
+	remote_host = dedicated
+	socket = ENetConnection.new()
+	var address := "127.0.0.1" if local_only else "*"
+	var err := socket.create_host_bound(address,port,8,3)
+	if err!=OK: socket = null
+	return err
+
+func close() -> void:
+	if socket:
+		for peer in socket.get_peers(): peer.peer_disconnect_now()
+		socket.destroy()
+		socket = null
+	pending.clear()
+	players = [null,null]
+
+func reject(peer: ENetPacketPeer,message: String) -> void:
+	pending.erase(peer)
+	# Both clients can close in one network poll. ENet may already have
+	# freed the second player's channels before delivering its disconnect.
+	if peer.get_state()!=ENetPacketPeer.STATE_CONNECTED: return
+	var data := PackedByteArray([Wire.ERROR])
+	data.append_array(message.to_utf8_buffer())
+	peer.send(0,data,Wire.RELIABLE)
+	peer.peer_disconnect_later()
+
+func lobby() -> void:
+	for index in 2:
+		if not players[index] or players[index].get_state()!=ENetPacketPeer.STATE_CONNECTED: continue
+		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0])
+		packet.encode_u32(5,token)
+		packet.encode_u32(9,roster)
+		players[index].send(0,packet,Wire.RELIABLE)
+
+func remove(peer: ENetPacketPeer) -> void:
+	pending.erase(peer)
+	var i := players.find(peer)
+	if i<0: return
+	players[i] = null
+	gear[i] = 255
+	ready = 0
+	if i==1 and not world:
+		lobby()
+		return
+	if players[1-i]:
+		reject(players[1-i],"The other player left the bout." if world else "The host closed the lobby.")
+	players = [null,null]
+	gear = [255,255]
+	token = 0
+	loaded = 0
+	skipping = 0
+	world = null
+	ref = null
+
+func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
+	if not pending.has(peer): return
+	if data.size()!=7 or data[1]!=Wire.VERSION or data[2]>3:
+		reject(peer,"Check that both players have the same game version.")
+		return
+	var seat := 0
+	if data[0]==Wire.CREATE:
+		if players[0] or (not remote_host and peer.get_remote_address()!="127.0.0.1"):
+			reject(peer,"This server already has a host.")
+			return
+		token = maxi(1,Crypto.new().generate_random_bytes(4).decode_u32(0))
+	elif data[0]==Wire.JOIN and players[0] and data.decode_u32(3)==token:
+		seat = 1
+		if players[1]:
+			reject(peer,"This lobby already has two players.")
+			return
+	else:
+		reject(peer,"Lobby not found. Check the code with the host.")
+		return
+	pending.erase(peer)
+	players[seat] = peer
+	gear[seat] = data[2]
+	roster += 1
+	ready = 0
+	lobby()
+
+func begin() -> void:
+	world = Wire.make_world(gear[0],gear[1])
+	ref = Referee.new(randi())
+	loaded = 0
+	clock = 0
+	sounds = 0
+	contact.reset()
+	serial = [0,0]
+	received = [0,0]
+	commands = [Command.new(),Command.new()]
+	load_deadline = Time.get_ticks_msec()+15000
+	for peer in players: peer.send(0,PackedByteArray([Wire.START]),Wire.RELIABLE)
+
+func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
+	var i := players.find(peer)
+	if i<0:
+		admit(peer,data)
+		return
+	if data.is_empty(): return
+	if data[0]==Wire.LEAVE:
+		remove(peer)
+		peer.peer_disconnect()
+		return
+	if not world:
+		# A delayed vote for a previous guest never applies to their replacement.
+		if data[0]!=Wire.READY or data.size()!=6 or not players[1] or data.decode_u32(2)!=roster: return
+		if data[1]==1: ready |= 1<<i
+		else: ready &= ~(1<<i)
+		lobby()
+		if ready==3: begin()
+		return
+	if data[0]==Wire.LOADED:
+		loaded |= 1<<i
+		return
+	if data[0]==Wire.SKIP and ref.phase=="Break":
+		skipping |= 1<<i
+		ref.skip = skipping==3
+		return
+	if data[0]!=Wire.INPUT or data.size()!=Wire.INPUT_BYTES or loaded!=3: return
+	if data.decode_u32(1)!=ref.sequence or ref.phase not in ["Fence","Ready"]: return
+	var index := data.decode_u32(5)
+	if index<=serial[i]: return
+	var c := Wire.read_input(data)
+	if not c: return
+	# Several packets may arrive in one frame. Keep action edges until a
+	# simulation step consumes them, then hold only continuous controls.
+	var last := commands[i]
+	c.initiated = c.initiated or last.initiated
+	c.lunge = c.lunge or last.lunge
+	c.fleche = c.fleche or last.fleche
+	c.bounce_press = c.bounce_press or last.bounce_press
+	if not c.step_press: c.step_press = last.step_press
+	commands[i] = c
+	serial[i] = index
+	received[i] = clock
+
+func poll() -> void:
+	for event_count in 64:
+		var e := socket.service(0)
+		if e[0] in [ENetConnection.EVENT_NONE,ENetConnection.EVENT_ERROR]: break
+		var peer: ENetPacketPeer = e[1]
+		match e[0]:
+			ENetConnection.EVENT_CONNECT:
+				pending[peer] = Time.get_ticks_msec()+5000
+				peer.set_timeout(8,2000,7000)
+			ENetConnection.EVENT_DISCONNECT: remove(peer)
+			ENetConnection.EVENT_RECEIVE:
+				var packet := peer.get_packet()
+				if peer.get_state()==ENetPacketPeer.STATE_CONNECTED: receive(peer,packet)
+	for peer in pending.keys():
+		if Time.get_ticks_msec()>pending[peer]: reject(peer,"Connection expired.")
+
+func tick() -> void:
+	poll()
+	if world and loaded!=3 and Time.get_ticks_msec()>load_deadline:
+		var waiting := players[0 if not (loaded&1) else 1]
+		remove(waiting)
+		waiting.peer_disconnect()
+	if world and loaded==3 and ref.phase!="Finished": simulate()
+	socket.flush()
+
+func simulate() -> void:
+	clock += 1
+	for i in 2:
+		if clock-received[i]==60: commands[i] = Command.new()
+		commands[i].tick = world.tick
+	var previous := ref.sequence
+	if ref.phase=="Fence": ref.wait -= World.DT
+	ref.step(world,commands[0],commands[1])
+	for c in commands:
+		c.initiated = false
+		c.lunge = false
+		c.fleche = false
+		c.bounce_press = false
+		c.step_press = 0
+	if previous!=ref.sequence:
+		commands = [Command.new(),Command.new()]
+		skipping = 0
+	for i in 2:
+		var body := world.a if i==0 else world.b
+		if body.footfall: sounds |= 1<<i
+		if world.hits[i]>=0: sounds |= 4<<i
+		if body.elapsed==World.DT and body.phase in ["lunge","cross"]: sounds |= 16<<i
+	if ref.phase=="Fence":
+		var impact := contact.sample(world.collision,World.DT)
+		if impact: sounds |= 128 if impact.key=="guard" else 64
+	else: contact.reset()
+	# Phase transitions are reliable. Ordinary snapshots supersede older
+	# ones, including when the network drops a packet.
+	var transition := previous!=ref.sequence or clock==1
+	if clock%4==0 or transition:
+		var frame := Wire.frame(world,ref,clock,sounds)
+		for peer in players: peer.send(2,frame,Wire.RELIABLE if transition else 0)
+		sounds = 0

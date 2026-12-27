@@ -17,6 +17,8 @@ var practice := false
 var return_page := "Home"
 var previous_coach := 0
 var focus_button: Button
+var network_error := ""
+var lobby_view := preload("res://ui/lobby.gd").new()
 
 func _init(game) -> void:
 	app = game
@@ -83,19 +85,24 @@ func show_page(name: String) -> void:
 	root.add_child(column)
 	label(column,"P R O J E C T     /     É P É E",21,ICE)
 	spacer(16)
-	var title := {"Home":"ÉPÉE","Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Paused","Results":"Victory" if app.ref and app.ref.rules.winner==0 else "Defeat"}
+	var title := {"Home":"ÉPÉE","Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
+	title.merge({"Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
 	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
 	label(column,title[name],126 if name=="Home" else 66)
 	spacer(12)
 	match name:
 		"Home":
+			network_error = ""
 			label(column,"INDIVIDUAL    /    15 TOUCHES",20,ICE)
-			spacer(66)
+			spacer(34)
 			button(column,"Start",func(): practice=false; show_page("Start"))
+			button(column,"Multiplayer",show_page.bind("Multiplayer"))
 			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
 			button(column,"Settings",settings.bind("Home"))
 			button(column,"Quit",app.shutdown)
+		"Multiplayer","Lobby","Join":
+			lobby_view.draw(self,name)
 		"Tutorial":
 			label(column,"LEARN AT YOUR OWN PACE",20,ICE)
 			spacer(16)
@@ -160,6 +167,12 @@ func show_page(name: String) -> void:
 					b.pressed.connect(listen.bind(key,b))
 			button(column,"Done",done,55)
 		"Pause":
+			if app.online:
+				label(column,"The clock keeps running while you are away.",23,ICE)
+				spacer(22)
+				button(column,"Resume",app.resume)
+				button(column,"Leave bout",app.multiplayer_menu)
+				return
 			if app.tutorial:
 				lesson_pause()
 			else:
@@ -172,10 +185,12 @@ func show_page(name: String) -> void:
 				button(column,"Restart",app.restart)
 			button(column,"Main menu",app.home)
 		"Results":
-			label(column,"%02d   —   %02d"%app.ref.rules.score,64)
+			var scores: Array = app.ref.rules.score
+			label(column,"%02d   —   %02d"%[scores[app.seat],scores[1-app.seat]],64)
 			label(column,app.ref.reason,24,ICE)
 			spacer(42)
-			button(column,"Rematch",app.restart)
+			if app.online: button(column,"Multiplayer",app.multiplayer_menu)
+			else: button(column,"Rematch",app.restart)
 			button(column,"Main menu",app.home)
 	var foot := label(root,"PISTE  01       /       INDIVIDUAL ÉPÉE",18,ICE)
 	foot.position = Vector2(114,1000)

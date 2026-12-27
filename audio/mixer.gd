@@ -71,6 +71,18 @@ func update(world,dt: float,live := true) -> Contact.Impact:
 			play("box",Vector3(2.8,1.4,0),-9)
 	return impact
 
+func network_events(world,events: int) -> void:
+	if not clips: return
+	for i in 2:
+		var body = world.a if i==0 else world.b
+		if events&(1<<i): play("step",body.front,-10)
+		if events&(4<<i):
+			play("tip",body.w.tip(),-7)
+			play("box",Vector3(2.8,1.4,0),-9)
+		if events&(16<<i): play("lunge",body.center,-9)
+	if events&192:
+		play("guard" if events&128 else "steel",world.a.w.guard.lerp(world.b.w.guard,.5),-11)
+
 func shutdown() -> void:
 	if voice: DisplayServer.tts_stop()
 	for child in get_children():

@@ -1,5 +1,11 @@
 # Controls
 
+## Multiplayer
+
+Open **Multiplayer** and [create or join a lobby](../README.md#fence-a-friend). Both players must be present before either can click **Ready**. If the guest leaves, the host must confirm again with the next guest. Each player uses their own bindings, hand and grip. Red is the host and green is the guest. Look for **YOU** on the scoreboard.
+
+The usual fencing controls apply. **Esc** frees the mouse and opens **Resume** and **Leave bout**. The shared clock continues while this menu is open or the window is in the background. Leaving during the bout ends it for both players. During a period break both fencers can press **Enter** to skip together. Instant replay and local bout recording are available in solo bouts only.
+
 ## Guided tutorials
 
 Open **Tutorial** from the main menu. **Basic** covers point control, touches and withdrawal, small reach adjustments, hand-only and linked movement, centering, rotation, wrist angle, changes of distance and tempo, lateral steps, bounce, body movement, lunge recovery and flèche. **Advanced** includes double steps in both directions, a check step, advance–lunge, high feint to the torso, disengage, beat, flick, nine individual parries, sustained forte pressure and a quarte–riposte.

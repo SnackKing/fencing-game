@@ -1,8 +1,8 @@
 # Project Épée
 
-An offline first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
+A first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
 
-Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. No account or network is required.
+Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. Solo bouts, practice and tutorials work offline. No account is required.
 
 ## Play the local build
 
@@ -12,7 +12,7 @@ Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md)
 open "$HOME/Projects/epee-sim/build/Project Epee.app"
 ```
 
-The local app is ad hoc signed. Windows users can extract **build/Project-Epee-Windows.zip** and run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
+For a second computer, share the matching **build/Project-Epee-Mac.zip** or **build/Project-Epee-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. Windows users run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
 Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
 
@@ -28,8 +28,34 @@ For beats and flicks choose **Practice → Blade work**. The drill shows the dir
 
 Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 
+## Fence a friend
+
+1. Use the same game version. Each player chooses a hand and grip in **Settings**.
+2. The host opens **Multiplayer**, selects a connection below and clicks **Create lobby**. Click **Copy** and send the code privately to your opponent.
+3. The other fencer opens **Multiplayer → Join lobby**, pastes the code and clicks **Join lobby**. The code supplies the address. Only the host needs to pick a connection.
+4. Check the two fencers and click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
+
+| Host connection | Setup |
+| --- | --- |
+| **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
+| **Internet** | Enter the host's reachable public IPv4 address. If the host is behind a router, forward UDP port 28746 to the hosting computer on the same port. Allow the game through the host firewall. |
+| **Server** | Enter the IPv4 address of a separately running Project Épée server. Both players connect to it. This works when neither player can accept incoming connections at home. |
+
+The code includes the listening address and a random room number. Share it only with the intended opponent. Closing a lobby ends that invitation. There is no hosted directory, automatic port mapping, player authentication or traffic encryption. For an unreachable home connection, including carrier-grade NAT, use **Server** with a reachable machine.
+
+### Run your own server
+
+Use the same project version and Godot 4.8 on a machine reachable by both players. From the project directory, import the project once and start the server.
+
+```sh
+./tools/godot --headless --import
+./tools/godot --headless --script network/serve.gd
+```
+
+Allow UDP 28746 from the two players. One process runs one lobby at a time. The first player to create a lobby on the empty server becomes host. Stop the process with Ctrl+C when done. For a test confined to one computer, append `-- --loopback` to the server command and use `127.0.0.1` in **Server**.
+
 ## Source and packaging
 
 Install the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) for a fresh checkout. Run `./tools/godot --headless --import` once to import Blender exports, then `./tools/check` and `./tools/godot`. Use the matching official export templates for packaging. On this machine `HOME="$PWD/.tools" ./tools/package` uses a project-local template directory. With standard templates installed on another Mac run `./tools/package` directly. Rebuild kit meshes with `blender -b --factory-startup --python tools/kit.py` if changing their source. Normal gameplay and builds consume the checked-in meshes.
 
-Settings and the most recent completed bout recording live under Godot's user data directory. No telemetry or online service is used. Handedness and grip changes apply at the next start or restart. French speech uses installed system voices. Subtitles work without one.
+Settings and the most recent completed solo bout recording live under Godot's user data directory. The game sends no telemetry. Handedness and grip changes apply at the next start or restart. French speech uses installed system voices. Subtitles work without one.

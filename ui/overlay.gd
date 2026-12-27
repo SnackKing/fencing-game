@@ -25,7 +25,7 @@ func _draw() -> void:
 			var center := Vector2(960+s*164,540)
 			for j in 9:
 				draw_arc(center,1152-j*5,-PI,PI,128,Color(0.02,0.03,0.05,0.19),4.6)
-			if lights[0]:
+			if lights[app.seat]:
 				draw_mask_reflection(center,s)
 		for i in 16:
 			draw_rect(Rect2(0,i*2,1920,2),Color(0.015,0.025,0.04,0.65-i*0.04))
@@ -38,17 +38,22 @@ func _draw() -> void:
 		panel(681,34,558,98)
 		var secs := ceili(maxf(0,ref.wait) if ref.phase=="Break" else r.remaining/1e6)
 		text_at(Vector2(871,89),"%d:%02d"%[secs/60,secs%60],42,Color.WHITE,178)
-		text_at(Vector2(871,117),"PERIOD  %d / 3"%r.period if r.priority<0 else ("PRIORITY   YOU" if r.priority==0 else "PRIORITY   AI"),17,ICE,178)
+		var other := "RIVAL" if app.online else "AI"
+		text_at(Vector2(871,117),"PERIOD  %d / 3"%r.period if r.priority<0 else ("PRIORITY   YOU" if r.priority==app.seat else "PRIORITY   "+other),17,ICE,178)
 		for i in 2:
 			var x := 681+i*379
 			var color := RED if i==0 else GREEN
 			draw_rect(Rect2(x,34,179,8 if not r.lights[i] else 96),Color(color,0.8))
 			text_at(Vector2(x,94),"%02d"%r.score[i],45,Color.WHITE,179)
-			text_at(Vector2(x,118),"YOU" if i==0 else app.bot.LEVELS[app.level].left(1)+"    /    AI",17,Color.WHITE,179)
+			var rival: String = "RIVAL" if app.online else app.bot.LEVELS[app.level].left(1)+"    /    AI"
+			text_at(Vector2(x,118),"YOU" if i==app.seat else rival,17,Color.WHITE,179)
 		if r.passive>0: text_at(Vector2(761,155),"P-RED",16,RED,398)
 		if ref.phase!="Fence" or ref.wait>0:
 			text_at(Vector2(660,202),ref.subtitle,36,Color.WHITE,600)
-			if ref.phase=="Break": text_at(Vector2(660,252),"Skip break  ·  "+app.menu.key_name(app.prefs.keys.skip),22,ICE,600)
+			if ref.phase=="Break":
+				var tip: String = "Skip break  ·  "+app.menu.key_name(app.prefs.keys.skip)
+				if app.online: tip = "Waiting for opponent" if app.online.skip_requested else "Vote to skip  ·  "+app.menu.key_name(app.prefs.keys.skip)
+				text_at(Vector2(660,252),tip,22,ICE,600)
 	else:
 		var drills = app.world.drills
 		panel(48,45,455,151 if mode==drills.ATTACK else 98)
@@ -104,7 +109,7 @@ func draw_mask_reflection(center: Vector2,side: int) -> void:
 	for i in 25:
 		var angle := lerpf(.12,.54,i/24.)
 		points.append(center+Vector2(-side*cos(angle),-sin(angle))*1132.)
-		colors.append(Color(RED,.06*smoothstep(.12,.45,angle)))
+		colors.append(Color(RED if app.seat==0 else GREEN,.06*smoothstep(.12,.45,angle)))
 	for band in 4:
 		draw_polyline_colors(points,colors,40.-band*10.,true)
 

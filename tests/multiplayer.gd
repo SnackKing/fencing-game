@@ -1,0 +1,173 @@
+extends SceneTree
+## Real ENet sockets bound only to loopback. No external services.
+const Session = preload("res://network/session.gd")
+const Room = Session.Room
+const Wire = Session.Wire
+const Invite = Session.Invite
+const Command = Wire.Command
+var host := Session.new()
+var guest := Session.new()
+var third := Session.new()
+var dedicated: Room
+var errors := 0
+var checks := 0
+
+func check(ok: bool,label: String) -> bool:
+	checks += 1
+	if not ok:
+		push_error(label)
+		errors += 1
+	return ok
+
+func tick() -> void:
+	if dedicated: dedicated.tick()
+	host.tick()
+	guest.tick()
+	third.tick()
+
+func until(condition: Callable,limit := 300) -> bool:
+	for i in limit:
+		tick()
+		if condition.call(): return true
+		OS.delay_usec(300)
+	return false
+
+func codec() -> void:
+	var code := Invite.encode("203.0.113.22",Invite.PORT+31,0xffffffff)
+	var info := Invite.decode(code.to_lower().replace("-"," "))
+	check(info.ip=="203.0.113.22" and info.port==Invite.PORT+31 and info.room==0xffffffff,"invite round trip")
+	check(Invite.decode("1"+code.substr(1)).is_empty() and Invite.decode("???").is_empty(),"reject damaged codes")
+	var c := Command.new()
+	c.lunge = true
+	c.move = Vector2(1,1)
+	c.step_press = -1
+	c.roll = -1.
+	c.hand = Vector2(20,0)
+	c.speed = 80
+	c.depth = 15
+	var data := Wire.input(c,3,4)
+	var read := Wire.read_input(data)
+	check(read.lunge and read.step_press==-1 and read.roll==-1 and read.hand.x<=.32001
+			and read.move.length()<=1.00001 and read.speed<=4.1 and read.depth<=1.03,"command limits and action edges")
+	data.encode_float(11,NAN)
+	check(not Wire.read_input(data) and not Wire.read_input(data.slice(0,5)),"reject NaN and truncated controls")
+	var a := Wire.make_world(1,2)
+	var b := Wire.make_world(1,2)
+	var ref := Wire.Referee.new()
+	var copy := Wire.Referee.new()
+	ref.enter("Fence",.55,"Allez !")
+	ref.rules.score = [2,4]
+	var frame := Wire.frame(a,ref,9,16)
+	check(frame.size()<1200 and Wire.apply(frame,b,copy) and copy.rules.score==[2,4] and copy.phase=="Fence"
+			and b.a.balance.hand_basis.determinant()<0 and b.b.balance.hand_basis.determinant()>0
+			and a.b.w.tip().distance_to(b.b.w.tip())<.0005,"both reflected hands, tip and referee survive replication")
+	check(not Wire.apply(frame.slice(0,-1),b,copy),"reject truncated pose")
+
+func launch(server: bool) -> bool:
+	host = Session.new()
+	guest = Session.new()
+	third = Session.new()
+	host.port = Invite.PORT+30
+	if server:
+		dedicated = Room.new()
+		dedicated.port = host.port
+		if not check(dedicated.listen(true,true)==OK,"bind dedicated server"): return false
+	host.host("127.0.0.1",1,server,true)
+	if not check(until(func(): return host.state=="Lobby"),"create lobby"): return false
+	host.toggle_ready()
+	for i in 12: tick()
+	check(host.ready==0 and host.world==null,"one player cannot start")
+	var bad := Invite.encode("127.0.0.1",host.port,1 if host.token!=1 else 2)
+	third.join(bad,0)
+	check(until(func(): return third.state=="Error") and host.gear[1]==255,"wrong token rejected")
+	third = Session.new()
+	guest.join(host.code,2)
+	if not check(until(func(): return guest.state=="Lobby" and host.gear==[1,2]),"guest joins by code"): return false
+	check(guest.gear==host.gear and guest.seat==1 and host.seat==0,"roles and kit")
+	third.join(host.code,0)
+	check(until(func(): return third.state=="Error") and guest.state=="Lobby","third fencer rejected")
+	host.toggle_ready()
+	check(until(func(): return guest.ready==1) and guest.world==null and host.world==null,"one Ready does not start the bout")
+	host.toggle_ready()
+	check(until(func(): return guest.ready==0),"cancel ready")
+	host.toggle_ready()
+	until(func(): return guest.ready==1)
+	var previous_roster := host.roster
+	guest.close()
+	if not check(until(func(): return host.gear[1]==255 and host.ready==0),"leaving clears both readiness votes"): return false
+	guest = Session.new()
+	guest.join(host.code,2)
+	if not check(until(func(): return guest.state=="Lobby" and host.gear[1]==2),"replacement guest joins"): return false
+	host.peer.send(0,Wire.vote(previous_roster,true),Wire.RELIABLE)
+	for i in 12: tick()
+	check(host.ready==0 and host.roster!=previous_roster,"delayed Ready cannot consent to a different opponent")
+	guest.toggle_ready()
+	check(until(func(): return host.ready==2) and not host.world,"guest first also waits")
+	host.toggle_ready()
+	return check(until(func(): return host.frame>0 and guest.frame>0) and host.ref.phase=="Salute"
+			and guest.ref.phase=="Salute","both Ready start the shared referee")
+
+func play(server: bool) -> void:
+	var room := dedicated if server else host.server
+	if not check(until(func(): return guest.ref.phase=="Fence" and host.ref.phase=="Fence",1800),"reach live fencing"): return
+	var attacker := guest if server else host
+	var defender := host if server else guest
+	var attack := Command.new()
+	attack.move.y = 1.
+	attack.extension = 1.
+	attack.aim = Vector2(0.,1.25)
+	var stand := Command.new()
+	stand.aim = Vector2(-.78,.7)
+	for i in 1300:
+		attacker.send_input(attack)
+		defender.send_input(stand)
+		tick()
+		if host.ref.phase=="Halt" and guest.ref.phase=="Halt": break
+	var score := [0,1] if server else [1,0]
+	check(room.ref.rules.score==score and host.ref.rules.score==score and guest.ref.rules.score==score,
+			"real movement and point score for either player on both screens")
+	check(host.ref.rules.lights==guest.ref.rules.lights and host.ref.rules.lights[attacker.seat],
+			"same scoring light on both screens")
+	check(host.world.a.center.distance_to(guest.world.a.center)<.01 and host.world.b.center.distance_to(guest.world.b.center)<.01,
+			"same authoritative athlete locations")
+	var old := Wire.frame(room.world,room.ref,1,0)
+	guest.receive(old)
+	check(guest.frame>1 and guest.ref.phase=="Halt","old poses cannot rewind the bout")
+	if not check(until(func(): return host.ref.phase=="Fence" and guest.ref.phase=="Fence",2600)
+			and host.ref.rules.lights==[false,false] and guest.ref.rules.score==score,
+			"both fencers return to en garde and resume with the score intact"): return
+	if server:
+		room.ref.rules.remaining = 1000
+		if not check(until(func(): return guest.ref.phase=="Break" and host.ref.phase=="Break",650),"reach period break"): return
+		guest.skip_break()
+		for i in 12: tick()
+		check(room.skipping==2 and host.ref.phase=="Break","one player cannot skip the break")
+		host.skip_break()
+		check(until(func(): return guest.ref.rules.period==2 and host.ref.rules.period==2),"both players can skip together")
+		room.ref.rules.score = [12,15]
+		room.ref.rules.winner = 1
+		room.ref.enter("Final salute",.01,"Salut")
+		check(until(func(): return host.state=="Finished" and guest.state=="Finished")
+				and host.ref.rules.winner==1 and guest.ref.rules.score==[12,15],"final result reaches both peers")
+		guest.close()
+		host.close()
+		check(until(func(): return not room.world and room.players==[null,null]),"both clients can leave together")
+		host = Session.new()
+		host.port = room.port
+		host.host("127.0.0.1",0,true)
+		check(until(func(): return host.state=="Lobby") and host.ready==0 and host.gear==[0,255],
+				"the next host gets a fresh room on the same server")
+	else:
+		guest.close()
+		check(until(func(): return host.state=="Error"),"disconnect ends the live bout")
+
+func _initialize() -> void:
+	codec()
+	for remote in [false,true]:
+		if launch(remote): play(remote)
+		host.close()
+		guest.close()
+		third.close()
+		if dedicated: dedicated.close()
+	print(checks," multiplayer checks, ",errors," failures")
+	quit(int(errors>0))

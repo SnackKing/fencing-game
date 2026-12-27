@@ -9,6 +9,10 @@ const Menu = preload("res://ui/menu.gd")
 const Command = preload("res://controllers/command.gd")
 const G = preload("res://rendering/geometry.gd")
 const Record = preload("res://replay/recorder.gd")
+const Session = preload("res://network/session.gd")
+var online: Session
+var seat := 0
+var network_revision := -1
 var prefs := preload("res://core/preferences.gd").new()
 var arena := preload("res://rendering/arena.gd").new()
 var sound := preload("res://audio/mixer.gd").new()
@@ -77,7 +81,7 @@ func configure() -> void:
 	var p := prefs.data
 	human.keys = prefs.keys
 	human.auto_roll = bool(p.auto_roll)
-	human.weapon_hand = world.a.hand if world else 1.
+	human.weapon_hand = (world.a.hand if seat==0 else world.b.hand) if world else 1.
 	human.sensitivity = p.sensitivity
 	human.sweep_sensitivity = p.sweep_sensitivity
 	human.auto_center = bool(p.auto_center)
@@ -98,6 +102,9 @@ func configure() -> void:
 	if not showcase and not review.playing: camera.fov = p.fov
 
 func home() -> void:
+	if online: online.close()
+	online = null
+	seat = 0
 	tutorial = null
 	active = false
 	finish_review()
@@ -121,6 +128,70 @@ func home() -> void:
 	camera.fov = 43
 	camera.look_at(world.b.center+Vector3(-0.68,0.90,0))
 	menu.show_page("Home")
+
+func multiplayer_menu(message := "") -> void:
+	home()
+	menu.network_error = message
+	menu.show_page("Multiplayer")
+
+func connect_lobby(create: bool,value: String,dedicated := false) -> void:
+	if online: return
+	online = Session.new()
+	network_revision = -1
+	var kit := int(prefs.data.hand)+2*int(prefs.data.grip)
+	if create: online.host(value,kit,dedicated)
+	else: online.join(value,kit)
+	menu.show_page("Lobby")
+
+func begin_online() -> void:
+	seat = online.seat
+	world = online.world
+	ref = online.ref
+	mode = -1
+	bot = null
+	tutorial = null
+	human = Human.new()
+	last_call = -1
+	showcase = false
+	configure()
+	sound.contact.reset()
+	player.visible = true
+	opponent.visible = true
+	target.visible = false
+	aim_yaw = PI*seat
+	aim_pitch = -.32
+	smooth_y = world.a.joints.head.y+.027
+	if headless or get_window().has_focus(): resume()
+	else: pause()
+
+func network_tick() -> void:
+	online.tick()
+	if network_revision!=online.revision:
+		network_revision = online.revision
+		match online.state:
+			"Connecting","Lobby": menu.show_page("Lobby")
+			"Error":
+				multiplayer_menu(online.error)
+				return
+			"Playing": begin_online()
+			"Finished":
+				active = false
+				overlay.hide()
+				menu.show_page("Results")
+	if online.state!="Playing": return
+	if last_call!=ref.sequence:
+		last_call = ref.sequence
+		human.begin_exchange()
+		sound.call_ref(ref.subtitle)
+	var me := world.a if seat==0 else world.b
+	var c := human.sample(world.tick,me.w.extension) if active else Command.new()
+	online.send_input(c)
+	c.initiated = false
+	c.lunge = false
+	c.fleche = false
+	if online.events:
+		if active: sound.network_events(world,online.events)
+		online.events = 0
 
 func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -> void:
 	tutorial = lesson
@@ -229,6 +300,7 @@ func _notification(what: int) -> void:
 
 func shutdown() -> void:
 	active = false
+	if online: online.close()
 	sound.shutdown()
 	# Give the mixer thread time to release the last playback references.
 	await get_tree().create_timer(0.18).timeout
@@ -243,6 +315,7 @@ func _input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
 		if active: pause()
 		elif menu.page=="Pause": resume()
+		elif menu.page in ["Lobby","Join"]: multiplayer_menu()
 		elif menu.page=="Lessons": menu.show_page("Pause")
 		elif menu.page in ["Settings","Controls"]: menu.done()
 		elif menu.page!="Home": home()
@@ -270,7 +343,9 @@ func _input(e: InputEvent) -> void:
 		if not tutorial.done and not tutorial.failure: tutorial.input(human.event(e))
 		return
 	var action := human.event(e)
-	if action=="skip" and ref and ref.phase=="Break": ref.skip = true
+	if action=="skip" and ref and ref.phase=="Break":
+		if online: online.skip_break()
+		else: ref.skip = true
 	if mode>=0:
 		if action=="reset": restart()
 		elif action=="switch_hand": switch_opponent_hand()
@@ -300,6 +375,9 @@ func finish_review() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(dt: float) -> void:
+	if online:
+		network_tick()
+		if not showcase: return
 	if showcase:
 		showcase_pose.tick += 1
 		var cycle := world.b.balance.cycle
@@ -374,19 +452,21 @@ func _process(dt: float) -> void:
 		review.place_camera(camera,bool(prefs.data.reduced))
 		review_ui.queue_redraw()
 		return
-	player.update(world.a)
-	if opponent.visible: opponent.update(world.b)
+	var me := world.a if seat==0 else world.b
+	var rival := world.b if seat==0 else world.a
+	player.update(me)
+	if opponent.visible: opponent.update(rival)
 	else: target.position = world.drills.target.center
-	var head: Vector3 = world.a.joints.head+Vector3(0,0.027,-0.026)
+	var head: Vector3 = me.joints.head+Vector3(0,0.027,-0.026*me.side)
 	smooth_y = lerpf(smooth_y,head.y,1-exp(-dt*(8 if prefs.data.reduced else 23)))
 	camera.position = Vector3(head.x,smooth_y,head.z)
-	var focus: Vector3 = world.b.joints.chest if opponent.visible else Vector3(0,1.24,-0.8)
+	var focus: Vector3 = rival.joints.chest if opponent.visible else Vector3(0,1.24,-0.8)
 	var delta := focus-camera.position
-	var yaw := clampf(atan2(-delta.x,maxf(0.16,-delta.z)),-1.08,1.08)
-	var pitch := clampf(atan2(delta.y-0.21,maxf(1.3,-delta.z)),-0.52,-0.325)
+	var yaw := PI*seat+clampf(atan2(-delta.x*me.side,maxf(0.16,-delta.z*me.side)),-1.08,1.08)
+	var pitch := clampf(atan2(delta.y-0.21,maxf(1.3,-delta.z*me.side)),-0.52,-0.325)
 	# Level the view as the hips sink. Use only the player's own posture
 	# for this correction so it has no effect on aim or weapon motion.
-	pitch += minf(.21,world.a.balance.lunge*world.a.balance.drop*.60)
+	pitch += minf(.21,me.balance.lunge*me.balance.drop*.60)
 	if human.down.has("look"): pitch = -1.14
 	aim_yaw = move_toward(aim_yaw,yaw,dt*2.6)
 	aim_pitch = move_toward(aim_pitch,pitch,dt*2.0)
@@ -405,8 +485,9 @@ func _process(dt: float) -> void:
 func set_score_lights(red: bool,green: bool) -> void:
 	if overlay.lights[0]==red and overlay.lights[1]==green: return
 	overlay.lights = [red,green]
-	player.hood.signal_color = overlay.RED if red else Color.BLACK
-	opponent.hood.signal_color = overlay.GREEN if green else Color.BLACK
+	var colors := [overlay.RED if red else Color.BLACK,overlay.GREEN if green else Color.BLACK]
+	player.hood.signal_color = colors[seat]
+	opponent.hood.signal_color = colors[1-seat]
 	for i in arena.lamps.size():
 		var lit := red if i%2==0 else green
 		var m: StandardMaterial3D = arena.lamps[i].material_override

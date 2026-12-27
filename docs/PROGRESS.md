@@ -157,3 +157,11 @@ Passed 1,707 checks in the standalone runner and again in tools/check, plus 1,47
 ## 2026-12-27 · Opposition coverage
 
 Passed 1,707 existing checks and 144/144 new paired opposition trials. Each of nine parries scored under pressure against each hand and grip pairing, including both attackers' grips. The permanent matrix in tools/check verifies positive pressure on the scoring tick. Exercises use chosen lines, manual roll, timing and distance. See TESTING.md for the unopposed controls and limitations.
+
+## 2026-12-27 · Private 1 v 1 multiplayer
+
+Added **Multiplayer → Create lobby / Join lobby** with a copyable invitation, two seats, both kits and mutual readiness. A guest change requires fresh confirmation. Play on LAN, by direct IPv4 with reachable UDP 28746, or through the included standalone game server. See the [setup instructions](../README.md#fence-a-friend). Offline modes remain available.
+
+Passed 1,707 checks in the standalone runner. The final tools/check run also passed all 1,707 checks, 144 opposition cases, 1,478 integration assertions and 52 network checks. The seeded solo bout finished 12–15 at tick 54,950. The 24-span benchmark measured 34 µs median and 317 µs p99.
+
+Two game windows on the same Mac agreed on touches by either fencer. A complete 0–15 socket test delivered the same winner to both clients and released both seats. Verified both local ZIP archives and the extracted Mac app signature. No external server was deployed. Separate internet connections, Windows execution and play under network lag remain unverified.

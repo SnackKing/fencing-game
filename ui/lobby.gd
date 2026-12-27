@@ -1,0 +1,126 @@
+extends RefCounted
+const Invite = preload("res://network/invite.gd")
+const Session = preload("res://network/session.gd")
+const MINT := Color("56efbc")
+const MUTED := Color("adbed1")
+var route := 0
+var addresses := ["","",""]
+
+func field(m,placeholder: String) -> LineEdit:
+	var input := LineEdit.new()
+	input.placeholder_text = placeholder
+	input.custom_minimum_size.y = 68
+	input.add_theme_font_size_override("font_size",27)
+	input.add_theme_color_override("font_color",Color.WHITE)
+	input.add_theme_color_override("font_placeholder_color",MUTED)
+	input.add_theme_stylebox_override("normal",m.style(Color("0b1d32")))
+	input.add_theme_stylebox_override("focus",m.style(Color("112c49"),true))
+	input.max_length = 30
+	input.clear_button_enabled = true
+	m.column.add_child(input)
+	return input
+
+func note(m,message: String,color := MUTED) -> Label:
+	var line: Label = m.label(m.column,message,21,color)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return line
+
+func draw(m,page: String) -> void:
+	match page:
+		"Multiplayer": options(m)
+		"Join":
+			m.label(m.column,"ENTER THE HOST’S CODE",19,m.ICE)
+			var input := field(m,"XXXX-XXXX-XXXX-XXXX")
+			input.grab_focus.call_deferred()
+			var warning := note(m,"Check the 16 characters of your lobby code.",Color("ffb89c"))
+			warning.hide()
+			var submit := func():
+				if Invite.decode(input.text).is_empty():
+					warning.show()
+					input.grab_focus()
+					return
+				m.app.connect_lobby(false,input.text)
+			input.text_submitted.connect(func(_text): submit.call())
+			input.text_changed.connect(func(_text): warning.hide())
+			m.button(m.column,"Join lobby",submit)
+			note(m,"Paste the full code from someone you trust. It includes the address of the game server.")
+			m.spacer(16)
+			m.button(m.column,"Back",m.show_page.bind("Multiplayer"),55)
+		"Lobby": room(m,m.app.online)
+
+func options(m) -> void:
+	m.label(m.column,"1 V 1     /     FIRST TO 15",20,m.ICE)
+	if m.network_error: note(m,m.network_error,Color("ffb89c"))
+	m.spacer(8)
+	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==2))
+	m.button(m.column,"Join lobby",m.show_page.bind("Join"))
+	m.spacer(20)
+	m.label(m.column,"HOST CONNECTION",18,m.ICE)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",6)
+	m.column.add_child(row)
+	for i in 3:
+		var option: Button = m.button(row,["LAN","Internet","Server"][i],func():
+			route = i
+			m.show_page("Multiplayer"),50)
+		option.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if route==i:
+			option.add_theme_stylebox_override("normal",m.style(Color("21496e"),true))
+			option.add_theme_color_override("font_color",MINT)
+	if route==0:
+		var ips := Invite.addresses()
+		if not addresses[0] in ips: addresses[0] = ips[0]
+		if ips.size()>1:
+			var picker := OptionButton.new()
+			for ip in ips: picker.add_item(ip)
+			picker.add_theme_font_size_override("font_size",22)
+			picker.custom_minimum_size.y = 46
+			picker.select(ips.find(addresses[0]))
+			picker.item_selected.connect(func(i): addresses[0] = ips[i])
+			m.column.add_child(picker)
+		if addresses[0]=="127.0.0.1": note(m,"No LAN address found. Only this computer can join.",Color("ffb89c"))
+		else: note(m,"Host on your local network. Your opponent only needs the lobby code.")
+	else:
+		var input := field(m,"Your public IPv4 address" if route==1 else "Game server IPv4 address")
+		input.text = addresses[route]
+		input.text_changed.connect(func(value): addresses[route] = value.strip_edges())
+		note(m,("Host directly. Forward UDP %d to this computer. The code includes your public IP." if route==1 else "Use a running Project Épée server on UDP %d. Both players connect to it.")%Invite.PORT)
+	m.spacer(12)
+	m.button(m.column,"Back",m.app.home,52)
+
+func room(m,s: Session) -> void:
+	if s.state!="Lobby":
+		m.label(m.column,"CONNECTING…",23,m.ICE)
+		m.spacer(20)
+		m.button(m.column,"Cancel",m.app.multiplayer_menu,54)
+		return
+	m.label(m.column,"LOBBY CODE     /     1 V 1",19,m.ICE)
+	var strip := HBoxContainer.new()
+	m.column.add_child(strip)
+	var code: Label = m.label(strip,s.code,32)
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var copy: Button = m.button(strip,"Copy",func(): pass,52)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(s.code)
+		copy.text = "Copied")
+	note(m,"Share privately. This code includes the host address." if s.seat==0 else "Connected to the host.")
+	m.spacer(18)
+	for i in 2:
+		var line := HBoxContainer.new()
+		m.column.add_child(line)
+		var who := ("HOST" if i==0 else "GUEST")+("    /    YOU" if i==s.seat else "")
+		var name: Label = m.label(line,who,21,m.ICE)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ready := s.ready&(1<<i)
+		m.label(line,"READY" if ready else ("OPEN" if s.gear[i]==255 else "NOT READY"),20,MINT if ready else MUTED)
+		var kit: int = s.gear[i]
+		if kit==255: note(m,"Waiting for your opponent to join…")
+		else: note(m,("Left-handed" if kit&1 else "Right-handed")+"   ·   "+("French" if kit&2 else "Pistol")+" grip")
+		m.spacer(12)
+	var local_ready := s.ready&(1<<s.seat)
+	var action: Button = m.button(m.column,"Cancel ready" if local_ready else "Ready",s.toggle_ready)
+	action.disabled = s.gear[1]==255
+	action.add_theme_stylebox_override("disabled",m.style(Color("152b4377")))
+	note(m,"The bout starts when both players are ready.")
+	m.button(m.column,"Leave lobby",m.app.multiplayer_menu,52)
