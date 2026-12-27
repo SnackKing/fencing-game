@@ -161,3 +161,13 @@ For the guided lessons use the French-school line pairs in [Zbigniew Czajkowski,
 This revision replaces the earlier strict catch and final pose checks. Preparation still teaches roll, aim and guard. For a stationary parry the solver must report compressive blade contact, the attacking point must move over 0.035 m away from its intended line in the taught direction, and the player must avoid a touch through withdrawal. A brief effective catch can pass. The upper-right drawing mirrors an illustrative finish and has no input into gameplay. Success holds the frame for 1.25 s of unpaused time before advancing automatically.
 
 Practice and tutorials share a locally generated club gym and a black coaching uniform. Competitive bouts and their replays keep the stadium and white kit. Group static gym props by material for instancing. Keep the lower-left instrument panel opt-in and retain the independent blade-contact timing display.
+
+## 2026-12-26 · Rotation, coaching and opposition
+
+Use an automatic roll command by default. In ordinary fencing it reads the player’s own hand offset and requested point. The named parry lessons specify the starting palm orientation since two grips can cover the same line. Manual Q/E takes precedence until centering or the next exchange. No rotation code reads the opponent or issues an aim, guard or footwork command.
+
+Use separate permanent setup dials with initial radii of 0.105 m on the aim plane and 0.072 m at the hand. Allow a 20% exit margin once a dial is set. Require a stable preparation for 0.38 s. Keep the physical parry check. The high feint now teaches a mask threat at 53–80% extension, followed by a change of line and a real jacket touch.
+
+Choose the coach hand independently of the player. Default to right, save changes from Settings and allow temporary changes through H or the pause menu. In Blade work, move the opposite-handed coach across by the shoulder spacing to offer the same blade line. The exposed forearm changes side behind the guard, so the guided flick has its own starting distance and visual reference for this pairing. Adjust the coach’s approach distance for cross-body attacks and the stationary quarte riposte. These values are fixed before the exercise. Competitive opponents still use the bout seed.
+
+Preserve the set guard position during extension and filter pressure near the forte to damp a rapid unloading stroke. Use swept impact time for the first transverse reaction on fast touches. See PHYSICS_SPECIFICATION.md for tuning estimates. The shared athlete commands and scoring thresholds remain in force.

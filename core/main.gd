@@ -76,6 +76,8 @@ func _ready() -> void:
 func configure() -> void:
 	var p := prefs.data
 	human.keys = prefs.keys
+	human.auto_roll = bool(p.auto_roll)
+	human.weapon_hand = world.a.hand if world else 1.
 	human.sensitivity = p.sensitivity
 	human.sweep_sensitivity = p.sweep_sensitivity
 	human.auto_center = bool(p.auto_center)
@@ -132,10 +134,10 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	rng.seed = seed_value
 	var enemy_grip := rng.randf()>0.5
 	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
-	if mode==World.Drills.ATTACK: enemy_hand = practice_hand
-	if tutorial:
-		enemy_hand = 1. if prefs.data.hand==0 else -1.
-		enemy_grip = false
+	if mode>=0:
+		enemy_hand = 1. if prefs.data.coach_hand==0 else -1.
+		if practice_hand!=0.: enemy_hand = practice_hand
+		if mode!=4: enemy_grip = false
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
 	arena.set_training(mode>=0)
@@ -159,9 +161,9 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	aim_pitch = -0.32
 	resume()
 
-func start_tutorial(advanced: bool,index := 0,passed := {}) -> void:
+func start_tutorial(advanced: bool,index := 0,passed := {},coach := 0.) -> void:
 	var lesson := Tutorial.new(advanced,index,passed)
-	start(lesson.mode,0,0.,lesson)
+	start(lesson.mode,0,coach,lesson)
 
 func open_lesson(index: int) -> void:
 	if index<0: return
@@ -171,14 +173,20 @@ func open_lesson(index: int) -> void:
 		overlay.hide()
 		menu.show_page("Summary")
 		return
-	start_tutorial(tutorial.advanced,index,tutorial.passed)
+	start_tutorial(tutorial.advanced,index,tutorial.passed,world.b.hand)
 
 func restart() -> void:
 	if tutorial: open_lesson(tutorial.index)
 	else: start(mode,level,world.b.hand)
 
 func switch_opponent_hand() -> void:
-	if tutorial or mode!=World.Drills.ATTACK or showcase: return
+	if mode<2 or showcase: return
+	if tutorial:
+		start_tutorial(tutorial.advanced,tutorial.index,tutorial.passed,-world.b.hand)
+		return
+	if mode==4:
+		start(mode,level,-world.b.hand)
+		return
 	# Start a fresh repetition without changing the player's kit, the
 	# opponent's appearance or either practice score.
 	var hits := world.drills.hits
@@ -244,6 +252,9 @@ func _input(e: InputEvent) -> void:
 			# Never steal a custom movement or weapon binding for navigation.
 			if key==prefs.keys.reset:
 				restart()
+				return
+			if key==prefs.keys.switch_hand:
+				switch_opponent_hand()
 				return
 			if key in [KEY_LEFT,KEY_RIGHT] and not prefs.keys.values().has(key):
 				open_lesson(tutorial.index+(1 if key==KEY_RIGHT else -1))

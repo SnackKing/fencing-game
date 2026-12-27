@@ -34,6 +34,13 @@ var wheel := 0.0
 var reverse_wheel := OS.get_name()=="macOS"
 var rapid := false
 var auto_center := false
+var auto_roll := true:
+	set(enabled):
+		if auto_roll!=enabled: manual_roll = false
+		auto_roll = enabled
+var weapon_hand := 1.
+var manual_roll := false
+var lesson_roll := 0.
 var point_aim := c.aim
 var sweep_speed := DEFAULT_SWEEP_SPEED:
 	set(value):
@@ -53,6 +60,7 @@ var last_direction := 0
 func begin_exchange() -> void:
 	# Drop both held inputs and accumulated targets from the previous touch.
 	c = Command.new()
+	manual_roll = false
 	point_aim = c.aim
 	clear_keys()
 	rapid = false
@@ -75,6 +83,7 @@ func cancel_sweep() -> void:
 	centering = false
 
 func center_hand() -> void:
+	manual_roll = false
 	sweep_target = Vector2.ZERO
 	sweep_delta = Vector2.ZERO
 	centering = c.aim != point_aim
@@ -187,6 +196,22 @@ func event(e: InputEvent) -> String:
 func axis(a: String,b: String) -> float:
 	return float(down.has(a))-float(down.has(b))
 
+func sample_roll() -> void:
+	var turn := axis("supinate","pronate")
+	if turn:
+		manual_roll = true
+		c.roll = clampf(c.roll+turn*.018,-1.5,1.5)
+	elif auto_roll and not manual_roll:
+		# Only the player's own hand and point are available here. A low
+		# point across a raised hand rolls over, an open guard turns up.
+		var across := (.18+c.hand.x*weapon_hand-c.aim.x*weapon_hand)
+		var low := smoothstep(.04,.35,1.20+c.hand.y-c.aim.y)
+		var closed := low*smoothstep(.05,.30,across+c.hand.y)*smoothstep(.04,.20,c.hand.length())
+		var amount := smoothstep(.035,.19,absf(c.hand.x))
+		var target := lerpf(.48*amount,-1.28,closed)
+		if lesson_roll!=0.: target = lesson_roll
+		c.roll = move_toward(c.roll,target,4.32/Engine.physics_ticks_per_second)
+
 func sample(tick: int, current: float) -> Command:
 	c.tick = tick
 	if extend_wait>0.:
@@ -206,7 +231,7 @@ func sample(tick: int, current: float) -> Command:
 	c.extension = clampf(c.extension+wheel,0,1)
 	c.speed = RAPID_RATE if rapid else WHEEL_RATE
 	wheel = 0
-	c.roll = clampf(c.roll+axis("supinate","pronate")*0.018,-1.5,1.5)
+	sample_roll()
 	c.step_press = pending_step
 	pending_step = 0
 	var advance := axis("forward","back")

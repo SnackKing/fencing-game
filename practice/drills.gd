@@ -11,6 +11,7 @@ var hits := [0,0]
 var time := 0.0
 var last := -2.0
 var partner_hand := 1.0
+var offer_x := 0.
 var shoulder := Vector2.ZERO
 var extended_hand := Vector2.ZERO
 var peak_speed := 0.0
@@ -40,10 +41,14 @@ func place(a,b) -> void:
 		# Opposite weapon hands occupy the same line at this short measure.
 		# Stagger the feet slightly so the blades start clear in neutral guard.
 		if mode==ATTACK and body==b and a.hand!=b.hand: delta -= a.lateral*.18
+		# Keep the presented blade on the same line by stepping across
+		# by the shoulder spacing when the coach changes arms.
+		if mode==BLADE_WORK and body==b and a.hand!=b.hand: delta -= a.lateral*.36
 		body.front += delta
 		body.rear += delta
 		body.center += delta
 		body.w.initialized = false
+	if mode==BLADE_WORK: offer_x = -.16*a.hand+b.center.x
 	if mode==ATTACK:
 		# Fix the line at setup. The coach cannot track the player or read
 		# their commands once play begins.
@@ -62,7 +67,7 @@ func step(dt: float) -> Command:
 		c.aim = Vector2(-0.76,0.72)
 		c.extension = 0.0
 	if mode==BLADE_WORK:
-		c.aim = Vector2(-0.16*partner_hand,1.21)
+		c.aim = Vector2(offer_x,1.21)
 		c.extension = 0.52
 		# Keep the offered glove at the same height as the practice line.
 		c.hand.y = .034

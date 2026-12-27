@@ -11,7 +11,7 @@ func surface(part: Array,point: Vector3) -> Vector3:
 
 # Use the incident side of the capsule, including contacts that cross the
 # centreline in one tick. Only the button can close the scoring circuit.
-func acquire(w: Weapon,b: Athlete) -> void:
+func acquire(w: Weapon,b: Athlete,dt: float) -> float:
 	var load := w.load_contact
 	var previous := w.old[-1]
 	var motion := w.free_tip-previous
@@ -35,6 +35,12 @@ func acquire(w: Weapon,b: Athlete) -> void:
 		var outward := hit.normal.slide(w.axis)
 		if outward.length()>CLOTH_FRICTION:
 			load.plane = outward.normalized()
+	if load.part<0: return 0.
+	# Use a ramp from zero to the measured force over the part of
+	# the tick spent on the surface for a fast impact. At low closing
+	# speeds keep the existing quasi-static support.
+	var speed := -motion.dot(load.normal)/dt
+	return lerpf(1.,.5*(1.-first),smoothstep(.8,2.4,speed))
 
 func clear_path(w: Weapon,b: Athlete) -> bool:
 	# A sideways beat can move the free solution past the far surface in
@@ -51,7 +57,8 @@ func sample(a: Athlete,b: Athlete,dt: float) -> float:
 	var guard := b.w.guard-b.w.axis*0.032
 	var earth := w.tip().y<0.004 or w.tip().distance_to(guard)<0.069 or w.tip().distance_to(b.w.tip())<0.008
 	# Grounding suppresses the circuit without erasing an existing support.
-	if load.part<0 and not earth: acquire(w,b)
+	var contact_fraction := 1.
+	if load.part<0 and not earth: contact_fraction = acquire(w,b,dt)
 	if load.part<0:
 		return w.button.sample(-1,0,earth,dt)
 
@@ -81,7 +88,9 @@ func sample(a: Athlete,b: Athlete,dt: float) -> float:
 	# glancing hit. The component along it is carried by the loaded arch.
 	var transverse := load.normal.slide(w.axis)
 	var sliding := maxf(0,transverse.length()-CLOTH_FRICTION*axial)
-	w.impulse(transverse.normalized()*sliding*clampf(depth*500,0,18)*dt,1,dt)
+	# Integrate the rising reaction only after first impact. A tip that
+	# reached a sleeve late in the tick should not rebound a full tick early.
+	w.impulse(transverse.normalized()*sliding*clampf(depth*500,0,18)*dt*contact_fraction,1,dt)
 	w.contact = maxf(w.contact,w.button.force)
 	var limit: float = w.cfg.blade_length-w.cfg.max_shortening
 	var excess := sqrt(maxf(0,limit*limit-chord.slide(a.forward).length_squared()))-chord.dot(a.forward)

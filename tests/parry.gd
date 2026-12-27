@@ -137,11 +137,12 @@ func quarte(test: Callable,french: bool,at: int,travel: float,height: float,roll
 	var tips := PackedVector3Array()
 	var label := "French" if french else "pistol"
 	for hand in [1.,-1.]:
-		var world := World.new(World.Drills.ATTACK,hand,french)
+		var world := World.new(World.Drills.ATTACK,hand,french,hand)
 		var h := Human.new()
 		var motion := InputEventMouseMotion.new()
 		motion.screen_relative = Vector2(0,(h.c.aim.y-height)/.0014)
 		h.event(motion)
+		h.auto_roll = false # fixed manual rotation for the bell-clearance fixture
 		h.c.roll = roll
 		motion.screen_relative = Vector2(-hand*travel/6.,0)
 		var clearance := INF
@@ -244,7 +245,7 @@ func free_sweep(test: Callable,hand: float,french: bool) -> void:
 # Identical mouse events go through the normal human control path. The
 # partner extends on a fixed line and has no access to the defender's input.
 func drill(hand: float,french: bool,at: int,linked := true,travel := 215.,enemy := 0.) -> World.Drills:
-	var world := World.new(World.Drills.ATTACK,hand,french,enemy)
+	var world := World.new(World.Drills.ATTACK,hand,french,hand if enemy==0. else enemy)
 	var human := Human.new()
 	human.link_hand = not linked
 	var button := MOUSE_BUTTON_LEFT if linked else MOUSE_BUTTON_RIGHT

@@ -15,6 +15,7 @@ var waiting := ""
 var current: Button
 var practice := false
 var return_page := "Home"
+var previous_coach := 0
 var focus_button: Button
 
 func _init(game) -> void:
@@ -127,6 +128,8 @@ func show_page(name: String) -> void:
 			if name=="Settings":
 				for row in [
 					["hand","Hand",["Right","Left"]],
+					["coach_hand","Coach hand",["Right","Left"]],
+					["auto_roll","Forearm rotation",["Manual","Automatic"]],
 					["grip","Grip",["Pistol","French"]],
 					["replays","Instant replay",["Off","On"]],
 					["sensitivity","Aim sensitivity",0.3,2.5,0.05],
@@ -161,9 +164,9 @@ func show_page(name: String) -> void:
 				lesson_pause()
 			else:
 				button(column,"Resume",app.resume)
-			if not app.tutorial and app.mode==Drills.ATTACK:
+			if app.mode>=2:
 				var next_hand := "left" if app.world.b.hand>0 else "right"
-				button(column,"Switch opponent to "+next_hand+" hand",app.switch_opponent_hand)
+				button(column,"Switch coach to "+next_hand+" hand",app.switch_opponent_hand,56)
 			if not app.tutorial:
 				button(column,"Settings",settings.bind("Pause"))
 				button(column,"Restart",app.restart)
@@ -219,10 +222,17 @@ func select_drill(index: int) -> void:
 	else: app.start(index,0)
 func settings(origin: String) -> void:
 	return_page = origin
+	previous_coach = prefs.data.coach_hand
 	show_page("Settings")
+
 func done() -> void:
 	prefs.save()
 	app.configure()
+	if page=="Settings" and return_page=="Pause" and app.mode>=2 and previous_coach!=prefs.data.coach_hand:
+		if app.world.b.hand!=(1. if prefs.data.coach_hand==0 else -1.):
+			app.switch_opponent_hand()
+			app.pause()
+			return
 	show_page("Settings" if page=="Controls" else return_page)
 func setting(parent: Node,row: Array) -> Control:
 	var h := HBoxContainer.new()

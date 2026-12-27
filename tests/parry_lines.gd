@@ -167,10 +167,36 @@ func trial(line: Line,number: int,hand: float,enemy: float,test: Callable) -> bo
 
 func run(test: Callable) -> void:
 	for defender in [false,true]:
+		french = defender
+		other_grip = false
+		for hand in [-1.,1.]: check_riposte(test,hand)
 		for attacker in [false,true]:
-			french = defender
 			other_grip = attacker
 			check_pair(test)
+
+# Start an extension while holding quarte. Return only the point in
+# six mouse reports and measure actual steel load during the return.
+func check_riposte(test: Callable,hand: float) -> void:
+	var line := lines[3]
+	var feed := Line.new(line.title,Vector2(-.09,1.33),line.start,line.aim,line.finish,line.roll_ticks,line.measure,line.cue)
+	var w := setup(feed,hand,hand)
+	var h := Human.new()
+	h.weapon_hand = hand
+	var pressure := 0.
+	var scored := false
+	var conceded := false
+	for i in 538:
+		var elapsed := i-383
+		if elapsed==0: h.event(Controls.mouse(MOUSE_BUTTON_LEFT))
+		if elapsed>=0 and elapsed<24 and elapsed%4==0:
+			drag(h,(Vector2(0,1.23)-h.c.aim)/(6.-elapsed/4.))
+		advance(w,h,feed,i,true)
+		if elapsed>=0 and elapsed<55 and w.collision.normal_force>0.: pressure += World.DT
+		if w.hits[1]>=0: conceded = true
+		if w.hits[0]>=0:
+			scored = true
+			break
+	test.call(pressure>=.050 and scored and not conceded,"keep opposition through the start of a scoring riposte")
 
 func check_pair(test: Callable) -> void:
 	var passed := 0

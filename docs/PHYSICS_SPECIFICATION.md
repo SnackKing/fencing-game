@@ -41,3 +41,11 @@ Flèche travel interpolates center position with cubic Hermite curves across the
 For normalized extension e, the neutral palm is 0.30 + 0.39e m forward and 0.26 − 0.16e m below the shoulder before hand offsets, recoil, attack compensation and the arm length limit. At e = 0.40 the hand is 0.456 m forward and 0.196 m down. Both athletes use the same geometry and elbow solver. The guard command requests a point on the 1.56 m forward reference plane at a height of 1.65 m. Aim stays independent of extension.
 
 The estimated extension controller requests 26 times the remaining fraction per second, capped by the command. Human buttons request up to 4.10 s⁻¹ and wheel adjustments 1.28 s⁻¹. Each wheel increment is 0.085 of full travel. Both athletes share the 24 s⁻² acceleration limit before fatigue. The joint stops at zero and full extension absorb residual motion immediately. Blade support can still arrest forward travel sooner.
+
+## Extending in opposition and fast first contact
+
+With the hand set laterally, allocate the remaining arm reach to the vertical and forward components of the command before applying recoil. Blend into this constraint over the first 0.04 m of lateral placement. Both arms retain the same length limit.
+
+Estimate pressure near the guard using each weapon’s own transverse steel impulses, filtered over 0.040 s. Weight the force by (1 − s)², where s is the fractional contact distance from the guard. A bell hit alone cannot establish this load. The estimate builds at low extension rates and can be sustained by continued pressure during extension. During a forward stroke, interpolate wrist bracing from 0.35 to 2.0 N of filtered force. At maximum bracing the extra angular damping is 2.0 N m s/rad. Reduce rate feed-forward away from pressure by up to 90% and along the tangent by up to 85%. Preserve the requested point, direct spring drive and physical torque bounds. No contact force is applied across a gap.
+
+For a fast first impact on a body, integrate a linear ramp of transverse reaction over the part of the tick following swept contact. Blend from quasi-static support to the ramp between 0.8 and 2.4 m/s of normal closing speed. The tip switch, axial travel, physical blade length and stiffness are unchanged. These response values and pressure thresholds are estimates for playtesting.

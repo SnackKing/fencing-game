@@ -44,6 +44,7 @@ func run(test: Callable) -> void:
 	check_drags(test)
 	check_shift_extension(test)
 	check_arm_speed(test)
+	check_rotation(test)
 	h.event(key(KEY_CTRL))
 	test.call(h.sample(2,initial).explosive,"Ctrl accelerates")
 	for reverse in [true,false]:
@@ -391,6 +392,26 @@ func check_bounce(test: Callable,k: Key) -> void:
 		h.c.lunge = false
 		if i==20: test.call(body.phase=="hop" and body.lift>.015,"sub-tick Space tap launches one bounce")
 	test.call(body.phase=="lunge" and body.rear.y<.001,"attack on landing in either direction")
+
+func check_rotation(test: Callable) -> void:
+	for hand in [-1.,1.]:
+		var h := Human.new()
+		h.weapon_hand = hand
+		h.c.hand = Vector2(-.23*hand,0.)
+		h.cancel_sweep()
+		var aim := h.c.aim
+		for i in 90: h.sample(i,.4)
+		test.call(h.c.roll>.4 and h.c.hand==Vector2(-.23*hand,0.) and h.c.aim==aim,
+				"automatic rotation changes only the roll command")
+		h.event(key(KEY_Q))
+		for i in 95: h.sample(i,.4)
+		h.event(key(KEY_Q,false))
+		var held := h.c.roll
+		for i in 90: h.sample(i,.4)
+		test.call(held<-.9 and h.c.roll==held,"manual override holds after release")
+		h.event(mouse(MOUSE_BUTTON_MIDDLE))
+		for i in 120: h.sample(i,.4)
+		test.call(not h.manual_roll and h.c.roll==0.,"centering re-enables natural rotation")
 
 func check_rhythm(test: Callable) -> void:
 	var h := Human.new()

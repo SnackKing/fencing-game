@@ -19,11 +19,16 @@ func run(test: Callable) -> void:
 			test.call(independent.arm and not independent.screened and independent.hits==1,"hand-only flick "+label)
 			test.call(snap.arm and not snap.screened and snap.hits==1,"flick over guard to forearm "+label)
 			test.call(snap.tip>0.2 and snap.hilt<0 and lower.hits==0,"bent tip direction and speed matter "+label)
+			# A longer stroke should also whip over the bell when 60 Hz
+			# mouse reports arrive in chunks between physics ticks.
+			for ticks in [12,16,20]:
+				var sweep := flick(hand,french,ticks,false,250.,4)
+				test.call(sweep.arm and sweep.hits==1 and not sweep.screened,"60 Hz flick over guard "+label+" / "+str(ticks))
 			print(label," beat N ",snappedf(quick.force,0.1)," displacement m ",snappedf(quick.deflection,0.001),
 					" flick tick ",snap.tick," speed m/s ",snappedf(snap.speed,0.1))
 
 func beat(hand: int,french: bool,duration: int) -> Dictionary:
-	var world := World.new(Drills.BLADE_WORK,hand,french)
+	var world := World.new(Drills.BLADE_WORK,hand,french,hand)
 	var h := Human.new()
 	var motion := InputEventMouseMotion.new()
 	# Lower the point to the presented blade before sweeping sideways.
@@ -47,8 +52,8 @@ func beat(hand: int,french: bool,duration: int) -> Dictionary:
 
 # Same setup for both trials. Aim above the forearm, raise the hand, take
 # a short step, extend, then lower the mouse the same distance at two rates.
-func flick(hand: int,french: bool,duration: int,linked := true) -> Dictionary:
-	var world := World.new(Drills.BLADE_WORK,hand,french)
+func flick(hand: int,french: bool,duration: int,linked := true, travel := 0.,interval := 1) -> Dictionary:
+	var world := World.new(Drills.BLADE_WORK,hand,french,hand)
 	var h := Human.new()
 	h.link_hand = linked
 	var motion := InputEventMouseMotion.new()
@@ -77,8 +82,9 @@ func flick(hand: int,french: bool,duration: int,linked := true) -> Dictionary:
 				extend.button_index = MOUSE_BUTTON_LEFT
 				extend.pressed = true
 				h.event(extend)
-		if i>=0 and i<duration:
-			motion.screen_relative = Vector2(0,(200.0 if french else 190.0)/duration)
+		if i>=0 and i<duration and i%interval==0:
+			var pixels := travel if travel>0. else (200.0 if french else 190.0)
+			motion.screen_relative = Vector2(0,pixels*mini(interval,duration-i)/duration)
 			h.event(motion)
 		world.step(h.sample(world.tick,w.extension),world.drills.step(World.DT))
 		if i>=0 and (world.collision.guard_hit or world.collision.normal_force>0): result.screened = true

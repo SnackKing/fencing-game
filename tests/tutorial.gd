@@ -9,11 +9,11 @@ var h: Human
 var t: Tutorial
 var w: World
 
-func begin(title: String,hand := 1.,french := false,speed := Human.DEFAULT_SWEEP_SPEED) -> void:
+func begin(title: String,hand := 1.,french := false,speed := Human.DEFAULT_SWEEP_SPEED,coach := 0.) -> void:
 	var hard := title in Tutorial.ADVANCED
 	var list := Tutorial.ADVANCED if hard else Tutorial.BASIC
 	t = Tutorial.new(hard,list.find(title),{})
-	w = World.new(t.mode,hand,french)
+	w = World.new(t.mode,hand,french,hand if coach==0. else coach)
 	h = Human.new()
 	h.sweep_speed = speed
 	h.reverse_wheel = false
@@ -131,7 +131,7 @@ func blade_lesson(title: String,slow := false) -> void:
 				move(Vector2(-.252*w.a.hand/frames,0))
 				run_frames(1)
 		"Flick":
-			move(Vector2(-.23*w.a.hand,.05))
+			move(Vector2((-.23 if w.a.hand==w.b.hand else -.085)*w.a.hand,.05))
 			run_frames(110)
 			drag(Vector2(0,.23),false)
 			run_frames(120)
@@ -147,10 +147,10 @@ func blade_lesson(title: String,slow := false) -> void:
 				run_frames(1)
 	run_frames(680)
 
-func defense(test: Callable,wrong := false) -> void:
+func defense(test: Callable,wrong := false,return_steps := 1) -> void:
 	var fixture = Lines.new().lines[t.parry.number-1]
 	var flip := Vector2(w.a.hand,1.)
-	event(Controls.key(KEY_Q if fixture.roll_ticks<0 else KEY_E))
+	if not h.auto_roll: event(Controls.key(KEY_Q if fixture.roll_ticks<0 else KEY_E))
 	move(fixture.aim*flip-h.c.aim)
 	drag(fixture.start*flip,false)
 	run_frames(580)
@@ -164,8 +164,11 @@ func defense(test: Callable,wrong := false) -> void:
 	run_frames(860)
 	if t.title=="Parry and riposte":
 		test.call(not t.done and not t.failure and t.parry.clock==405,"parry alone cannot pass riposte")
-		move(Vector2(0,1.23)-h.c.aim)
+		var stroke := (Vector2(0,1.30)-h.c.aim)/return_steps
 		event(Controls.mouse(1))
+		for i in return_steps:
+			move(stroke)
+			run_frames(5)
 		run_frames(810)
 
 # The coach must actually hit the advertised line if the defender holds
@@ -173,7 +176,7 @@ func defense(test: Callable,wrong := false) -> void:
 # as the lesson, letting the exercise run through the pause for this trial.
 func unopposed(test: Callable) -> void:
 	var p := t.parry
-	event(Controls.key(KEY_Q if p.pronate else KEY_E))
+	if not h.auto_roll: event(Controls.key(KEY_Q if p.pronate else KEY_E))
 	move(p.aim-h.c.aim)
 	drag(p.start,false)
 	run_frames(580)
@@ -203,6 +206,41 @@ func run(test: Callable) -> void:
 	begin("Reach and recover",-1.,true)
 	basic(t.title)
 	test.call(t.done,"French grip reaches and rearms the target")
+	begin("High feint")
+	event(Controls.mouse(4))
+	event(Controls.mouse(4))
+	run_frames(135)
+	test.call(t.stage==1 and not t.done and not w.drills.hits[0],"two wheel increments threaten the mask without scoring")
+	move(Vector2(0,-.47))
+	run_frames(80)
+	test.call(t.stage==2 and not t.done,"changing line still requires a finish")
+	event(Controls.mouse(1))
+	run_frames(165)
+	test.call(t.done and w.a.w.load_contact.part==6,"high feint ends in a real torso touch")
+	begin("High feint")
+	move(Vector2(0,-.47))
+	event(Controls.mouse(1))
+	run_frames(180)
+	test.call(not t.done and not t.failure.is_empty(),"a straight low touch cannot pass the feint")
+	begin("Forearm rotation",-1.)
+	move(Vector2(0,-.65))
+	drag(Vector2(0,.24),false)
+	run_frames(135)
+	test.call(t.stage==1 and w.a.w.roll>.85,"raised hand with a low point pronates a left-handed fencer")
+	drag(Vector2(.24,-.24),false)
+	move(Vector2(0,.65))
+	run_frames(185)
+	test.call(t.done and not h.manual_roll,"automatic rotation lesson needs no keyboard roll")
+	begin("Prime",-1.,false,1.5,1.)
+	move(Vector2(-.15,-1.))
+	run_frames(90)
+	test.call(t.point_set and not t.hand_set,"approximate point setup stays ready while placing the guard")
+	drag(Vector2(-.02,.30),false)
+	run_frames(450)
+	test.call(t.parry.clock==t.parry.cue and t.hand_set,"approximate hand setup reaches the pause")
+	drag(Vector2(.33,.014),true)
+	run_frames(810)
+	test.call(t.done,"an approximate starting pose still needs a real parry")
 	for title in ["Double advance","Double retreat","Check step","Advance–lunge"]:
 		begin(title)
 		tap(KEY_S if title=="Double retreat" else KEY_W)
@@ -219,9 +257,24 @@ func run(test: Callable) -> void:
 				else: blade_lesson(title)
 				test.call(t.done and not t.failure,"%s, hand %d, French %s. %s %s"%[title,hand,french,t.task,t.failure])
 	for hand in [1.,-1.]:
-		for title in Tutorial.Parry.NAMES:
-			begin(title,hand)
-			unopposed(test)
+		for coach in [hand,-hand]:
+			for title in Tutorial.Parry.NAMES:
+				begin(title,hand,false,1.5,coach)
+				unopposed(test)
+		for french in [false,true]:
+			for title in Tutorial.ADVANCED.slice(4):
+				begin(title,hand,french,1.5,-hand)
+				if t.parry: defense(test)
+				else: blade_lesson(title)
+				test.call(t.done and not t.failure,"mixed hands %s, hand %d, French %s. %s %s"%[title,hand,french,t.task,t.failure])
+	begin("Prime")
+	h.auto_roll = false
+	defense(test)
+	test.call(t.done,"manual rotation remains available")
+	for coach in [-1.,1.]:
+		begin("Parry and riposte",1.,false,1.5,coach)
+		defense(test,false,12)
+		test.call(t.done,"smooth return in opposition against either coach hand")
 	begin("Septime",1.,true,Human.MIN_SWEEP_SPEED)
 	defense(test)
 	test.call(t.done,"low inside defense with a French grip at minimum sweep speed")

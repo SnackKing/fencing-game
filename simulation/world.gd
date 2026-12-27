@@ -14,10 +14,8 @@ var previous := [0.0,0.0]
 
 func _init(mode := -1,hand := 1.0,french := false,enemy := 0.0,grip := false) -> void:
 	a = Athlete.new(1,hand,french)
-	# The Attack drill starts with matching hands unless a side was selected.
-	if enemy==0.: enemy = hand if mode==Drills.ATTACK else 1.
+	if enemy==0.: enemy = 1. # Default coach is right-handed for either player.
 	if mode==Drills.BLADE_WORK or mode==Drills.ATTACK:
-		if mode==Drills.BLADE_WORK: enemy = hand
 		grip = false
 	b = Athlete.new(-1,enemy,grip)
 	if mode>=0:

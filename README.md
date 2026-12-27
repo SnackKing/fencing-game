@@ -16,7 +16,9 @@ The local app is ad hoc signed. Windows users can extract **build/Project-Epee-W
 
 Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
 
-In the gym, the coach wears black. For a guided parry, follow the gold arrow in the upper-right image and use the green blade as your finishing angle. The image mirrors your weapon hand.
+The coach wears black and starts right-handed. Choose **Settings → Coach hand** to set a preferred side. **H** temporarily switches hands during partner exercises. For a high feint, threaten the mask with a partial extension, lower your point to the jacket and extend to score.
+
+**Settings → Forearm rotation** defaults to **Automatic**. Use **Q/E** for manual control and middle-click to center the hand and resume automatic rotation. In a guided parry, set the point and hand using the two circles, then sweep at the pause. Follow the gold arrow in the upper-right image and use the green blade as your finishing angle. The image mirrors your weapon hand.
 
 For independent practice, choose **Practice → Precision**. The point starts high. Move the mouse down to put the amber ring on the target, then hold the primary button to extend and the secondary button to retract. Withdraw at least 8 cm from the target between attempts. The amber ring shows the requested point and green shows the computed button. Tab hides the instruments. T resets the exercise. Escape opens the pause menu. For a bout choose **Start → U** and wait for **Allez !** before stepping. Use W to close, F to lunge, S to recover backward or W to recover forward. No automatic recovery occurs in active fencing.
 

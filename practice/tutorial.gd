@@ -43,6 +43,14 @@ var reply_aim := Vector2.ZERO
 var feedback := ""
 var increment := 0
 var pressed_center := false
+var point_error := Vector2.ZERO
+var hand_error := Vector2.ZERO
+const POINT_WINDOW := .105 # m at the command plane
+const HAND_WINDOW := .072 # m from the preparatory guard
+const SETTLE := .38 # s
+var point_set := false
+var hand_set := false
+var flick_aim := Vector2.ZERO
 
 func _init(hard: bool,lesson := 0,marks := {}) -> void:
 	advanced = hard
@@ -57,21 +65,37 @@ func _init(hard: bool,lesson := 0,marks := {}) -> void:
 
 func setup(w: World,h: Human) -> void:
 	hand = w.a.hand
+	h.weapon_hand = hand
 	var spacing := 4.0
 	if mode==0 and w.a.w.french: w.drills.target.center.z -= .05
 	if title in Parry.NAMES or title=="Parry and riposte":
 		var number := 4 if title=="Parry and riposte" else Parry.NAMES.find(title)+1
 		parry = Parry.new(number,hand,h.sweep_speed)
+		if hand!=w.b.hand and number in [3,6]:
+			# The opposite arm enters the high outside line sooner.
+			parry.cue -= roundi(.075*smoothstep(1.2,.75,h.sweep_speed)/World.DT)
 		spacing = parry.distance+.36
+		# Reaching across the centre line costs some forward reach.
+		if hand!=w.b.hand and number in [1,4,5,7,9]: spacing -= .04
+		# The last lesson also needs a reachable return with the guard
+		# held across the line, even for a gradual point recovery.
+		if title=="Parry and riposte" and hand==w.b.hand: spacing -= .06
+		# Some lines share the same point and hand motion but have
+		# opposite palm positions. Teach the palm as a starting grip.
+		h.lesson_roll = -1.35 if parry.pronate else .52
 	# Hold the position the player sets throughout the multi-part exercise.
-	if parry or title=="Flick": h.auto_center = false
+	if parry or title in ["Flick","Forearm rotation"]: h.auto_center = false
 	if mode==World.Drills.ATTACK or title in ["Flick","Disengage"]:
 		if title=="Disengage": spacing = 2.28
 		if title=="Flick":
 			# Set distance from the intended half step and grip, before play.
-			spacing = (2.115 if w.a.w.french else 2.125)+(h.stride-.36)*.5
-		var difference := spacing-w.a.center.distance_to(w.b.center)
+			var mixed := w.b.hand!=hand
+			var measure := 2.18 if mixed else (2.115 if w.a.w.french else 2.125)
+			spacing = measure+(h.stride-.36)*.5
+			flick_aim = Vector2((-.085 if mixed else -.23)*hand,1.70)
+		var difference := spacing-(w.b.center-w.a.center).dot(w.a.forward)
 		var shift := -w.b.forward*difference
+		if parry: shift.x = -w.b.center.x
 		w.b.center += shift
 		w.b.front += shift
 		w.b.rear += shift
@@ -185,11 +209,22 @@ func coach(w: World,h: Human) -> void:
 				if (pressed_center or h.auto_center) and blade.offset.length()<.015 and c.aim.distance_to(h.point_aim)<.02:
 					complete("The guard and linked point are centered.")
 		"Forearm rotation":
-			task = "Hold {pronate} to turn your palm down." if stage==0 else "Hold {supinate} to turn your palm up."
-			hint = "Release the key to keep the rotation."
+			if h.auto_roll and not h.manual_roll:
+				if stage==0:
+					task = "Lower the point and raise your hand."
+					hint = "Move the mouse down, then {independent} up. Your palm turns down automatically."
+					guide("POINT",Vector2(0,1.)-c.aim,.15)
+					if c.aim.y<1.16: guide("HAND",Vector2(0,.24)-c.hand,.075)
+				else:
+					task = "{independent} down and "+inside+"."
+					hint = "Lift the point with the mouse. Your palm opens as you move inside."
+					guide("HAND",Vector2(-.24*hand,0)-c.hand,.07)
+			else:
+				task = "Hold {pronate} to turn your palm down." if stage==0 else "Hold {supinate} to turn your palm up."
+				hint = "Release the key to keep the rotation."
 			var roll := blade.roll*hand
 			if stage==0 and roll<-.85: next_stage()
-			if stage==1 and roll>.45: complete("Pronation and supination change which line you close.")
+			if stage==1 and roll>.38: complete("Palm down is pronation. Palm up is supination.")
 		"Wrist angle":
 			task = "Hold {wrist} and move the mouse down."
 			hint = "Angle the blade at the wrist. Leave the hand in place."
@@ -261,24 +296,32 @@ func coach(w: World,h: Human) -> void:
 			if a.phase=="run" and step_seen and advance>.5: complete("The rear foot passed the front foot with arm extended.")
 			elif a.phase=="brake": failure = "Extend the arm before the crossing step."
 		"High feint":
+			# A threat is a short extension at the mask. Change lines without
+			# drawing back, then score with the normal switch on the torso.
 			if w.hits[0]>=0:
 				if stage==2 and blade.load_contact.part==6 and blade.extension>.72:
-					complete("You threatened high and finished on the torso.")
-				else: failure = "Keep the first threat short. Only finish on the jacket."
-			elif a.center.distance_to(origin)>.03 or (stage>0 and blade.extension<.48):
-				failure = "Hold your ground and keep the arm out between threats."
+					complete("You threatened the mask and scored on the jacket.")
+				else: failure = "The first move is a fake. Stop in the green band, then aim down."
+			elif a.center.distance_to(origin)>.03:
+				failure = "Leave your feet still. Use only the point and arm."
 			elif stage==0:
-				task = "Threaten the mask with three taps of {more}."
-				hint = "Keep the point high and stop short of full reach."
-				if steady(blade.extension>.56 and blade.extension<.76 and blade.tip().y>1.48 and absf(blade.tip().x)<.15):
-					next_stage()
+				task = "1 / Fake a touch to the mask."
+				hint = "Keep the point high. Use {more} 2 or 3 times and stop in the green band."
+				var high := blade.tip().y>1.46 and absf(blade.tip().x)<.16
+				if not high: hint = "Aim at the circle on the mask before extending."
+				elif blade.extension>.80: hint = "Too far. Tap {less} to bring your arm back into the green band."
+				if steady(high and blade.extension>=.53 and blade.extension<=.80,.12): next_stage()
+			elif blade.extension<.46:
+				stage = 0
+				hold = 0.
 			elif stage==1:
-				task = "Lower the point to the torso."
-				hint = "Change the line without pulling the arm back."
-				if guide("AIM",Vector2(0,1.18)-c.aim,.11): next_stage()
+				task = "2 / Drop your point to the jacket."
+				hint = "Move the mouse down to the chest circle. Keep the arm out."
+				if guide("JACKET",Vector2(0,1.18)-c.aim,.135): next_stage()
 			else:
-				task = "Finish with {extend} on the jacket."
-				hint = "Score with the point before moving the feet."
+				task = "3 / Finish the touch on the jacket."
+				hint = "Hold {extend} to straighten the arm. Keep the point on the chest."
+				guide("JACKET",Vector2(0,1.18)-c.aim,.135)
 		"Double advance","Double retreat","Check step","Advance–lunge":
 			tempo(a,c,advance,h.stride)
 		"Disengage","Beat","Flick","Forte pressure":
@@ -385,16 +428,16 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 					hold = 0.
 					strike = false
 	else:
-		var high := Vector2(-.23*hand,1.70)
+		var high := flick_aim
 		var raised := Vector2(0,.23)
 		if stage==0:
 			task = "Aim above the weapon forearm."
 			hint = "Move the mouse slightly up and "+inside+"."
-			if steady(guide("AIM",high-c.aim,.023)): next_stage()
+			if steady(guide("AIM",high-c.aim,.045)): next_stage()
 		elif stage==1:
 			task = "{independent} up to lift the bell."
 			hint = "Leave the point high. Release both controls once set."
-			if steady(guide("HAND",raised-a.offset,.024)): next_stage()
+			if steady(guide("HAND",raised-a.offset,.045)): next_stage()
 		elif stage==2:
 			task = "Hold {short} and tap {forward} once."
 			hint = "Take one short step to bring the arm into reach."
@@ -408,7 +451,8 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 		elif stage==5:
 			task = "Lift your point to try the snap again."
 			hint = feedback
-			if steady(guide("AIM",high-c.aim,.023) and a.extension>.94 and a.load_contact.part<0,.4):
+			if a.extension<=.94: hint = "Use {extend} to straighten the arm again."
+			if steady(guide("AIM",high-c.aim,.032) and a.extension>.94 and a.load_contact.part<0,.4):
 				stage = 4
 				peak = 0.
 				strike = false
@@ -436,7 +480,12 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 						feedback = "Aim over the forearm and stop sharply to bend the tip."
 						next_stage()
 				elif elapsed>.36:
-					feedback = "Snap farther down." if c.aim.y>1.415 else "Snap faster and stop over the forearm."
+					if absf(c.aim.x-high.x)>.02:
+						var way := "left" if c.aim.x>high.x else "right"
+						feedback = "Bring the point a little "+way+". Snap straight down."
+					elif c.aim.y>1.415: feedback = "Snap farther down."
+					elif c.aim.y<1.28: feedback = "Shorten the snap. Stop when the dot reaches the ring."
+					else: feedback = "Snap faster and stop over the forearm."
 					next_stage()
 			if stage==5: rate = 1.
 		if stage>2 and absf(advance-.5*h.stride)>.04: failure = "You moved out of flick distance. Take one short step."
@@ -453,21 +502,28 @@ func coach_parry(w: World,h: Human) -> void:
 			return
 		# Let the player set the pieces in any order. Neither the guard nor
 		# the point is snapped to the guide.
+		point_error = p.aim-c.aim
+		hand_error = p.start-c.hand
+		# A small exit margin prevents switching the instruction back
+		# and forth as the hand settles at the edge of a guide.
+		point_set = point_error.length()<=POINT_WINDOW*(1.2 if point_set else 1.)
+		hand_set = hand_error.length()<=HAND_WINDOW*(1.2 if hand_set else 1.)
 		var rolled := a.roll*hand<-.98 if p.pronate else a.roll*hand>.28
-		if not rolled:
+		if not rolled and (not h.auto_roll or h.manual_roll):
 			task = "Hold {pronate} to turn the palm down." if p.pronate else "Hold {supinate} to turn the palm up."
 			hold = 0.
-		elif not guide("AIM",p.aim-c.aim,.038):
+		elif not point_set:
 			task = "Move the mouse to set the point."
-			hint = "Bring the gold dot into the ring. "+p.tip
+			hint = "Move the gold dot into the Point circle. "+p.tip
 			hold = 0.
-		elif not guide("HAND",p.start-c.hand,.032):
+		elif not hand_set:
 			task = "{independent} to set the guard."
-			hint = "Keep the aim fixed. Release both controls when set."
+			hint = "Follow the Hand circle. The point stays where you put it."
 			hold = 0.
 		else:
-			task = "Hold steady. Their attack is next."
-			if steady(a.offset.distance_to(p.start)<.035,.32):
+			task = "Hold steady for the attack."
+			hint = "At the pause, sweep "+way+" with {linked}."
+			if steady(rolled and a.offset.distance_to(c.hand)<.035,SETTLE):
 				p.clock = 0
 				w.drills.time = 0.
 		return
@@ -482,8 +538,8 @@ func coach_parry(w: World,h: Human) -> void:
 			reply_aim = c.aim
 		rate = .2
 		task = "Return the point and hold {extend}."
-		hint = "Release the sweep. Aim at the mask as you extend."
-		guide("RIPOSTE",Vector2(0,1.23)-c.aim,.08)
+		hint = "Keep the guard inside. Move the point smoothly to the mask as you extend."
+		guide("RIPOSTE",Vector2(0,1.30)-c.aim,.08)
 		if w.hits[0]>=0 and a.extension>.56 and not failure:
 			complete("Quarte closed the line and your riposte scored first.")
 		elif p.clock>=540: failure = "Return the point sooner and extend in one motion."

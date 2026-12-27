@@ -141,3 +141,9 @@ The full suite passed 1,461 checks and 1,456 integration assertions. Inspected t
 Moved tutorials and practice into a fencing club with a black-clad coach. The Attack drill holds en garde until extension toward the starting weapon-side shoulder. Removed its fixed quarte prompt and made the lower-left info panel opt-in. Guided parries now use line-specific attacks, mirrored finish drawings and a physical deflection check. Passing a lesson automatically opens the next one after 1.25 s, or the review after the last drill.
 
 The final run passed all 1,491 simulation checks and 1,462 integration assertions. Verified automatic progression and the return to the competition arena in a muted Metal window with the exported Mac pack. Updated local builds and verified the Mac signature and Windows archive. Physical playtesting and Windows execution remain open.
+
+## 2026-12-26 · More forgiving lessons and opposition on the return
+
+The high feint now marks a partial mask threat, the lower line and the scoring extension. Parry setup has two stable guides and broader acceptance ranges. Forearm rotation is automatic by default, with a Q/E override and a Manual setting. Coach hand defaults to right independently of the player. H and the pause menu switch sides for a session. Corrected the coach distance and presentation for mixed hands. A loaded forte now steadies the wrist as the arm extends. Fast tip impacts account for the time remaining after contact.
+
+Passed 1,652 checks and 1,474 integration assertions. In the comparison grids, clean flicks increased from 54 to 106 in 192 trials and clean ripostes increased from 56 to 66 in 96 trials. Results vary by pairing. See TESTING.md for the same-hand pistol exception. Verified the new guides, switch and scoring actions in the exported Mac pack and refreshed both local distributions. Human testing and Windows execution remain open.

@@ -20,6 +20,9 @@ func exercise() -> void:
 	prefs.file = "user://integration.cfg"
 	check(prefs.data.replays==1,"default instant replay")
 	check(prefs.data.practice_info==0,"practice info hidden by default")
+	check(prefs.data.coach_hand==0 and prefs.data.auto_roll==1,"right coach and automatic rotation by default")
+	prefs.data.coach_hand = 1
+	prefs.data.auto_roll = 0
 	prefs.data.practice_info = 1
 	prefs.data.replays = 0
 	prefs.data.hand = 1
@@ -35,6 +38,7 @@ func exercise() -> void:
 	check(recalled.data.hand==1 and recalled.data.auto_center and recalled.keys.forward==KEY_UP,"config roundtrip")
 	check(recalled.data.replays==0,"replay opt-out survives relaunch")
 	check(recalled.data.practice_info==1,"practice info opt-in survives relaunch")
+	check(recalled.data.coach_hand==1 and recalled.data.auto_roll==0,"coach side and manual rotation persist")
 	check(recalled.data.link_hand==1,"linked hand movement survives relaunch")
 	check(is_equal_approx(recalled.data.sweep_sensitivity,1.35) and recalled.data.sensitivity==1.0,
 			"sweep and aim sensitivities save independently")
@@ -147,6 +151,9 @@ func exercise() -> void:
 
 func check_partner_switch(game: Main) -> void:
 	var saved := game.prefs.keys
+	var previous := game.prefs.data.duplicate()
+	game.prefs.data.hand = 1
+	game.prefs.data.coach_hand = 0
 	game.prefs.keys = Human.new().keys
 	game.start(World.Drills.ATTACK,0)
 	check(game.arena.gym.visible and not game.arena.stadium.visible
@@ -154,14 +161,14 @@ func check_partner_switch(game: Main) -> void:
 			and not game.player.jacket.material_override.get_shader_parameter("coach"),"only the practice coach wears black")
 	var hand := game.world.a.hand
 	var french := game.world.a.w.french
-	check(game.world.b.hand==hand,"Attack starts with a matching partner")
+	check(game.world.b.hand>0 and hand<0,"Attack opens against a right-handed coach for a lefty")
 	for i in 365: game._physics_process(World.DT)
 	game._process(World.DT)
 	var previous_hits := game.world.drills.hits.duplicate()
 	game._input(Controls.key(KEY_H))
 	game._input(Controls.key(KEY_H,false))
 	var w := game.world
-	check(w.b.hand==-hand and w.b.w.handed==-hand and w.drills.partner_hand==-hand,
+	check(w.b.hand<0 and w.b.w.handed<0 and w.drills.partner_hand<0,
 			"practice shortcut switches the arm, weapon and incoming line")
 	check(w.a.hand==hand and w.a.w.french==french and not w.b.w.french and w.drills.hits==previous_hits,
 			"hand switch keeps kit and practice scores")
@@ -169,18 +176,25 @@ func check_partner_switch(game: Main) -> void:
 			and not w.drills.touch_received,"fresh repetition after changing hand")
 	check_masks(game,false,false,"changing the practice opponent hand clears both lights")
 	game._input(Controls.key(KEY_T))
-	check(game.world.b.hand==-hand and game.world.drills.hits==[0,0],"reset keeps the chosen hand")
+	check(game.world.b.hand<0 and game.world.drills.hits==[0,0],"reset keeps the chosen hand")
 	game.pause()
 	for item in game.menu.column.get_children():
-		if item is Button and item.text.begins_with("Switch opponent"):
+		if item is Button and item.text.begins_with("Switch coach"):
 			item.pressed.emit()
 			break
-	check(game.active and game.world.b.hand==hand,"pause button changes opponent hand and resumes")
-	game.start(World.Drills.BLADE_WORK,0)
-	var other := game.world
+	check(game.active and game.world.b.hand>0,"pause button changes coach hand and resumes")
+	for mode in [2,3,4,5]:
+		game.prefs.data.coach_hand = 1
+		game.start(mode,0)
+		check(game.world.b.hand<0,"saved coach side for "+World.Drills.NAMES[mode])
+		game._input(Controls.key(KEY_H))
+		check(game.world.b.hand>0 and game.world.a.hand<0,"switch partner independently in "+World.Drills.NAMES[mode])
+	game.start(-1,0)
+	var bout := game.world
 	game._input(Controls.key(KEY_H))
-	check(game.world==other and game.world.b.hand==hand,"hand switch is exclusive to Attack")
+	check(bout==game.world,"hand switch never changes a competition opponent")
 	game.prefs.keys = saved
+	game.prefs.data = previous
 
 func check_masks(game: Main,red: bool,green: bool,label: String) -> void:
 	var player_color := game.overlay.RED if red else Color.BLACK
@@ -321,6 +335,8 @@ func check_tutorial(game: Main) -> void:
 	prefs.keys = Human.new().keys
 	prefs.data.hand = 1
 	prefs.data.grip = 1
+	prefs.data.coach_hand = 0
+	prefs.data.auto_roll = 1
 	prefs.data.auto_center = 1
 	game.home()
 	menu_button(game,"Tutorial")
@@ -364,8 +380,12 @@ func check_tutorial(game: Main) -> void:
 	check(game.tutorial.advanced and game.tutorial.passed.is_empty(),"advanced starts a separate course")
 	game.open_lesson(game.tutorial.lessons.find("Quarte"))
 	var w := game.world
+	check(w.b.hand>0 and w.a.hand<0 and game.human.auto_roll,"coach is independent of the left-handed learner")
 	game._input(Controls.key(KEY_H))
-	check(game.world==w and w.a.hand<0 and w.b.hand<0 and w.a.w.french,"fixed tutorial partner with selected kit")
+	check(game.world!=w and game.world.b.hand<0 and game.world.a.w.french,"switch restarts current lesson with selected kit")
+	game.restart()
+	w = game.world
+	check(w.b.hand<0 and game.tutorial.title=="Quarte" and prefs.data.coach_hand==0,"course override survives retry without changing default")
 	check(not game.human.auto_center and prefs.data.auto_center==1,"hold position only for guided setup")
 	game.pause()
 	game._physics_process(World.DT)
