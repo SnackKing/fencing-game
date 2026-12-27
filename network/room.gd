@@ -21,12 +21,13 @@ var skipping := 0
 var world: World
 var ref: Referee
 var commands: Array[Command] = [Command.new(),Command.new()]
-var received := [0,0]
 var serial := [0,0]
 var clock := 0
 var sounds := 0
 var contact := Contact.new()
 var load_deadline := 0
+var latency := preload("res://network/latency.gd").new()
+var timeline := preload("res://network/timeline.gd").new()
 
 func listen(dedicated := false,local_only := false) -> Error:
 	remote_host = dedicated
@@ -57,7 +58,7 @@ func reject(peer: ENetPacketPeer,message: String) -> void:
 func lobby() -> void:
 	for index in 2:
 		if not players[index] or players[index].get_state()!=ENetPacketPeer.STATE_CONNECTED: continue
-		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0])
+		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0,int(remote_host)])
 		packet.encode_u32(5,token)
 		packet.encode_u32(9,roster)
 		players[index].send(0,packet,Wire.RELIABLE)
@@ -67,6 +68,7 @@ func remove(peer: ENetPacketPeer) -> void:
 	var i := players.find(peer)
 	if i<0: return
 	players[i] = null
+	latency.reset()
 	gear[i] = 255
 	ready = 0
 	if i==1 and not world:
@@ -81,6 +83,7 @@ func remove(peer: ENetPacketPeer) -> void:
 	skipping = 0
 	world = null
 	ref = null
+	timeline = preload("res://network/timeline.gd").new()
 
 func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	if not pending.has(peer): return
@@ -110,13 +113,13 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 
 func begin() -> void:
 	world = Wire.make_world(gear[0],gear[1])
+	timeline.configure(world)
 	ref = Referee.new(randi())
 	loaded = 0
 	clock = 0
 	sounds = 0
 	contact.reset()
 	serial = [0,0]
-	received = [0,0]
 	commands = [Command.new(),Command.new()]
 	load_deadline = Time.get_ticks_msec()+15000
 	for peer in players: peer.send(0,PackedByteArray([Wire.START]),Wire.RELIABLE)
@@ -127,6 +130,9 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		admit(peer,data)
 		return
 	if data.is_empty(): return
+	if data[0]==Wire.PONG:
+		latency.accept(i,data,players)
+		return
 	if data[0]==Wire.LEAVE:
 		remove(peer)
 		peer.peer_disconnect()
@@ -152,17 +158,12 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	if index<=serial[i]: return
 	var c := Wire.read_input(data)
 	if not c: return
-	# Several packets may arrive in one frame. Keep action edges until a
-	# simulation step consumes them, then hold only continuous controls.
-	var last := commands[i]
-	c.initiated = c.initiated or last.initiated
-	c.lunge = c.lunge or last.lunge
-	c.fleche = c.fleche or last.fleche
-	c.bounce_press = c.bounce_press or last.bounce_press
-	if not c.step_press: c.step_press = last.step_press
-	commands[i] = c
+	if ref.phase=="Fence":
+		timeline.submit(i,c,index,clock+1)
+	else:
+		c.merge_edges(commands[i])
+		commands[i] = c
 	serial[i] = index
-	received[i] = clock
 
 func poll() -> void:
 	for event_count in 64:
@@ -182,6 +183,7 @@ func poll() -> void:
 
 func tick() -> void:
 	poll()
+	latency.poll(players,not remote_host)
 	if world and loaded!=3 and Time.get_ticks_msec()>load_deadline:
 		var waiting := players[0 if not (loaded&1) else 1]
 		remove(waiting)
@@ -191,21 +193,20 @@ func tick() -> void:
 
 func simulate() -> void:
 	clock += 1
-	for i in 2:
-		if clock-received[i]==60: commands[i] = Command.new()
-		commands[i].tick = world.tick
 	var previous := ref.sequence
-	if ref.phase=="Fence": ref.wait -= World.DT
+	if ref.phase=="Fence":
+		if not timeline.settle(clock):
+			if clock%4==0: publish(false)
+			return
+		commands = timeline.held
+		ref.wait -= World.DT
+	for c in commands: c.tick = world.tick
 	ref.step(world,commands[0],commands[1])
-	for c in commands:
-		c.initiated = false
-		c.lunge = false
-		c.fleche = false
-		c.bounce_press = false
-		c.step_press = 0
+	for c in commands: c.consume_edges()
 	if previous!=ref.sequence:
 		commands = [Command.new(),Command.new()]
 		skipping = 0
+		if ref.phase=="Fence": timeline.begin(clock,latency.samples)
 	for i in 2:
 		var body := world.a if i==0 else world.b
 		if body.footfall: sounds |= 1<<i
@@ -218,7 +219,11 @@ func simulate() -> void:
 	# Phase transitions are reliable. Ordinary snapshots supersede older
 	# ones, including when the network drops a packet.
 	var transition := previous!=ref.sequence or clock==1
-	if clock%4==0 or transition:
-		var frame := Wire.frame(world,ref,clock,sounds)
-		for peer in players: peer.send(2,frame,Wire.RELIABLE if transition else 0)
-		sounds = 0
+	if clock%4==0 or transition: publish(transition)
+
+func publish(transition: bool) -> void:
+	var preview := timeline.rollback(world,clock) if ref.phase=="Fence" else world
+	for i in 2:
+		var frame := Wire.frame(world,ref,clock,sounds,i,timeline.ack[i],preview)
+		players[i].send(2,frame,Wire.RELIABLE if transition else 0)
+	sounds = 0

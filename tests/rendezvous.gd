@@ -19,6 +19,7 @@ func open() -> bool:
 	for endpoint in relay:
 		if endpoint.bind(0,LOOP)!=OK: return false
 	for player in [host,guest]:
+		player.allow_nearby = false
 		player.internet = Session.Internet.new()
 		player.internet.directory = LOOP
 		player.internet.control_port = control.get_local_port()
@@ -88,7 +89,9 @@ func run(check: Callable,blocked: bool) -> void:
 	guest.join(" "+code+"\n",2)
 	if not check.call(until(func(): return guest.state=="Lobby" and host.gear[1]==2),"join internet game by code"): return
 	check.call(guest.code==code and guest.internet.relayed==blocked and host.internet.relayed==blocked
-			and attempts==(2 if blocked else 1),"use relay only if direct connection fails")
+			and attempts==(3 if blocked else 1),"retry an unanswered direct connection before the relay")
+	check.call(until(func(): return guest.ping_ms>0 and host.ping_ms==guest.ping_ms),
+			"both peers receive the same live ping before Ready")
 	guest.toggle_ready()
 	check.call(until(func(): return host.ready==2) and not host.world,"internet guest cannot start alone")
 	host.toggle_ready()

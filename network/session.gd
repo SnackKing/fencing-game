@@ -3,6 +3,16 @@ const Invite = preload("res://network/invite.gd")
 const Room = preload("res://network/room.gd")
 const Wire = preload("res://network/wire.gd")
 const Internet = preload("res://network/internet.gd")
+const Nearby = preload("res://network/nearby.gd")
+var nearby: Nearby
+var allow_nearby := true
+var ping_ms := -1
+var leg_ms := 0
+var standalone := false
+var last_ping := 0
+var local_deadline := 0
+var prediction := preload("res://network/prediction.gd").new()
+var since_frame := 0
 var internet: Internet
 var attempt := 0
 var server: Room
@@ -35,6 +45,9 @@ func fail(message: String) -> void:
 	revision += 1
 
 func close() -> void:
+	if nearby:
+		nearby.close()
+		nearby = null
 	if socket:
 		if peer and peer.get_state()==ENetPacketPeer.STATE_CONNECTED:
 			peer.send(0,PackedByteArray([Wire.LEAVE]),Wire.RELIABLE)
@@ -51,18 +64,39 @@ func close() -> void:
 		internet = null
 	state = "Idle"
 
-func start_internet(kit: int,other := "") -> void:
+func start_internet(kit: int,other := "",region := 0) -> void:
 	local_gear = kit
 	seat = 0 if other.is_empty() else 1
 	if not internet: internet = Internet.new()
-	internet.start(other)
+	internet.region = region
+	if other and allow_nearby:
+		nearby = Nearby.new()
+		nearby.open(Invite.internet(other,token,region),false)
+		internet.target = other
+	else: internet.start(other)
 	state = "Connecting"
 	revision += 1
 	deadline = Time.get_ticks_msec()+15000
 
 func rendezvous() -> void:
 	# Poll DNS, registration and attempts without blocking the menu.
+	if nearby:
+		var found := nearby.poll(port)
+		if seat==1:
+			if found:
+				port = found.port
+				internet.local_path = true
+				local_deadline = Time.get_ticks_msec()+1500
+				dial(found.ip,local_gear)
+			elif nearby.socket.is_bound(): return
+			else: internet.start(internet.target)
+			nearby = null
+	if internet.local_path:
+		if state=="Connecting" and Time.get_ticks_msec()>local_deadline: retry_online()
+		return
 	internet.tick(server.socket if server else socket,gear[1]!=255)
+	if internet.error or (internet.try_until and Time.get_ticks_msec()>=internet.try_until and not internet.registered):
+		if internet.next_region(): return
 	if internet.error:
 		fail(internet.error)
 		return
@@ -84,6 +118,28 @@ func rendezvous() -> void:
 		attempt = internet.attempt
 		port = internet.route_port
 		dial(internet.route_ip,local_gear,internet.local_port)
+
+func retry_online() -> void:
+	if socket: socket.destroy()
+	socket = null
+	peer = null
+	internet.local_path = false
+	internet.start(internet.target)
+	deadline = Time.get_ticks_msec()+15000
+
+func path_name() -> String:
+	if not internet: return "Server" if standalone else "LAN"
+	if internet.local_path: return "Local P2P"
+	return "Relay" if internet.relayed else "Direct P2P"
+
+func quality_text() -> String:
+	var value := "%d ms"%ping_ms if ping_ms>=0 else "Measuring…"
+	return path_name()+"   ·   "+value
+
+func quality_color() -> Color:
+	if ping_ms<0: return Color("adbed1")
+	if ping_ms>=100: return Color("ff9588")
+	return Color("ffd58a") if ping_ms>=60 else Color("56efbc")
 
 func host(ip: String,kit: int,dedicated := false,local_only := false) -> void:
 	address = ip.strip_edges()
@@ -107,7 +163,7 @@ func join(value: String,kit: int) -> void:
 	seat = 1
 	token = invite.room
 	if invite.has("oid"):
-		start_internet(kit,invite.oid)
+		start_internet(kit,invite.oid,invite.get("region",0))
 		return
 	address = invite.ip
 	port = invite.port
@@ -143,25 +199,46 @@ func skip_break() -> void:
 func send_input(c: Wire.Command) -> void:
 	if state!="Playing" or ref.phase not in ["Ready","Fence"]: return
 	counter += 1
+	if ref.phase=="Fence": prediction.predict(c,counter)
 	var edge := c.initiated or c.lunge or c.fleche or c.step_press!=0 or c.bounce_press
 	if counter%2 and not edge: return
-	peer.send(1,Wire.input(c,ref.sequence,counter),Wire.RELIABLE if edge else 0)
+	var at := frame+since_frame+roundi(leg_ms*.0005/Wire.World.DT)
+	peer.send(1,Wire.input(c,ref.sequence,counter,at),Wire.RELIABLE if edge else 0)
 	socket.flush()
 
 func receive(data: PackedByteArray) -> void:
 	if data.is_empty(): return
 	match data[0]:
+		Wire.PING:
+			if data.size()!=5 or not peer: return
+			data[0] = Wire.PONG
+			peer.send(1,data,0)
+		Wire.LATENCY:
+			if data.size()!=5: return
+			ping_ms = data.decode_u16(1)+data.decode_u16(3)
+			leg_ms = data.decode_u16(1+seat*2)
+			last_ping = Time.get_ticks_msec()
 		Wire.ERROR:
 			if state!="Finished": fail(data.slice(1,161).get_string_from_utf8())
 		Wire.LOBBY:
-			if state not in ["Connecting","Lobby"] or data.size()!=13 or data[1]!=seat: return
+			if state not in ["Connecting","Lobby"] or data.size()!=14 or data[1]!=seat: return
 			if data[2]>3 or (data[3]>3 and data[3]!=255): return
 			gear = [data[2],data[3]]
+			if gear[1]==255: ping_ms = -1
 			ready = data[4]
 			token = data.decode_u32(5)
 			roster = data.decode_u32(9)
+			standalone = bool(data[13])
 			if internet:
-				code = Invite.internet(internet.oid if seat==0 else internet.target,token)
+				code = Invite.internet(internet.oid if seat==0 else internet.target,token,internet.region)
+				if server and allow_nearby and not nearby:
+					nearby = Nearby.new()
+					nearby.open(code,true)
+				if server:
+					internet.local_path = false
+					if server.players[1]:
+						var ip := server.players[1].get_remote_address()
+						internet.local_path = allow_nearby and not Internet.public_address(ip)
 			else:
 				code = Invite.encode(address,port,token)
 			state = "Lobby"
@@ -169,6 +246,7 @@ func receive(data: PackedByteArray) -> void:
 		Wire.START:
 			if state!="Lobby" or ready!=3 or gear[1]==255: return
 			world = Wire.make_world(gear[0],gear[1])
+			prediction.setup(world,seat)
 			ref = Wire.Referee.new()
 			state = "Playing"
 			deadline = Time.get_ticks_msec()+16000
@@ -176,7 +254,11 @@ func receive(data: PackedByteArray) -> void:
 			peer.send(0,PackedByteArray([Wire.LOADED]),Wire.RELIABLE)
 		Wire.FRAME:
 			if state!="Playing" or data.size()<5 or data.decode_u32(1)<=frame: return
-			if not Wire.apply(data,world,ref): return
+			if not Wire.apply(data,world,ref,seat): return
+			since_frame = 0
+			if ref.phase=="Fence":
+				prediction.reconcile(data.decode_u32(data.size()-Wire.Resume.BYTES))
+			else: prediction.clear()
 			frame = data.decode_u32(1)
 			events |= data[29]
 			deadline = Time.get_ticks_msec()+6000
@@ -186,6 +268,8 @@ func receive(data: PackedByteArray) -> void:
 				revision += 1
 
 func tick() -> void:
+	since_frame += 1
+	if ping_ms>=0 and Time.get_ticks_msec()-last_ping>3500: ping_ms = -1
 	if internet and state in ["Connecting","Lobby"]:
 		rendezvous()
 	if state in ["Connecting","Playing"] and Time.get_ticks_msec()>deadline:
@@ -200,11 +284,16 @@ func tick() -> void:
 		match event[0]:
 			ENetConnection.EVENT_NONE: break
 			ENetConnection.EVENT_CONNECT:
-				if internet: internet.fallback_at = 0
+				if internet:
+					internet.fallback_at = 0
+					internet.retry_at = 0
 				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
 				if state=="Finished": return
+				if state=="Connecting" and internet and internet.local_path:
+					retry_online()
+					return
 				if state=="Connecting" and internet and seat==1 and not internet.relayed:
 					# Some routers explicitly reject a direct attempt before its timer expires.
 					socket.destroy()

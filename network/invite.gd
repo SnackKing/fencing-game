@@ -45,22 +45,24 @@ static func valid_id(value: String) -> bool:
 
 # Only the public rendezvous ID goes into the invitation. The separate
 # room value is checked by the fencing server, even after a relay connects.
-static func internet(oid: String,room: int) -> String:
-	if not valid_id(oid) or room<=0 or room>0xffffffff: return ""
-	var raw := oid+"."+digits(room)
+static func internet(oid: String,room: int,region := 0) -> String:
+	if not valid_id(oid) or room<=0 or room>0xffffffff or region<0 or region>=32: return ""
+	var raw := oid+"."+digits(room)+(DIGITS[region] if region else "")
 	return raw+DIGITS[raw.hash() % 32]
 
 static func decode(code: String) -> Dictionary:
 	code = code.strip_edges()
 	if code.contains("."):
-		if code.length()!=30 or code[21]!=".": return {}
+		if code.length() not in [30,31] or code[21]!=".": return {}
 		var oid := code.left(21)
 		var token := 0
 		for c in code.substr(22,7):
 			var digit := DIGITS.find(c)
 			if digit<0: return {}
 			token = (token<<5)+digit
-		if internet(oid,token)!=code: return {}
+		var region := DIGITS.find(code[29]) if code.length()==31 else 0
+		if internet(oid,token,region)!=code: return {}
+		if region: return {"oid":oid,"room":token,"region":region}
 		return {"oid":oid,"room":token}
 	var raw := code.to_upper().replace(" ","").replace("-","").strip_edges()
 	if raw.length()!=16: return {}

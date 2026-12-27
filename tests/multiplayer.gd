@@ -168,6 +168,7 @@ func play(server: bool) -> void:
 
 func _initialize() -> void:
 	codec()
+	preload("res://tests/netcode.gd").new().run(check)
 	for blocked in [false,true]:
 		var directory := preload("res://tests/rendezvous.gd").new()
 		directory.run(check,blocked)

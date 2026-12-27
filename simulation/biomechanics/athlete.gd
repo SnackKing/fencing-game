@@ -352,7 +352,6 @@ func step(c: Command,dt: float) -> void:
 		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,pole,cfg.upper_arm,cfg.forearm),"hand":w.palm}
 	velocity = (center-before)/dt
 	balance.solve(self,dt)
-	targets = []
 	for i in [1,-1]:
 		var key := "f" if i==1 else "b"
 		var hip := pelvis+hips*float(i)
@@ -373,11 +372,17 @@ func step(c: Command,dt: float) -> void:
 		joints[key+"knee"] = knee
 		joints[key+"ankle"] = ankle
 		joints[key+"toe"] = toe
-		targets.append([hip,knee,0.09])
-		targets.append([knee,ankle,0.065])
-		targets.append([ankle,toe,0.055])
+	build_targets()
+	var effort := velocity.length()*0.36+maxf(0,w.extension-0.65)*2.4+w.omega.length()*0.08
+	load_state.step(dt,effort)
+
+# The same capsule layout is used for predicted contacts with a received pose.
+func build_targets() -> void:
+	targets = []
+	for key in ["f","b"]:
+		targets.append([joints[key+"hip"],joints[key+"knee"],0.09])
+		targets.append([joints[key+"knee"],joints[key+"ankle"],0.065])
+		targets.append([joints[key+"ankle"],joints[key+"toe"],0.055])
 	for part in [["hip","chest",0.175],["free","shoulder",0.111],["mask","mask",0.142],["shoulder","elbow",0.068],["elbow","hand",0.052],["free","off_elbow",0.068],["off_elbow","off",0.05],["hand","hand",0.061]]:
 		targets.append([joints[part[0]],joints[part[1]],part[2]])
 	targets.append([joints.off,joints.fingers,.033])
-	var effort := velocity.length()*0.36+maxf(0,w.extension-0.65)*2.4+w.omega.length()*0.08
-	load_state.step(dt,effort)

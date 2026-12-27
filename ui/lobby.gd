@@ -120,9 +120,17 @@ func room(m,s: Session) -> void:
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(s.code)
 		copy.text = "Copied")
-	if s.internet:
-		if s.gear[1]==255: note(m,"Copy this case-sensitive code and share it privately.")
-		else: note(m,"Internet   ·   Relay connection" if s.internet.relayed else "Internet   ·   Direct connection",MINT)
+	if s.gear[1]!=255:
+		var status := note(m,s.quality_text(),s.quality_color())
+		var timer := Timer.new()
+		timer.wait_time = .5
+		timer.autostart = true
+		timer.timeout.connect(func():
+			status.text = s.quality_text()
+			status.add_theme_color_override("font_color",s.quality_color()))
+		status.add_child(timer)
+	elif s.internet:
+		note(m,"Copy this case-sensitive code and share it privately.")
 	else:
 		note(m,"Share privately. This code includes the host address." if s.seat==0 else "Connected to the host.")
 	m.spacer(18)

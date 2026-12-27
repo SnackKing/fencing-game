@@ -5,13 +5,14 @@ const Command = preload("res://controllers/command.gd")
 const Human = preload("res://input/human.gd")
 const World = preload("res://simulation/world.gd")
 const Referee = preload("res://referee/director.gd")
-const VERSION := 1
-enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP }
+const Resume = preload("res://network/resume_state.gd")
+const VERSION := 2
+enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY }
 const PHASES := ["Salute","Guard","Ready","Fence","Halt","Decision","Walk","Break","Final salute","Finished"]
 const JOINTS := ["hip","chest","head","shoulder","elbow","hand","mask","free","off","off_elbow",
 		"fingers","fhip","fknee","fankle","ftoe","bhip","bknee","bankle","btoe"]
 const RELIABLE := ENetPacketPeer.FLAG_RELIABLE
-const INPUT_BYTES := 1+4+4+2+14*4
+const INPUT_BYTES := 1+4+4+2+14*4+4
 const SPANS := 24
 const BODY_BYTES := (19+SPANS+1+4+1)*6+8*2
 
@@ -28,7 +29,7 @@ static func vote(roster: int,value: bool) -> PackedByteArray:
 	data.encode_u32(2,roster)
 	return data
 
-static func input(c: Command,seq: int,serial: int) -> PackedByteArray:
+static func input(c: Command,seq: int,serial: int,at := 0) -> PackedByteArray:
 	var buf := StreamPeerBuffer.new()
 	buf.put_u8(INPUT)
 	buf.put_u32(seq)
@@ -39,6 +40,7 @@ static func input(c: Command,seq: int,serial: int) -> PackedByteArray:
 	for f in [c.aim.x,c.aim.y,c.hand.x,c.hand.y,c.wrist.x,c.wrist.y,c.roll,c.extension,c.speed,
 			c.move.x,c.move.y,c.length,c.depth,c.lean]:
 		buf.put_float(f)
+	buf.put_u32(at)
 	return buf.data_array
 
 static func read_input(data: PackedByteArray) -> Command:
@@ -67,6 +69,7 @@ static func read_input(data: PackedByteArray) -> Command:
 	c.length = buf.get_float()
 	c.depth = buf.get_float()
 	c.lean = buf.get_float()
+	c.tick = buf.get_u32()
 	if not c.aim.is_finite() or not c.hand.is_finite() or not c.wrist.is_finite() or not c.move.is_finite(): return null
 	for f in [c.roll,c.extension,c.speed,c.length,c.depth,c.lean]:
 		if not is_finite(f): return null
@@ -131,7 +134,7 @@ static func get_body(buf: StreamPeerBuffer,body: World.Athlete) -> void:
 	body.front = body.joints.fankle
 	body.rear = body.joints.bankle
 
-static func frame(w: World,ref: Referee,serial: int,sounds: int) -> PackedByteArray:
+static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack := 0,preview: World = null) -> PackedByteArray:
 	var r := ref.rules
 	var buf := StreamPeerBuffer.new()
 	buf.put_u8(FRAME)
@@ -148,16 +151,19 @@ static func frame(w: World,ref: Referee,serial: int,sounds: int) -> PackedByteAr
 		var bytes: PackedByteArray = label.to_utf8_buffer().slice(0,128)
 		buf.put_u8(bytes.size())
 		buf.put_data(bytes)
-	put_body(buf,w.a)
-	put_body(buf,w.b)
+	put_body(buf,preview.a if preview and seat==1 else w.a)
+	put_body(buf,preview.b if preview and seat==0 else w.b)
+	if seat>=0 and ref.phase=="Fence": Resume.write(buf,w.a if seat==0 else w.b,ack)
 	return buf.data_array
 
-static func apply(data: PackedByteArray,w: World,ref: Referee) -> bool:
+static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1) -> bool:
 	if data.size()<32+2*BODY_BYTES or data[0]!=FRAME or data[13]>=PHASES.size(): return false
 	var first := int(data[30])
 	if first>128 or 31+first>=data.size(): return false
 	var other := int(data[31+first])
-	if other>128 or data.size()!=32+first+other+2*BODY_BYTES: return false
+	var resume: bool = seat>=0 and PHASES[data[13]]=="Fence"
+	if other>128 or data.size()!=32+first+other+2*BODY_BYTES+(Resume.BYTES if resume else 0): return false
+	if resume and not Resume.valid(data): return false
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
 	buf.seek(5)
@@ -179,4 +185,5 @@ static func apply(data: PackedByteArray,w: World,ref: Referee) -> bool:
 	ref.reason = buf.get_utf8_string(buf.get_u8())
 	get_body(buf,w.a)
 	get_body(buf,w.b)
+	if resume: Resume.read(buf,w.a if seat==0 else w.b)
 	return true

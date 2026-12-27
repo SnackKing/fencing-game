@@ -22,6 +22,43 @@ var fleche := false
 var duck := false
 var lean := 0.0
 
+func copy():
+	var out = get_script().new()
+	out.tick = tick
+	out.initiated = initiated
+	out.aim = aim
+	out.hand = hand
+	out.wrist = wrist
+	out.roll = roll
+	out.extension = extension
+	out.speed = speed
+	out.move = move
+	out.step_press = step_press
+	out.explosive = explosive
+	out.bounce = bounce
+	out.bounce_press = bounce_press
+	out.length = length
+	out.lunge = lunge
+	out.depth = depth
+	out.fleche = fleche
+	out.duck = duck
+	out.lean = lean
+	return out
+
+func consume_edges() -> void:
+	initiated = false
+	lunge = false
+	fleche = false
+	step_press = 0
+	bounce_press = false
+
+func merge_edges(last) -> void:
+	initiated = initiated or last.initiated
+	lunge = lunge or last.lunge
+	fleche = fleche or last.fleche
+	bounce_press = bounce_press or last.bounce_press
+	if not step_press: step_press = last.step_press
+
 func state() -> Dictionary:
 	var result := {}
 	for property in get_property_list():

@@ -33,6 +33,9 @@ func _draw() -> void:
 		TutorialView.draw(self,app.tutorial,coach_keys)
 		return
 	if mode<0:
+		if app.online:
+			panel(1570,36,300,46)
+			text_at(Vector2(1570,67),app.online.quality_text(),21,app.online.quality_color(),300)
 		var ref = app.ref
 		var r = ref.rules
 		panel(681,34,558,98)

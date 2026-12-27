@@ -64,7 +64,7 @@ func drag(h: Human,travel: Vector2) -> void:
 	motion.screen_relative = travel*Vector2(1,-1)/.0014
 	h.event(motion)
 
-func advance(w: World,h: Human,line: Line,i: int,defend: bool) -> void:
+func advance(w: World,h: Human,line: Line,i: int,defend: bool) -> Array:
 	var flip := Vector2(w.a.hand,1.)
 	var roll := KEY_Q if line.roll_ticks<0 else KEY_E
 	if i==4:
@@ -92,7 +92,9 @@ func advance(w: World,h: Human,line: Line,i: int,defend: bool) -> void:
 	# short-arm preparation so the blades clear during the approach.
 	if w.drills.time<=1.: incoming.extension = .18
 	if i==122: incoming.move.y = 1.
-	w.step(h.sample(i,w.a.w.extension),incoming)
+	var own := h.sample(i,w.a.w.extension)
+	w.step(own,incoming)
+	return [own,incoming]
 
 # Read the solved guard, forearm and tip at the time the unopposed attack
 # would land. A commanded pose alone cannot satisfy this check.

@@ -33,17 +33,21 @@ Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a fas
 1. Use the same game version. Your hand and grip come from **Settings**.
 2. Open **Multiplayer → Create lobby**. Click **Copy** and send the code privately to your opponent.
 3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
-4. Check the two fencers and click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
+4. Check the fencers and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
 
 Internet is the default. Neither player enters an IP address, forwards ports, creates an account or installs a separate networking tool.
 
 | Host connection | How it works |
 | --- | --- |
-| **Internet** | The game tries a direct connection first and switches to a relay automatically if needed. The lobby shows which path connected. |
+| **Internet** | The game checks for **Local P2P** on a shared network, tries **Direct P2P** across the internet, then uses **Relay** if needed. |
 | **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
 | **Server** | Optional for clubs running a dedicated Project Épée server. The host enters its IPv4 address. |
 
-Internet play uses [Fox’s Sake Studio’s public noray prototype service](https://foxssake.github.io/netfox/latest/hosting/). Availability and latency can vary. A network that blocks outbound UDP can still prevent play. Share codes only with trusted players. Internet codes omit IP addresses, but the service sees both endpoints and can share them with the other player for a direct connection. Relayed game packets pass through that service. Traffic is unencrypted. LAN and dedicated server codes include the listening address. Closing a lobby ends its invitation.
+The lobby and the upper right of the bout show the connection and round-trip time. Lower is better. The display turns amber at 60 ms and red at 100 ms. Your own blade and footwork respond locally while the host confirms contact and points. At high ping you can still see position corrections and delayed lights.
+
+Internet play uses [Fox’s Sake Studio’s public noray prototype service](https://foxssake.github.io/netfox/latest/hosting/) to create codes and provide relay fallback. Direct play sends game packets between players. Only one public service is configured in this build. [Regional routing](docs/TECHNICAL_DESIGN.md#regional-routing) is available to operators with additional servers. Availability and latency can vary. A network that blocks outbound UDP can still prevent play.
+
+Share codes only with trusted players. Internet codes omit IP addresses. Joining checks the local network using a challenge derived from the invitation. The directory sees registered endpoints and can share them with the other player for a direct connection. Relayed game packets pass through that service. Traffic is unencrypted. LAN and dedicated server codes include the listening address. Closing a lobby ends its invitation.
 
 ### Run your own server
 

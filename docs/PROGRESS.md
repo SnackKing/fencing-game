@@ -171,3 +171,13 @@ Two game windows on the same Mac agreed on touches by either fencer. A complete 
 Internet is now the default connection. The host creates a lobby and copies the code. The guest can paste and join in one click. Both still confirm Ready. The game handles the direct connection attempt and relay fallback without public IP entry, port forwarding or account setup. LAN and the optional standalone server remain available.
 
 Passed the standalone 1,707 checks and the full suite with 1,707 checks, 144 opposition cases, 1,478 integration assertions and 68 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. At 24 spans the benchmark measured 32 µs median and 223 µs p99. Both exported Mac windows showed the same 0–1 result over the actual public relay. Verified both local archives and the Mac signature after extraction. See TESTING.md for the 253 ms relay measurement and the limits of single-machine testing. The third-party service is a prototype dependency.
+
+## 2026-12-27 · Responsive multiplayer
+
+Internet invitations now prefer a matching peer on the local network, retry direct internet connections and retain automatic relay fallback. Both fencers can see the route and ping before Ready and during the bout. Added automatic regional selection for builds with multiple approved endpoints. Only the original public prototype service is configured. No new hosting was purchased or deployed.
+
+Each client predicts its own footwork, arm and blade locally, then reconciles with the host's acknowledged physical state. The host replays late commands within a bounded interval and confirms points once. Both players need the updated build. See the [network design](TECHNICAL_DESIGN.md#prediction-and-touch-decisions) and [test results](TESTING.md#2026-12-27--multiplayer-latency-and-correction).
+
+The standalone physics runner passed 1,707 checks. The final full suite passed 1,707 checks, 144 opposition cases, 1,478 integration assertions and 96 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. The 24-span benchmark measured 31 µs median and 199 µs p99. A 50 ms delayed quarte matched the on-time simulation. A simulated 250 ms round trip with periodic packet drops produced the same confirmed point on the host and guest.
+
+Two Mac game windows agreed on 0–1 over local P2P. A separate public relay test measured 248 ms and both sides agreed on the touch. A standalone loopback match reached 0–15. Verified the Mac signature and both local packages. Direct traversal between separate households, Windows play and real multi-region routing remain untested.

@@ -191,3 +191,13 @@ Bind readiness to the current guest. A departure clears both votes, and a delaye
 Make Internet the default. Remove the public address field and the direct-host port forwarding workflow. Use the [public noray prototype instance](https://foxssake.github.io/netfox/latest/hosting/) for rendezvous and fallback. Try a direct connection first to minimize input delay. Reuse the same ENet packet protocol through the relay when the direct attempt fails. Neither player has to operate a server or change router settings. Keep the LAN and privately managed server options independent of this service.
 
 Use a separate case-sensitive invitation format so guests can join without selecting a network type. The clipboard is read only when the guest clicks Paste and join. Keep the registration secret out of the invitation. A public relay can add noticeable latency, and control or UDP filtering can still prevent connections. A production deployment needs managed infrastructure with regional coverage and monitoring.
+
+## 2026-12-27 · Direct connections, prediction and referee timing
+
+Keep the invitation and both Ready votes. Prefer a verified local peer, then try direct UDP in both directions, then fall back to a relay. A local challenge lets two computers with the same public address avoid a relay even if their router cannot loop traffic back to them. Keep offline LAN available when there is no directory. Show the actual connection type and measured round-trip time before Ready and throughout play.
+
+Keep hosting costs at zero for the prototype. Direct peers carry their own game traffic. Internet invitations still need rendezvous and some routers still require forwarding via a relay. Select among an operator's known sites at lobby creation and encode a stable site index in the invitation. Only the existing prototype service is configured. No paid region was provisioned.
+
+Use protocol version 2. Predict local movement, arm drive and blade contact with the existing physical solvers. Restore the last confirmed state and replay outstanding commands on each update. Bound this history to 80 ticks. This can correct a visual prediction when an opponent acts unexpectedly. Both clients must run compatible builds.
+
+The host can recompute both blades and bodies during a short pending interval. Limit each player's input age using measured latency and cap the interval at 100 ms. Score and play effects only after the relevant inputs settle. Keep the existing double-touch interval in simulation time. This trades some confirmation latency for a chance to register a late parry. The history limits and ping colors are engineering estimates.

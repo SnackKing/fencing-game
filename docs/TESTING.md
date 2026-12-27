@@ -253,3 +253,19 @@ The network suite now includes a loopback-only TCP and UDP fixture in tests/rend
 Separately tested two Godot clients using the public noray service. Both registered and fell back to the relay. The guest measured 253 ms round-trip time and both received the guest’s touch at 0–1. In two muted, unfocused 1280 × 720 Metal windows running the Mac export, opened Multiplayer with Internet already selected, created a lobby with no address field, rejected a mistyped code and joined with a valid one. The guest window showed a relay connection and the host's Ready vote. Both showed 0–1 and a green light on frame 1,352. The test used a temporary file to pass the code between windows, leaving the system clipboard untouched.
 
 Both processes ran on one Mac and the relay traffic crossed the internet. Direct traversal between different home networks, arbitrary router behavior, long-session service availability and Windows gameplay remain unverified. The public service is for prototyping. The observed round trip is one measurement and depends on location and route.
+
+## 2026-12-27 · Multiplayer latency and correction
+
+Run `tools/godot --headless --script tests/multiplayer.gd` for the network suite. All 96 checks passed. The automated suite uses loopback and simulated delivery. It never needs a public service. The new cases include the following.
+
+- Two regional probes reach a local TCP listener. Injected timings verify region selection and a failed candidate is removed before sharing a code. Invitations select the same region on the guest. A mismatched local discovery challenge gets no reply.
+- The rendezvous fixture exercises both direct sockets and a silent destination that requires a retry and relay fallback. Both peers have the same measured ping before voting.
+- Both seats move their own weapon and start a step on the first local input. A corrected checkpoint changes the gait, discards acknowledged samples and replays the rest. A malformed checkpoint is rejected. A stalled connection cannot extend the prediction history indefinitely.
+- In a left-on-left pistol-grip quarte, the defender's input arrived 12 ticks (50 ms) late. The host's settled opponent tip matched the on-time simulation at every tick, with a maximum position difference of 0 m, 50 ticks of pressure and no incoming touch. This comparison uses the same recorded commands in both simulations.
+- With 125 ms of simulated delay each way, the test drops every thirteenth regular input and every eleventh ordinary snapshot. The guest stays under the 80-tick history bound, the referee confirms 0–1 and the halt clears speculative movement.
+
+In two muted, unfocused 1280 × 720 Metal windows using the exported Mac game data, the normal Internet menu created a real invitation and the guest found the host locally. The lobby showed Local P2P and 1 ms before both Ready votes. Both windows received 0–1 and a green light on frame 1,237 with a 9 ms reading. Both processes ran on the same Mac. These readings include application polling and do not measure direct latency between homes.
+
+With local discovery disabled in a separate test, two clients on the same Mac connected through the public relay and agreed on 0–1. The display reported 248 ms round trip. A full standalone loopback bout reached 0–15 and released both seats. Both ZIP files passed integrity checks. The extracted Mac app matched the staged app and passed signature verification.
+
+Unverified areas include direct traversal across two home routers, real geographic region selection, Windows gameplay, sustained relay capacity and competitive play under variable internet conditions. Only one public prototype service is active. Use two different home connections and record connection type, ping, visible corrections and both scoring lights to qualify a release.
