@@ -185,3 +185,9 @@ Keep the solo game offline. Use one simulation and referee per two-player room s
 Encode the IPv4 endpoint, port offset, random 32-bit room value and typo check in the 16-character invitation. This avoids a central directory and lets LAN players fence offline. The code discloses the server address. Direct internet hosting requires inbound UDP connectivity. A standalone host can run the same simulation for two outbound clients. This is a private game for trusted players. No public service was provisioned.
 
 Bind readiness to the current guest. A departure clears both votes, and a delayed vote from a previous pairing cannot start a bout. The clock continues if a player opens the menu. Both players must agree to skip a break. Keep instant replay and the last-bout recording in solo play so neither client pauses the other.
+
+## 2026-12-27 · Automatic internet lobbies
+
+Make Internet the default. Remove the public address field and the direct-host port forwarding workflow. Use the [public noray prototype instance](https://foxssake.github.io/netfox/latest/hosting/) for rendezvous and fallback. Try a direct connection first to minimize input delay. Reuse the same ENet packet protocol through the relay when the direct attempt fails. Neither player has to operate a server or change router settings. Keep the LAN and privately managed server options independent of this service.
+
+Use a separate case-sensitive invitation format so guests can join without selecting a network type. The clipboard is read only when the guest clicks Paste and join. Keep the registration secret out of the invitation. A public relay can add noticeable latency, and control or UDP filtering can still prevent connections. A production deployment needs managed infrastructure with regional coverage and monitoring.

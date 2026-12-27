@@ -2,6 +2,9 @@ extends RefCounted
 const Invite = preload("res://network/invite.gd")
 const Room = preload("res://network/room.gd")
 const Wire = preload("res://network/wire.gd")
+const Internet = preload("res://network/internet.gd")
+var internet: Internet
+var attempt := 0
 var server: Room
 var socket: ENetConnection
 var peer: ENetPacketPeer
@@ -43,7 +46,44 @@ func close() -> void:
 	if server:
 		server.close()
 		server = null
+	if internet:
+		internet.close()
+		internet = null
 	state = "Idle"
+
+func start_internet(kit: int,other := "") -> void:
+	local_gear = kit
+	seat = 0 if other.is_empty() else 1
+	if not internet: internet = Internet.new()
+	internet.start(other)
+	state = "Connecting"
+	revision += 1
+	deadline = Time.get_ticks_msec()+15000
+
+func rendezvous() -> void:
+	# Poll DNS, registration and attempts without blocking the menu.
+	internet.tick(server.socket if server else socket,gear[1]!=255)
+	if internet.error:
+		fail(internet.error)
+		return
+	if not internet.registered: return
+	if seat==0 and not server:
+		server = Room.new()
+		server.port = internet.local_port
+		if server.listen()!=OK:
+			fail("Couldn’t open a lobby. Please try again.")
+			return
+		port = server.port
+		dial("127.0.0.1",local_gear)
+	elif seat==1 and state=="Connecting" and internet.attempt!=attempt:
+		# Retire an unanswered direct connection before trying the relay.
+		if socket:
+			socket.destroy()
+			socket = null
+			peer = null
+		attempt = internet.attempt
+		port = internet.route_port
+		dial(internet.route_ip,local_gear,internet.local_port)
 
 func host(ip: String,kit: int,dedicated := false,local_only := false) -> void:
 	address = ip.strip_edges()
@@ -62,18 +102,22 @@ func host(ip: String,kit: int,dedicated := false,local_only := false) -> void:
 func join(value: String,kit: int) -> void:
 	var invite := Invite.decode(value)
 	if invite.is_empty():
-		fail("Check the 16 characters of your lobby code.")
+		fail("Check the lobby code and try again.")
 		return
 	seat = 1
+	token = invite.room
+	if invite.has("oid"):
+		start_internet(kit,invite.oid)
+		return
 	address = invite.ip
 	port = invite.port
-	token = invite.room
 	dial(address,kit)
 
-func dial(ip: String,kit: int) -> void:
+func dial(ip: String,kit: int,bind_port := 0) -> void:
 	local_gear = kit
 	socket = ENetConnection.new()
-	if socket.create_host(1,3)!=OK:
+	var err := socket.create_host_bound("*",bind_port,1,3) if bind_port else socket.create_host(1,3)
+	if err!=OK:
 		socket = null
 		fail("Could not open a network connection.")
 		return
@@ -116,7 +160,10 @@ func receive(data: PackedByteArray) -> void:
 			ready = data[4]
 			token = data.decode_u32(5)
 			roster = data.decode_u32(9)
-			code = Invite.encode(address,port,token)
+			if internet:
+				code = Invite.internet(internet.oid if seat==0 else internet.target,token)
+			else:
+				code = Invite.encode(address,port,token)
 			state = "Lobby"
 			revision += 1
 		Wire.START:
@@ -139,6 +186,13 @@ func receive(data: PackedByteArray) -> void:
 				revision += 1
 
 func tick() -> void:
+	if internet and state in ["Connecting","Lobby"]:
+		rendezvous()
+	if state in ["Connecting","Playing"] and Time.get_ticks_msec()>deadline:
+		if state=="Playing": fail("Connection to the bout was lost.")
+		elif internet: fail(Internet.NO_LOBBY if seat==1 else Internet.UNAVAILABLE)
+		else: fail("No response. Check the lobby code and connection.")
+		return
 	if server: server.tick()
 	if not socket: return
 	for count in 48:
@@ -146,12 +200,18 @@ func tick() -> void:
 		match event[0]:
 			ENetConnection.EVENT_NONE: break
 			ENetConnection.EVENT_CONNECT:
+				if internet: internet.fallback_at = 0
 				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
 				if state=="Finished": return
-				fail("Connection lost. Check the host and UDP port %d."%port)
+				if state=="Connecting" and internet and seat==1 and not internet.relayed:
+					# Some routers explicitly reject a direct attempt before its timer expires.
+					socket.destroy()
+					socket = null
+					peer = null
+					internet.request_relay()
+					return
+				fail("Connection lost. Check that the host is still online.")
 		if not socket: return
 	socket.flush()
-	if state in ["Connecting","Playing"] and Time.get_ticks_msec()>deadline:
-		fail("No response. Check the code and UDP port %d."%port)

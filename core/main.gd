@@ -134,12 +134,13 @@ func multiplayer_menu(message := "") -> void:
 	menu.network_error = message
 	menu.show_page("Multiplayer")
 
-func connect_lobby(create: bool,value: String,dedicated := false) -> void:
+func connect_lobby(create: bool,value: String,dedicated := false,via_internet := false) -> void:
 	if online: return
 	online = Session.new()
 	network_revision = -1
 	var kit := int(prefs.data.hand)+2*int(prefs.data.grip)
-	if create: online.host(value,kit,dedicated)
+	if create and via_internet: online.start_internet(kit)
+	elif create: online.host(value,kit,dedicated)
 	else: online.join(value,kit)
 	menu.show_page("Lobby")
 

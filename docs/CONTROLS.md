@@ -2,7 +2,9 @@
 
 ## Multiplayer
 
-Open **Multiplayer** and [create or join a lobby](../README.md#fence-a-friend). Both players must be present before either can click **Ready**. If the guest leaves, the host must confirm again with the next guest. Each player uses their own bindings, hand and grip. Red is the host and green is the guest. Look for **YOU** on the scoreboard.
+Open **Multiplayer → Create lobby → Copy** and send your friend the code. They copy it and choose **Multiplayer → Join lobby → Paste and join**. Internet play connects automatically. See the [connection options](../README.md#fence-a-friend) for offline LAN play.
+
+Both players must be present before either can click **Ready**. If the guest leaves, the host must confirm again with the next guest. Each player uses their own bindings, hand and grip. Red is the host and green is the guest. Look for **YOU** on the scoreboard.
 
 The usual fencing controls apply. **Esc** frees the mouse and opens **Resume** and **Leave bout**. The shared clock continues while this menu is open or the window is in the background. Leaving during the bout ends it for both players. During a period break both fencers can press **Enter** to skip together. Instant replay and local bout recording are available in solo bouts only.
 

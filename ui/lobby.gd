@@ -3,7 +3,8 @@ const Invite = preload("res://network/invite.gd")
 const Session = preload("res://network/session.gd")
 const MINT := Color("56efbc")
 const MUTED := Color("adbed1")
-var route := 0
+enum { INTERNET, LAN, SERVER }
+var route := INTERNET
 var addresses := ["","",""]
 
 func field(m,placeholder: String) -> LineEdit:
@@ -15,7 +16,7 @@ func field(m,placeholder: String) -> LineEdit:
 	input.add_theme_color_override("font_placeholder_color",MUTED)
 	input.add_theme_stylebox_override("normal",m.style(Color("0b1d32")))
 	input.add_theme_stylebox_override("focus",m.style(Color("112c49"),true))
-	input.max_length = 30
+	input.max_length = 64
 	input.clear_button_enabled = true
 	m.column.add_child(input)
 	return input
@@ -30,9 +31,10 @@ func draw(m,page: String) -> void:
 		"Multiplayer": options(m)
 		"Join":
 			m.label(m.column,"ENTER THE HOST’S CODE",19,m.ICE)
-			var input := field(m,"XXXX-XXXX-XXXX-XXXX")
+			var input := field(m,"Enter lobby code")
+			input.add_theme_font_size_override("font_size",23)
 			input.grab_focus.call_deferred()
-			var warning := note(m,"Check the 16 characters of your lobby code.",Color("ffb89c"))
+			var warning := note(m,"Check the code, including upper and lower case.",Color("ffb89c"))
 			warning.hide()
 			var submit := func():
 				if Invite.decode(input.text).is_empty():
@@ -43,7 +45,14 @@ func draw(m,page: String) -> void:
 			input.text_submitted.connect(func(_text): submit.call())
 			input.text_changed.connect(func(_text): warning.hide())
 			m.button(m.column,"Join lobby",submit)
-			note(m,"Paste the full code from someone you trust. It includes the address of the game server.")
+			m.button(m.column,"Paste and join",func():
+				var value := DisplayServer.clipboard_get().strip_edges()
+				if value.length()>input.max_length or Invite.decode(value).is_empty():
+					warning.show()
+					return
+				input.text = value
+				submit.call(),55)
+			note(m,"Use a code from someone you trust. The game connects automatically.")
 			m.spacer(16)
 			m.button(m.column,"Back",m.show_page.bind("Multiplayer"),55)
 		"Lobby": room(m,m.app.online)
@@ -52,7 +61,7 @@ func options(m) -> void:
 	m.label(m.column,"1 V 1     /     FIRST TO 15",20,m.ICE)
 	if m.network_error: note(m,m.network_error,Color("ffb89c"))
 	m.spacer(8)
-	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==2))
+	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==SERVER,route==INTERNET))
 	m.button(m.column,"Join lobby",m.show_page.bind("Join"))
 	m.spacer(20)
 	m.label(m.column,"HOST CONNECTION",18,m.ICE)
@@ -60,32 +69,35 @@ func options(m) -> void:
 	row.add_theme_constant_override("separation",6)
 	m.column.add_child(row)
 	for i in 3:
-		var option: Button = m.button(row,["LAN","Internet","Server"][i],func():
+		var option: Button = m.button(row,["Internet","LAN","Server"][i],func():
 			route = i
+			m.network_error = ""
 			m.show_page("Multiplayer"),50)
 		option.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if route==i:
 			option.add_theme_stylebox_override("normal",m.style(Color("21496e"),true))
 			option.add_theme_color_override("font_color",MINT)
-	if route==0:
+	if route==INTERNET:
+		note(m,"Create a lobby and share the code. The game tries a direct connection, then uses a relay if needed.")
+	elif route==LAN:
 		var ips := Invite.addresses()
-		if not addresses[0] in ips: addresses[0] = ips[0]
+		if not addresses[LAN] in ips: addresses[LAN] = ips[0]
 		if ips.size()>1:
 			var picker := OptionButton.new()
 			for ip in ips: picker.add_item(ip)
 			picker.add_theme_font_size_override("font_size",22)
 			picker.custom_minimum_size.y = 46
-			picker.select(ips.find(addresses[0]))
-			picker.item_selected.connect(func(i): addresses[0] = ips[i])
+			picker.select(ips.find(addresses[LAN]))
+			picker.item_selected.connect(func(i): addresses[LAN] = ips[i])
 			m.column.add_child(picker)
-		if addresses[0]=="127.0.0.1": note(m,"No LAN address found. Only this computer can join.",Color("ffb89c"))
+		if addresses[LAN]=="127.0.0.1": note(m,"No LAN address found. Only this computer can join.",Color("ffb89c"))
 		else: note(m,"Host on your local network. Your opponent only needs the lobby code.")
 	else:
-		var input := field(m,"Your public IPv4 address" if route==1 else "Game server IPv4 address")
+		var input := field(m,"Game server IPv4 address")
 		input.text = addresses[route]
 		input.text_changed.connect(func(value): addresses[route] = value.strip_edges())
-		note(m,("Host directly. Forward UDP %d to this computer. The code includes your public IP." if route==1 else "Use a running Project Épée server on UDP %d. Both players connect to it.")%Invite.PORT)
+		note(m,"Optional dedicated server. For a regular bout with a friend, choose Internet.")
 	m.spacer(12)
 	m.button(m.column,"Back",m.app.home,52)
 
@@ -98,13 +110,21 @@ func room(m,s: Session) -> void:
 	m.label(m.column,"LOBBY CODE     /     1 V 1",19,m.ICE)
 	var strip := HBoxContainer.new()
 	m.column.add_child(strip)
-	var code: Label = m.label(strip,s.code,32)
+	var size := 24 if s.internet else 32
+	var font := ThemeDB.fallback_font
+	while size>16 and font.get_string_size(s.code,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>430:
+		size -= 1
+	var code: Label = m.label(strip,s.code,size)
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var copy: Button = m.button(strip,"Copy",func(): pass,52)
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(s.code)
 		copy.text = "Copied")
-	note(m,"Share privately. This code includes the host address." if s.seat==0 else "Connected to the host.")
+	if s.internet:
+		if s.gear[1]==255: note(m,"Copy this case-sensitive code and share it privately.")
+		else: note(m,"Internet   ·   Relay connection" if s.internet.relayed else "Internet   ·   Direct connection",MINT)
+	else:
+		note(m,"Share privately. This code includes the host address." if s.seat==0 else "Connected to the host.")
 	m.spacer(18)
 	for i in 2:
 		var line := HBoxContainer.new()

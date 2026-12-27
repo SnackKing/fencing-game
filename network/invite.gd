@@ -37,7 +37,31 @@ static func encode(ip: String,port: int,room: int) -> String:
 	var raw := digits(address)+DIGITS[port-PORT]+digits(room)
 	return "%s-%s-%s-%s"%[raw.left(4),raw.substr(4,4),raw.substr(8,4),raw.substr(12)+check(raw)]
 
+static func valid_id(value: String) -> bool:
+	if value.length()!=21: return false
+	for c in value:
+		if not c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-": return false
+	return true
+
+# Only the public rendezvous ID goes into the invitation. The separate
+# room value is checked by the fencing server, even after a relay connects.
+static func internet(oid: String,room: int) -> String:
+	if not valid_id(oid) or room<=0 or room>0xffffffff: return ""
+	var raw := oid+"."+digits(room)
+	return raw+DIGITS[raw.hash() % 32]
+
 static func decode(code: String) -> Dictionary:
+	code = code.strip_edges()
+	if code.contains("."):
+		if code.length()!=30 or code[21]!=".": return {}
+		var oid := code.left(21)
+		var token := 0
+		for c in code.substr(22,7):
+			var digit := DIGITS.find(c)
+			if digit<0: return {}
+			token = (token<<5)+digit
+		if internet(oid,token)!=code: return {}
+		return {"oid":oid,"room":token}
 	var raw := code.to_upper().replace(" ","").replace("-","").strip_edges()
 	if raw.length()!=16: return {}
 	var address := 0

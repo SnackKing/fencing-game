@@ -165,3 +165,9 @@ Added **Multiplayer → Create lobby / Join lobby** with a copyable invitation, 
 Passed 1,707 checks in the standalone runner. The final tools/check run also passed all 1,707 checks, 144 opposition cases, 1,478 integration assertions and 52 network checks. The seeded solo bout finished 12–15 at tick 54,950. The 24-span benchmark measured 34 µs median and 317 µs p99.
 
 Two game windows on the same Mac agreed on touches by either fencer. A complete 0–15 socket test delivered the same winner to both clients and released both seats. Verified both local ZIP archives and the extracted Mac app signature. No external server was deployed. Separate internet connections, Windows execution and play under network lag remain unverified.
+
+## 2026-12-27 · Internet play by invitation
+
+Internet is now the default connection. The host creates a lobby and copies the code. The guest can paste and join in one click. Both still confirm Ready. The game handles the direct connection attempt and relay fallback without public IP entry, port forwarding or account setup. LAN and the optional standalone server remain available.
+
+Passed the standalone 1,707 checks and the full suite with 1,707 checks, 144 opposition cases, 1,478 integration assertions and 68 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. At 24 spans the benchmark measured 32 µs median and 223 µs p99. Both exported Mac windows showed the same 0–1 result over the actual public relay. Verified both local archives and the Mac signature after extraction. See TESTING.md for the 253 ms relay measurement and the limits of single-machine testing. The third-party service is a prototype dependency.

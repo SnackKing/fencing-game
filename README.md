@@ -30,18 +30,20 @@ Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a fas
 
 ## Fence a friend
 
-1. Use the same game version. Each player chooses a hand and grip in **Settings**.
-2. The host opens **Multiplayer**, selects a connection below and clicks **Create lobby**. Click **Copy** and send the code privately to your opponent.
-3. The other fencer opens **Multiplayer → Join lobby**, pastes the code and clicks **Join lobby**. The code supplies the address. Only the host needs to pick a connection.
+1. Use the same game version. Your hand and grip come from **Settings**.
+2. Open **Multiplayer → Create lobby**. Click **Copy** and send the code privately to your opponent.
+3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
 4. Check the two fencers and click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
 
-| Host connection | Setup |
-| --- | --- |
-| **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
-| **Internet** | Enter the host's reachable public IPv4 address. If the host is behind a router, forward UDP port 28746 to the hosting computer on the same port. Allow the game through the host firewall. |
-| **Server** | Enter the IPv4 address of a separately running Project Épée server. Both players connect to it. This works when neither player can accept incoming connections at home. |
+Internet is the default. Neither player enters an IP address, forwards ports, creates an account or installs a separate networking tool.
 
-The code includes the listening address and a random room number. Share it only with the intended opponent. Closing a lobby ends that invitation. There is no hosted directory, automatic port mapping, player authentication or traffic encryption. For an unreachable home connection, including carrier-grade NAT, use **Server** with a reachable machine.
+| Host connection | How it works |
+| --- | --- |
+| **Internet** | The game tries a direct connection first and switches to a relay automatically if needed. The lobby shows which path connected. |
+| **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
+| **Server** | Optional for clubs running a dedicated Project Épée server. The host enters its IPv4 address. |
+
+Internet play uses [Fox’s Sake Studio’s public noray prototype service](https://foxssake.github.io/netfox/latest/hosting/). Availability and latency can vary. A network that blocks outbound UDP can still prevent play. Share codes only with trusted players. Internet codes omit IP addresses, but the service sees both endpoints and can share them with the other player for a direct connection. Relayed game packets pass through that service. Traffic is unencrypted. LAN and dedicated server codes include the listening address. Closing a lobby ends its invitation.
 
 ### Run your own server
 

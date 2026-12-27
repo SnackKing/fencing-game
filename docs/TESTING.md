@@ -245,3 +245,11 @@ Ran two muted, unfocused 1280 × 720 Metal windows with generated input events a
 Retested the exported Mac game after the disconnect fix. Entered the Mac’s private IPv4 address in the **Internet** field to exercise direct hosting locally. Both windows showed the host’s touch at 1–0 on frame 1,236, with the host mask lit red in the guest view. Checked the installed Mac signature and the contents of the Windows archive.
 
 All clients ran on one Mac. Separate physical devices, public IPv4 routing, home router forwarding, internet latency, packet loss and Windows gameplay remain untested. To check a routed connection, use the [host instructions](../README.md#fence-a-friend) with the guest on another network. Confirm that a single Ready vote waits, that each player sees their own weapon side, and that both screens agree on lights, score, resumption and the final result.
+
+## 2026-12-27 · Automatic internet connections
+
+The network suite now includes a loopback-only TCP and UDP fixture in tests/rendezvous.gd. It pairs real ENet clients both directly and with a deliberately unanswered direct attempt. The second path must automatically switch to the fixture relay. Both paths check the invitation, one vote waiting and two votes starting the same bout. All 68 multiplayer checks passed. The suite never contacts the public directory.
+
+Separately tested two Godot clients using the public noray service. Both registered and fell back to the relay. The guest measured 253 ms round-trip time and both received the guest’s touch at 0–1. In two muted, unfocused 1280 × 720 Metal windows running the Mac export, opened Multiplayer with Internet already selected, created a lobby with no address field, rejected a mistyped code and joined with a valid one. The guest window showed a relay connection and the host's Ready vote. Both showed 0–1 and a green light on frame 1,352. The test used a temporary file to pass the code between windows, leaving the system clipboard untouched.
+
+Both processes ran on one Mac and the relay traffic crossed the internet. Direct traversal between different home networks, arbitrary router behavior, long-session service availability and Windows gameplay remain unverified. The public service is for prototyping. The observed round trip is one measurement and depends on location and route.

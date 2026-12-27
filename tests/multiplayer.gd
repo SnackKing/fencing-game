@@ -33,6 +33,11 @@ func until(condition: Callable,limit := 300) -> bool:
 	return false
 
 func codec() -> void:
+	var oid := "DhKlmnoPqr_st-9876543"
+	var web := Invite.internet(oid,0xffffffff)
+	check(web.length()==30 and Invite.decode(web)=={"oid":oid,"room":0xffffffff},"internet invite round trip")
+	check(Invite.decode("F"+web.substr(1)).is_empty() and Invite.decode(web.left(-1)).is_empty()
+			and Invite.internet("bad\n"+oid,1).is_empty(),"reject mistyped and malformed internet invitations")
 	var code := Invite.encode("203.0.113.22",Invite.PORT+31,0xffffffff)
 	var info := Invite.decode(code.to_lower().replace("-"," "))
 	check(info.ip=="203.0.113.22" and info.port==Invite.PORT+31 and info.room==0xffffffff,"invite round trip")
@@ -163,6 +168,10 @@ func play(server: bool) -> void:
 
 func _initialize() -> void:
 	codec()
+	for blocked in [false,true]:
+		var directory := preload("res://tests/rendezvous.gd").new()
+		directory.run(check,blocked)
+		directory.close()
 	for remote in [false,true]:
 		if launch(remote): play(remote)
 		host.close()
