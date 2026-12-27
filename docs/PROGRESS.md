@@ -153,3 +153,7 @@ Passed 1,652 checks and 1,474 integration assertions. In the comparison grids, c
 Let the shoulder rotate into cross-body extensions while preserving the lateral hand and aim commands. Wrist bracing now responds to the moment of the load along the forte. The fixed same-hand pistol comparison improved from 4 to 10 clean returns out of 12 on each side. In a separate 90-trial left-on-left test with automatic rotation, clean ripostes with sustained blade or bell pressure rose from 34 to 79. Free sparring now breaks and returns both athletes to guard at deep blade compression, close quarters or a strip edge. The seeded opponent that forced a stationary player backwards 5.24 m caused no displacement on retest.
 
 Passed 1,707 checks in the standalone runner and again in tools/check, plus 1,478 integration assertions. All 144 parry cases passed. The seeded bout finished 12–15 at tick 54,950. At 24 spans the benchmark measured 32 µs median and 209 µs p99. Verified the exported Mac game in a real window and refreshed the local Mac and Windows builds. See TESTING.md for the scripted conditions and remaining human and Windows validation.
+
+## 2026-12-27 · Opposition coverage
+
+Passed 1,707 existing checks and 144/144 new paired opposition trials. Each of nine parries scored under pressure against each hand and grip pairing, including both attackers' grips. The permanent matrix in tools/check verifies positive pressure on the scoring tick. Exercises use chosen lines, manual roll, timing and distance. See TESTING.md for the unopposed controls and limitations.
