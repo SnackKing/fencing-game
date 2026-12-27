@@ -68,14 +68,14 @@ func advance(w: World,h: Human,line: Line,i: int,defend: bool) -> void:
 	var flip := Vector2(w.a.hand,1.)
 	var roll := KEY_Q if line.roll_ticks<0 else KEY_E
 	if i==4:
-		h.event(Controls.key(roll))
+		if line.roll_ticks: h.event(Controls.key(roll))
 		h.event(Controls.key(KEY_SHIFT))
 		h.event(Controls.mouse(MOUSE_BUTTON_RIGHT))
 		drag(h,line.start*flip)
 		h.event(Controls.mouse(MOUSE_BUTTON_RIGHT,false))
 		h.event(Controls.key(KEY_SHIFT,false))
 		drag(h,line.aim*flip-h.c.aim)
-	if i==4+absi(line.roll_ticks): h.event(Controls.key(roll,false))
+	if line.roll_ticks and i==4+absi(line.roll_ticks): h.event(Controls.key(roll,false))
 	var elapsed := i-line.cue
 	if defend:
 		if elapsed==0:
@@ -169,34 +169,56 @@ func run(test: Callable) -> void:
 	for defender in [false,true]:
 		french = defender
 		other_grip = false
-		for hand in [-1.,1.]: check_riposte(test,hand)
+		for hand in [-1.,1.]:
+			check_riposte(test,hand,383,Vector2(0,1.23),true)
+			check_riposte(test,hand,358,Vector2(.06,1.28))
+			check_riposte(test,hand,383,Vector2(.06,1.28))
+			check_riposte(test,hand,405,Vector2(.10,1.32))
 		for attacker in [false,true]:
 			other_grip = attacker
 			check_pair(test)
 
 # Start an extension while holding quarte. Return only the point in
-# six mouse reports and measure actual steel load during the return.
-func check_riposte(test: Callable,hand: float) -> void:
+# six mouse reports. As the distance closes, the attacking blade can
+# slide from the forte onto the defender's bell. Require real pressure.
+func check_riposte(test: Callable,hand: float,at: int,aim: Vector2,manual := false) -> void:
 	var line := lines[3]
-	var feed := Line.new(line.title,Vector2(-.09,1.33),line.start,line.aim,line.finish,line.roll_ticks,line.measure,line.cue)
+	var feed := Line.new(line.title,Vector2(-.09,1.33),line.start,line.aim,line.finish,
+			line.roll_ticks if manual else 0,line.measure,line.cue)
 	var w := setup(feed,hand,hand)
 	var h := Human.new()
 	h.weapon_hand = hand
 	var pressure := 0.
-	var scored := false
+	var covered := 0
+	var gap := 0
+	var longest := 0
+	var scored := -1
 	var conceded := false
 	for i in 538:
-		var elapsed := i-383
+		var elapsed := i-at
 		if elapsed==0: h.event(Controls.mouse(MOUSE_BUTTON_LEFT))
 		if elapsed>=0 and elapsed<24 and elapsed%4==0:
-			drag(h,(Vector2(0,1.23)-h.c.aim)/(6.-elapsed/4.))
+			drag(h,(aim*Vector2(hand,1.)-h.c.aim)/(6.-elapsed/4.))
 		advance(w,h,feed,i,true)
-		if elapsed>=0 and elapsed<55 and w.collision.normal_force>0.: pressure += World.DT
 		if w.hits[1]>=0: conceded = true
-		if w.hits[0]>=0:
-			scored = true
-			break
-	test.call(pressure>=.050 and scored and not conceded,"keep opposition through the start of a scoring riposte")
+		if scored>=0:
+			if i-scored>=10: break # Include the double-touch window.
+			continue
+		if elapsed<0: continue
+		var steel := w.collision.normal_force>0.
+		if elapsed<55 and steel and w.collision.distance_from_guard<.45: pressure += World.DT
+		var bell := w.collision.guard_force>0. and w.collision.guard_location.distance_to(w.a.w.guard)<.105
+		if steel or bell:
+			covered += 1
+			gap = 0
+		else:
+			gap += 1
+			longest = maxi(longest,gap)
+		if w.hits[0]>=0: scored = i
+	var label := "same-hand %s French %s return tick %d"%[hand,french,at]
+	test.call(scored>=at and not conceded,"single riposte after quarte, "+label)
+	test.call(pressure>=.050 and covered>=.70*(scored-at+1) and longest*World.DT<.05 and gap<=3,
+			"forte then bell pressure through the touch, "+label)
 
 func check_pair(test: Callable) -> void:
 	var passed := 0

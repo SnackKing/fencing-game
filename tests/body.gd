@@ -40,3 +40,19 @@ func check_guard(test: Callable,body: Body) -> void:
 	test.call(forearm_pitch>10. and forearm_pitch<19. and blade_pitch>20. and blade_pitch<24.,
 			"side-view forearm and blade rise match the en garde reference")
 	test.call(start.distance_to(body.w.tip())<.01,"a new weapon starts on its guard line without a swing")
+	var rest: Vector3 = j.shoulder-j.chest
+	c.hand.x = -.32*body.hand
+	c.aim = Vector2(.06*body.hand,1.28)
+	c.extension = 1.
+	for i in 120:
+		c.tick += 1
+		body.step(c,1./240.)
+	j = body.joints
+	var turned: Vector3 = j.shoulder-j.chest
+	test.call(is_equal_approx(turned.length(),rest.length()) and (turned-rest).dot(body.forward)>.03
+			and absf(j.elbow.distance_to(j.shoulder)-body.cfg.upper_arm)<.001
+			and absf(j.elbow.distance_to(j.hand)-body.cfg.forearm)<.001,
+			"cross-body extension rotates the shoulder without stretching the arm")
+	test.call(absf((j.hand-j.chest).dot(body.lateral)+.14)<.001
+			and absf((body.w.requested-j.chest).dot(body.lateral)-.06)<.001,
+			"turning the shoulder preserves the lateral hand and point commands")

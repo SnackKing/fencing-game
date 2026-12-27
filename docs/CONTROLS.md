@@ -100,9 +100,11 @@ For a dedicated high inside attack, choose **Tutorial → Advanced**, then **Esc
 
 Catch the half of their blade nearest the tip (the foible) with the half nearest your own guard (the forte). Keep your guard across the line as they extend. Sustained pressure makes it harder for their wrist to bring the point back through your blade. With **Center on release** off you can let go of Shift and the mouse button and keep that position. Adjust with a small sweep if their blade starts to slide clear.
 
-For a riposte in opposition, keep the hand to the side after the catch. Release the drag and extend while smoothly returning the point to the target. A wide guard costs some forward reach. Moving your hand straight back to center can open the line.
+For a riposte in opposition, keep the hand to the side after the catch. As a lefty taking quarte against another lefty, sweep right with **Shift + left drag**. Release both, keep the guard to your right, then hold **left click** and guide just the point back toward the mask. The shoulder turns as the arm straightens. Their blade can slide down your forte onto your bell. Centering your hand too soon can open the line.
 
 When your own blade is under pressure, dip your point clear, cross underneath and lift on the other side. You can also withdraw until the blades separate. Try this in **Free sparring**. The Attack drill repeats its straight lunge.
+
+In **Free sparring**, deep compression against a body, closing to body contact or reaching a strip edge stops the exchange. The halt shows the reason. After 0.85 s both fencers return to guard at the starting distance. Release and press again to move or extend. Your partner, equipment, fatigue and practice totals carry over.
 
 The bottom-left panel starts hidden. Enable **Settings → Practice info panel → On** to see distance, arm extension, flex, force, speed and stance. **Tab** toggles the practice data as a group, including the optional panel if enabled. The white ring marks the first contact on your blade. The green dot shows where the blades are pressing now. When they separate, the dot turns amber and stays at the last contact location. Distances are measured from your guard. **Total contact** counts time under blade pressure, excluding gaps and guard-only impacts.
 

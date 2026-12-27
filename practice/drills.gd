@@ -2,7 +2,11 @@ extends RefCounted
 const Command = preload("res://controllers/command.gd")
 const Target = preload("res://practice/target.gd")
 const ATTACK := 3
+const SPARRING := 4
 const BLADE_WORK := 5
+const BREAK_TIME := .85 # s, free sparring only
+const EDGE_MARGIN := .05 # m from a foot placement to the edge
+const BEND_MARGIN := .03 # m before the mechanical stop
 const CONTACT_RESET := .10 # s of separation between practice exchanges
 const NAMES := ["Precision","Moving target","Mannequin","Attack drill","Free sparring","Blade work"]
 var target := Target.new()
@@ -28,9 +32,26 @@ var release_to_hit := 0.
 var last_blade_time := -1.
 var last_pressure := -1.
 var guard_contact := false
+var halt_reason := ""
+var halt_time := 0.
 
 func _init(id: int) -> void:
 	mode = id
+
+# Free sparring has no bout referee. Break the exchange while there is
+# still room to stop, before the pinned blade can move its owner's feet.
+func check_spacing(a,b) -> void:
+	for body in [a,b]:
+		for foot in [body.front,body.rear]:
+			if absf(foot.x)>=.75-EDGE_MARGIN or absf(foot.z)>=7.-EDGE_MARGIN:
+				halt_reason = "Strip boundary"
+				return
+		if body.w.load_contact.shortening>=body.cfg.max_shortening-BEND_MARGIN:
+			halt_reason = "Blade pressure"
+			return
+	if a.joints.chest.distance_to(b.joints.chest)<.345 or a.center.z<=b.center.z:
+		halt_reason = "Close quarters"
+
 func place(a,b) -> void:
 	partner_hand = b.hand
 	var distance := 0.76 if mode<=1 else (0.92 if mode==2 else 1.48)

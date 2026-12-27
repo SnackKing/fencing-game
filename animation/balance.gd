@@ -74,7 +74,8 @@ func solve(body,dt: float) -> void:
 	# The shoulder opens as the leading arm extends. Throw the relaxed
 	# trailing arm back during a drive and fold it back in on recovery.
 	var turn: float = .038*drive+.016*body.w.extension
-	j.free = j.chest-side*(.18-turn*.48)-f*(.083+turn)+Vector3.UP*(.007*breath+.032*drive-.018)
+	var shoulder_axis: Vector3 = j.shoulder-j.chest
+	j.free = j.chest-shoulder_axis+(side*.48-f)*turn+Vector3.UP*(.007*breath+.032*drive-.018)
 	var length: float = body.cfg.upper_arm+body.cfg.forearm
 	var rear := -f*backwards-side*spread+Vector3.UP*lift
 	j.off = j.free+rear.limit_length(length-.004)

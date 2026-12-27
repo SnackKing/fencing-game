@@ -334,10 +334,15 @@ func step(c: Command,dt: float) -> void:
 		pelvis.y = minf(pelvis.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
 	var trunk: float = cfg.shoulder_height-.855
 	var chest := pelvis+Vector3.UP*sqrt(trunk*trunk-lean*lean)+forward*lean
-	var shoulder := chest+lateral*.18+forward*.083
+	# Let the shoulder follow a cross-body reach as the elbow opens.
+	# Rotate around the chest using the last solved arm pose, never the
+	# target or the opponent. The guard and aim stay in the body frame.
+	var across := smoothstep(0.,.32,-w.offset.x*hand)
+	var shoulder_turn := .24*across*smoothstep(.5,1.,w.extension)
+	var shoulder := chest+(lateral*.18+forward*.083).rotated(Vector3.UP,hand*shoulder_turn)
 	var attack := maxf(balance.lunge,balance.flight)
 	var raise_hand := minf(.30,maxf(0.,cfg.shoulder_height-shoulder.y))*attack
-	w.step(c,shoulder,load_state.value,dt,raise_hand)
+	w.step(c,shoulder,load_state.value,dt,raise_hand,shoulder.x-chest.x-lateral.x*.18)
 	# As the raised arm turns palm down the elbow opens to the side.
 	# The same hinge locates the visible sleeve and the scoring capsules.
 	var raised := smoothstep(0.,.16,w.palm.y-shoulder.y)

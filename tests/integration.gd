@@ -70,6 +70,7 @@ func exercise() -> void:
 	check_glove(game.player.weapon)
 	check_mask_lights(game)
 	check_partner_switch(game)
+	check_sparring(game)
 	check_tutorial(game)
 	game.start(0,0)
 	var lower := InputEventMouseMotion.new()
@@ -194,6 +195,44 @@ func check_partner_switch(game: Main) -> void:
 	game._input(Controls.key(KEY_H))
 	check(bout==game.world,"hand switch never changes a competition opponent")
 	game.prefs.keys = saved
+	game.prefs.data = previous
+
+func check_sparring(game: Main) -> void:
+	var previous := game.prefs.data.duplicate()
+	game.prefs.data.hand = 1
+	game.prefs.data.grip = 0
+	game.start(World.Drills.SPARRING,5,-1.)
+	# Reproduce the advancing opponent that drove an idle lefty off the end.
+	var w := World.new(World.Drills.SPARRING,-1.,false,-1.)
+	game.world = w
+	var bot := AI.new(5,9,false)
+	game.bot = bot
+	var start := w.a.center
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(0,.43)/(.0014*game.human.sensitivity)
+	game._input(motion)
+	game._input(Controls.mouse(1))
+	for i in 3600:
+		game._physics_process(World.DT)
+		if w.drills.halt_reason: break
+	check(w.drills.halt_reason=="Blade pressure" and w.a.center.is_equal_approx(start),
+			"seeded free sparring cannot drag a stationary player off the strip")
+	var tick := w.tick
+	game.pause()
+	for i in 240: game._physics_process(World.DT)
+	check(game.world==w and w.tick==tick,"pause suspends a sparring break")
+	game.resume()
+	for i in 240:
+		game._physics_process(World.DT)
+		if game.world!=w: break
+	var fresh := game.world
+	check(fresh!=w and fresh.a.center.is_equal_approx(start) and fresh.b.center.is_equal_approx(-start)
+			and fresh.a.hand==w.a.hand and fresh.b.hand==w.b.hand and fresh.b.w.french==w.b.w.french
+			and fresh.drills.hits==w.drills.hits and fresh.a.load_state.value==w.a.load_state.value,
+			"sparring restarts on guard with the same athletes, fatigue and practice counts")
+	check(game.bot==bot and bot.history.is_empty() and game.human.down.is_empty()
+			and game.human.c.extension==World.Command.GUARD_EXTENSION and game.overlay.trail.is_empty(),
+			"no stale movement, perception or contact trail after the break")
 	game.prefs.data = previous
 
 func check_masks(game: Main,red: bool,green: bool,label: String) -> void:

@@ -21,7 +21,7 @@ func _init(mode := -1,hand := 1.0,french := false,enemy := 0.0,grip := false) ->
 	if mode>=0:
 		drills = Drills.new(mode)
 		drills.place(a,b)
-		if mode==Drills.ATTACK:
+		if mode in [Drills.ATTACK,Drills.SPARRING]:
 			# Rebuild both poses at drill distance before the first frame.
 			a.step(Command.new(),DT)
 			b.step(Command.new(),DT)
@@ -36,6 +36,7 @@ func _init(mode := -1,hand := 1.0,french := false,enemy := 0.0,grip := false) ->
 				b.step(pose,DT)
 
 func step(c: Command,d: Command,active := true) -> void:
+	if drills and drills.halt_reason: return
 	tick += 1
 	hits = [-1.0,-1.0]
 	previous = [a.center.z,b.center.z]
@@ -53,6 +54,7 @@ func step(c: Command,d: Command,active := true) -> void:
 			if a.w.load_contact.part>=0: target_test.sample(a,b,DT)
 			if b.w.load_contact.part>=0: target_test.sample(b,a,DT)
 	if drills:
+		if drills.mode==Drills.SPARRING: drills.check_spacing(a,b)
 		drills.observe(a.w,collision,hits[1]>=0,DT)
 		for i in 2:
 			if hits[i]>=0:

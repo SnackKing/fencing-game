@@ -59,7 +59,11 @@ func _draw() -> void:
 			var hand := "Right" if drills.partner_hand>0 else "Left"
 			text_at(Vector2(73,174),"Opponent   "+hand+"-handed",21)
 			text_at(Vector2(338,173),"SWITCH  "+app.menu.key_name(app.prefs.keys.switch_hand),18,GREEN,140)
-		if mode!=4: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
+		if mode!=drills.SPARRING: text_at(Vector2(355,87),"%03d"%drills.hits[0],28,GREEN,120)
+		if drills.halt_reason:
+			panel(704,91,512,93)
+			text_at(Vector2(704,130),"HALT   ·   "+drills.halt_reason,27,Color.WHITE,512)
+			text_at(Vector2(704,163),"Returning to guard",21,ICE,512)
 		if lights[0] or lights[1]:
 			if lights[0] and lights[1]:
 				draw_rect(Rect2(760,55,200,9),RED)

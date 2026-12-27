@@ -47,6 +47,7 @@ const LOAD_ONSET := .40 # N
 const LOAD_FULL := 1. # N
 var blade_load := Vector2.ZERO
 var forte_load := Vector2.ZERO
+var forte_moment := Vector2.ZERO # N·m about the socket, filtered like forte_load
 var last_base := Vector3.ZERO
 var base_speed := Vector3.ZERO
 var contact := 0.0
@@ -64,7 +65,7 @@ func _init(facing := 1.0, hand := 1.0, is_french := false, spans := 0) -> void:
 func tip() -> Vector3:
 	return points[beam.n]
 
-func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand := 0.) -> void:
+func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand := 0.,shoulder_dx := 0.) -> void:
 	contact = 0
 	# Packed arrays alias on assignment. Keep the last solved curve intact for CCD.
 	old = points.duplicate()
@@ -86,7 +87,7 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 	var pressure := smoothstep(LOAD_ONSET,LOAD_FULL,blade_load.length())
 	grip_yield *= exp(-dt*(1.-.8*pressure)/GRIP_RETURN)
 	# The bent arm carries the hand lower. Keep the same full reach.
-	var reach := Vector3(offset.x*side,-0.26+extension*0.16+offset.y,-side*(0.3+0.39*extension))
+	var reach := Vector3(offset.x*side-shoulder_dx,-0.26+extension*0.16+offset.y,-side*(0.3+0.39*extension))
 	# An extended arm stays high as the torso drops. Extension and manual
 	# hand offsets remain independent of the footwork command.
 	reach.y += raise_hand*smoothstep(.3,1.,extension)
@@ -97,7 +98,7 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 		var plane := Vector2(reach.y,reach.z).limit_length(sqrt(maxf(0.,radius*radius-reach.x*reach.x)))
 		reach = reach.lerp(Vector3(reach.x,plane.x,plane.y),smoothstep(0.,.04,absf(offset.x)))
 	palm = shoulder+(reach+recoil).limit_length(radius)
-	requested = Vector3(shoulder.x+side*(c.aim.x-0.18*handed),c.aim.y,shoulder.z-side*1.56)
+	requested = Vector3(shoulder.x-shoulder_dx+side*(c.aim.x-0.18*handed),c.aim.y,shoulder.z-side*1.56)
 	var dir := (requested-palm).normalized()
 	var intent := Vector2(atan2(dir.x*side,-dir.z*side),asin(dir.y))+c.wrist
 	var t := c.tick/240.0
@@ -122,6 +123,10 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 		var normal := forte_load.normalized()
 		follow -= normal*maxf(0.,follow.dot(normal))*.90*brace
 		follow -= follow.slide(normal)*brace*.85
+	# The same force further along the forte has more leverage to turn
+	# the wrist. Ease the extra damping as the blade slides onto the bell.
+	var damping := 2.+10.*smoothstep(.14,.40,forte_moment.length())
+	forte_moment *= exp(-dt/LOAD_TIME)
 	forte_load *= exp(-dt/LOAD_TIME)
 	var spring := (intent+grip_yield-angle)*(31. if french else 38.)
 	# Soften only the return into pressure. Steering around the other
@@ -131,7 +136,7 @@ func step(c: Command, shoulder: Vector3, fatigue: float, dt: float,raise_hand :=
 		var returning := minf(0.,spring.dot(load_axis))
 		spring -= load_axis*returning*.75*pressure
 	blade_load *= exp(-dt/LOAD_TIME)
-	var torque: Vector2 = spring - omega*(2.1+brace*2.) + follow*cfg.wrist_drive
+	var torque: Vector2 = spring - omega*(2.1+brace*damping) + follow*cfg.wrist_drive
 	var max_torque := 6.8 if french else 8.0
 	var alpha := torque.limit_length(max_torque)/beam.inertia
 	omega = (omega+alpha*dt).limit_length(8.0)
@@ -231,7 +236,9 @@ func impulse(j: Vector3, fraction: float, dt: float, steel := false) -> void:
 			# An established hold carries into extension. A fast thrust
 			# that only grazes steel does not instantly brace the wrist.
 			var supported := maxf(1.-smoothstep(.1,1.,drive),smoothstep(.35,1.2,forte_load.length()))
-			forte_load += load_sample*pow(1.-fraction,2)*supported
+			var sample := load_sample*pow(1.-fraction,2)*supported
+			forte_load += sample
+			forte_moment += sample*fraction*cfg.blade_length
 		recoil_velocity += j*hand_share*HAND_INVERSE_MASS
 	else:
 		recoil += (j*hand_share*0.045).limit_length(0.015)

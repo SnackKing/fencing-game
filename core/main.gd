@@ -137,7 +137,7 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	if mode>=0:
 		enemy_hand = 1. if prefs.data.coach_hand==0 else -1.
 		if practice_hand!=0.: enemy_hand = practice_hand
-		if mode!=4: enemy_grip = false
+		if mode!=World.Drills.SPARRING: enemy_grip = false
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
 	arena.set_training(mode>=0)
@@ -184,15 +184,23 @@ func switch_opponent_hand() -> void:
 	if tutorial:
 		start_tutorial(tutorial.advanced,tutorial.index,tutorial.passed,-world.b.hand)
 		return
-	if mode==4:
+	if mode==World.Drills.SPARRING:
 		start(mode,level,-world.b.hand)
 		return
+	reset_partner(-world.b.hand)
+
+func reset_partner(hand: float) -> void:
 	# Start a fresh repetition without changing the player's kit, the
 	# opponent's appearance or either practice score.
-	var hits := world.drills.hits
-	world = World.new(mode,world.a.hand,world.a.w.french,-world.b.hand)
-	world.drills.hits = hits
+	var previous := world
+	world = World.new(mode,world.a.hand,world.a.w.french,hand,world.b.w.french)
+	world.drills.hits = previous.drills.hits
+	if mode==World.Drills.SPARRING:
+		world.a.load_state.value = previous.a.load_state.value
+		world.b.load_state.value = previous.b.load_state.value
 	human.begin_exchange()
+	bot.begin_exchange()
+	practice_lights = [false,false]
 	overlay.trail.clear()
 	sound.contact.reset()
 	set_score_lights(false,false)
@@ -301,6 +309,11 @@ func _physics_process(dt: float) -> void:
 		world.b.step(showcase_pose,dt)
 		return
 	if not active: return
+	if mode==World.Drills.SPARRING and world.drills.halt_reason:
+		world.drills.halt_time += dt
+		if world.drills.halt_time>=World.Drills.BREAK_TIME:
+			reset_partner(world.b.hand)
+		return
 	if review.playing:
 		sound.play_impact(review.advance(dt))
 		if review.hold>=review.HOLD_SECONDS: finish_review()
@@ -336,7 +349,7 @@ func _physics_process(dt: float) -> void:
 				menu.show_page("Results")
 	else:
 		d = tutorial.partner(world) if tutorial else world.drills.step(dt)
-		if mode==4: d = bot.sample(world.tick,world.b,world.a,0,180)
+		if mode==World.Drills.SPARRING: d = bot.sample(world.tick,world.b,world.a,0,180)
 		world.step(c,d)
 		if tutorial: tutorial.coach(world,human)
 		if world.hits[0]>=0 or world.hits[1]>=0: practice_lights = [world.hits[0]>=0,world.hits[1]>=0]
