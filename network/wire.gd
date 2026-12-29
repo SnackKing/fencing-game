@@ -6,7 +6,8 @@ const Human = preload("res://input/human.gd")
 const World = preload("res://simulation/world.gd")
 const Referee = preload("res://referee/director.gd")
 const Resume = preload("res://network/resume_state.gd")
-const VERSION := 3
+const Kit = preload("res://core/kit.gd")
+const VERSION := 4
 enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL }
 const PHASES := ["Salute","Guard","Ready","Fence","Halt","Decision","Walk","Break","Final salute","Finished"]
 const JOINTS := ["hip","chest","head","shoulder","elbow","hand","mask","free","off","off_elbow",
@@ -22,9 +23,10 @@ const BODY_BYTES := (19+SPANS+1+4+1)*6+8*2
 static func make_world(a: int,b: int) -> World:
 	return World.new(-1,-1. if a&1 else 1.,bool(a&2),-1. if b&1 else 1.,bool(b&2))
 
-static func intro(kind: int,gear: int,room: int) -> PackedByteArray:
+static func intro(kind: int,gear: int,room: int,appearance := Kit.EMPTY) -> PackedByteArray:
 	var data := PackedByteArray([kind,VERSION,gear,0,0,0,0])
 	data.encode_u32(3,room)
+	data.append_array(Kit.encode(appearance))
 	return data
 
 static func vote(roster: int,value: bool) -> PackedByteArray:

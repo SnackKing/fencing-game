@@ -211,3 +211,15 @@ Buffer two 240 Hz ticks of online input for each seat. Repeat six commands per p
 Keep the join code and both Ready votes. When a guest needs the relay, try a separate WebRTC path over public IPv4 or global IPv6 in the background. Keep the ENet connection for reliable messages and fallback. No new paid service was provisioned. The existing prototype relay and IPv4 bootstrap remain dependencies for those connections. Bundle the native extension in downloads and keep its binaries out of Git. Both players need protocol 3.
 
 Fit each sleeve to the moving jacket opening. Join the breeches along one curved central seam and anchor the lower jacket to the pelvis independently of shoulder tilt. Use the same lighter complexion for both fencers and the coach. These changes affect presentation only. Reach, target capsules and pressure are unchanged.
+
+## 2026-12-28 · Optional cosmetics
+
+Use a single game per platform and a $5 individually priced offline unlock. Keep all modes and equipment physics available to every player. A transferable file avoids accounts and a verification server. Its tradeoff is that any copy works. Keep the original out of the source tree and archives, pin its fingerprint and document private backups. Leave checkout unconfigured until there is an actual itch.io page.
+
+Send only bounded appearance fields when joining or refreshing the lobby. Render the opponent independently of local ownership. Preserve the light banks over the painted grille and keep coach clothing separate. Use the game meshes for the rotating preview and thumbnails. Keep all shoe designs original and unbranded. See [design references and distribution steps](SUPPORTER.md).
+
+## 2026-12-28 · Automatic Supporter Pack confirmation
+
+This supersedes the manual unlock above. Keep a single installation and use a separate paid itch.io project for the cosmetics. A project ownership result cannot distinguish the pack from other contributions to the free game. Use the narrow game ownership scope, an authorization code with PKCE and a temporary loopback callback. Check before opening checkout so an owner skips payment. Keep the callback tab for checkout and poll itch.io while the game runs. Only a positive response for the correct paid project can complete a purchase. Save the selected preview automatically when the buyer requested it.
+
+The local game retains an offline decision and appearance. Do not store OAuth tokens, ask for a receipt or scan download folders. Already activated development profiles keep access. A fresh installation, an interrupted check or a purchase outside the game may need Restore purchase. This design needs an itch.io account before payment, with no separate game account or hosted backend. It allows offline play at the cost of automatic refund revocation. See [release configuration and limits](SUPPORTER.md).

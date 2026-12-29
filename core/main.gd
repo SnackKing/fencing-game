@@ -13,6 +13,8 @@ const Session = preload("res://network/session.gd")
 var online: Session
 var seat := 0
 var network_revision := -1
+var supporter := preload("res://core/supporter.gd").new()
+var checkout := preload("res://core/itch_checkout.gd").new()
 var prefs := preload("res://core/preferences.gd").new()
 var arena := preload("res://rendering/arena.gd").new()
 var sound := preload("res://audio/mixer.gd").new()
@@ -49,6 +51,9 @@ var headless := DisplayServer.get_name()=="headless"
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	prefs.read()
+	supporter.restore(checkout.product_id)
+	add_child(checkout)
+	checkout.verified.connect(_pack_verified)
 	Input.use_accumulated_input = false
 	add_child(arena)
 	add_child(sound)
@@ -101,6 +106,11 @@ func configure() -> void:
 	if not p.replays: finish_review()
 	if not showcase and not review.playing: camera.fov = p.fov
 
+func _pack_verified(product_id: int) -> void:
+	supporter.confirm(product_id)
+	# Leaving the fitting room during checkout must not interrupt a live bout.
+	if showcase: opponent.dress(supporter.equipped)
+
 func home() -> void:
 	if online: online.close()
 	online = null
@@ -114,9 +124,10 @@ func home() -> void:
 	opponent.visible = true
 	target.visible = false
 	ref = null
-	world = World.new()
+	world = World.new(-1,1.,false,1. if prefs.data.hand==0 else -1.,prefs.data.grip==1)
 	arena.set_training(false)
 	opponent.set_coach(false)
+	opponent.dress(supporter.equipped)
 	set_score_lights(false,false)
 	showcase_pose.aim = Vector2(0.13,1.56)
 	showcase_pose.extension = 0.53
@@ -136,6 +147,7 @@ func multiplayer_menu(message := "") -> void:
 func connect_lobby(create: bool,value: String,dedicated := false,via_internet := false) -> void:
 	if online: return
 	online = Session.new()
+	online.local_outfit = supporter.equipped.duplicate()
 	network_revision = -1
 	var kit := int(prefs.data.hand)+2*int(prefs.data.grip)
 	if create and via_internet: online.start_internet(kit)
@@ -145,6 +157,9 @@ func connect_lobby(create: bool,value: String,dedicated := false,via_internet :=
 
 func begin_online() -> void:
 	seat = online.seat
+	player.dress(supporter.equipped)
+	opponent.set_coach(false)
+	opponent.dress(online.outfits[1-seat])
 	world = online.world
 	ref = online.ref
 	mode = -1
@@ -213,6 +228,8 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	bot = AI.new(level,seed_value+7,enemy_grip)
 	arena.set_training(mode>=0)
 	opponent.set_coach(mode>=0)
+	player.dress(supporter.equipped)
+	opponent.dress(supporter.Kit.EMPTY)
 	ref = Referee.new(seed_value) if mode<0 else null
 	record = Record.new()
 	human = Human.new()
@@ -314,6 +331,7 @@ func _input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
 		if active: pause()
 		elif menu.page=="Pause": resume()
+		elif menu.page=="Customize": menu.custom.cancel()
 		elif menu.page in ["Lobby","Join"]: multiplayer_menu()
 		elif menu.page=="Lessons": menu.show_page("Pause")
 		elif menu.page in ["Settings","Controls"]: menu.done()

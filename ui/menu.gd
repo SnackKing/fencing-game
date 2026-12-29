@@ -10,6 +10,8 @@ var app
 var prefs
 var root := Control.new()
 var column: VBoxContainer
+const Customize = preload("res://ui/customize.gd")
+var custom: Customize
 var page := ""
 var waiting := ""
 var current: Button
@@ -46,7 +48,7 @@ func label(parent: Node,value: String,size: int,color := Color.WHITE) -> Label:
 func button(parent: Node,value: String,action: Callable,height := 72) -> Button:
 	var b := Button.new()
 	b.text = value
-	b.custom_minimum_size = Vector2(0,height)
+	b.custom_minimum_size = Vector2(0,64 if page=="Home" else height)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size",27 if height>=62 else 22)
 	b.add_theme_stylebox_override("normal",style(Color("152b43e3")))
@@ -69,6 +71,12 @@ func show_page(name: String) -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	page = name
+	custom = null
+	if name=="Customize":
+		custom = Customize.new()
+		root.add_child(custom)
+		custom.open(app)
+		return
 	waiting = ""
 	var backdrop := TextureRect.new()
 	var tex := GradientTexture2D.new()
@@ -99,6 +107,7 @@ func show_page(name: String) -> void:
 			button(column,"Multiplayer",show_page.bind("Multiplayer"))
 			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
+			button(column,"Customize Fencer",show_page.bind("Customize"))
 			button(column,"Settings",settings.bind("Home"))
 			button(column,"Quit",app.shutdown)
 		"Multiplayer","Lobby","Join":

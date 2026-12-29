@@ -1,5 +1,13 @@
 # Controls
 
+## Customize Fencer
+
+Choose a category and select a thumbnail. Drag the fencer to turn it, or use **Auto rotate** and **Pause rotation**. The preview opens paused if head motion is reduced. Scroll over the fencer, double-click it or use **Inspect item** and **Full body** to change the view. Type a country name or two-letter code in **Search flags**. Under **Jacket**, enter an optional surname of up to 16 Latin characters and a three-letter code. These appear on your back and are shared with multiplayer opponents.
+
+All items can be previewed for free. When the store is live, choose **Unlock to equip → Buy on itch.io**. Sign in, authorize the ownership check and pay in the same browser tab. Keep the game running. It equips the preview automatically after purchase. You can close the offer and keep playing while the game checks. **Stop checking** ends verification only. It cannot cancel a payment on itch.io.
+
+If you already bought the pack on another computer or closed the game before confirmation, choose **Supporter Pack → Restore purchase** and sign in to the same itch.io account. Once unlocked, your pack works offline. **Save kit** equips later edits. **Reset kit** previews standard gear until saved. **Back** or **Esc** discards unsaved edits. To change your weapon hand or grip, use **Settings**.
+
 ## Multiplayer
 
 Open **Multiplayer → Create lobby → Copy** and send your friend the code. They copy it and choose **Multiplayer → Join lobby → Paste and join**. Internet play connects automatically. See the [connection options](../README.md#fence-a-friend) for offline LAN play.

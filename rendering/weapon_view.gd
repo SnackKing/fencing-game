@@ -9,7 +9,8 @@ var hook := G.put(self,preload("res://rendering/tailoring.gd").loft([
 	[-.064,.0001,.0001,.032],[-.063,.007,.006,.031],[-.059,.009,.009,.028],
 	[-.051,.011,.011,.022],[-.044,.012,.012,.018],[-.034,.013,.013,.015],
 	[-.023,.014,.013,.011],[-.005,.014,.016,.004],[.007,.01,.012,0.]]),dark)
-var bowl := G.put(self,Kit.bell(),steel)
+var finish := ShaderMaterial.new()
+var bowl := G.put(self,Kit.bell(),finish)
 var liner := G.rod(self,0.056,0.054,G.material("374756"),64)
 var socket := G.rod(self,0.012,0.008,steel,32)
 var button := G.rod(self,0.004,0.004,steel)
@@ -21,6 +22,7 @@ var ring := PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
 func _init() -> void:
 	add_child(glove)
 	steel.shader = preload("res://rendering/steel.gdshader")
+	finish.shader = steel.shader
 	blade_mat.shader = preload("res://rendering/blade.gdshader")
 
 func update(w,elbow: Vector3) -> void:

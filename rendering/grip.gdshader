@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform vec3 dye : source_color = vec3(.495,.5,.482);
 uniform vec4 bend = vec4(0.,0.,0.,1.);
 instance uniform int panel = 0;
 varying vec3 p;
@@ -32,7 +33,7 @@ void fragment() {
 	float piping = 0.;
 	float seam;
 	float along;
-	vec3 leather = vec3(.495,.5,.482);
+	vec3 leather = dye;
 	float fold = 0.;
 	if (panel==0) {
 		// Curved thumb gusset, double wrist topstitch and a turned cuff.

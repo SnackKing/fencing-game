@@ -15,6 +15,7 @@ func _init() -> void:
 	var rubber := G.material("101318",.06)
 	var edge := G.material("40454a",.32)
 	grille.shader = preload("res://rendering/mesh.gdshader")
+	grille.set_shader_parameter("flags",preload("res://assets/flags.png"))
 	var white := G.material("dee0df")
 	var side := Cut.loft([
 		[-.092,.082,.106],[-.084,.097,.119],[-.057,.107,.132],

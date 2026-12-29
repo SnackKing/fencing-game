@@ -42,6 +42,8 @@ var frame := 0
 var counter := 0
 var deadline := 0
 var local_gear := 0
+var local_outfit := Wire.Kit.EMPTY.duplicate()
+var outfits := [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 var skip_requested := false
 
 func fail(message: String) -> void:
@@ -266,8 +268,13 @@ func receive(data: PackedByteArray) -> void:
 		Wire.ERROR:
 			if state!="Finished": fail(data.slice(1,161).get_string_from_utf8())
 		Wire.LOBBY:
-			if state not in ["Connecting","Lobby"] or data.size()!=14 or data[1]!=seat: return
+			if state not in ["Connecting","Lobby"] or data.size()!=14+2*Wire.Kit.BYTES or data[1]!=seat: return
 			if data[2]>3 or (data[3]>3 and data[3]!=255): return
+			var split := 14+Wire.Kit.BYTES
+			var first := Wire.Kit.decode(data.slice(14,split))
+			var second := Wire.Kit.decode(data.slice(split))
+			if first.is_empty() or second.is_empty(): return
+			outfits = [first,second]
 			gear = [data[2],data[3]]
 			if gear[1]==255: ping_ms = -1
 			ready = data[4]
@@ -349,7 +356,7 @@ func tick() -> void:
 				if internet:
 					internet.fallback_at = 0
 					internet.retry_at = 0
-				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token),Wire.RELIABLE)
+				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token,local_outfit),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
 				if state=="Finished": return

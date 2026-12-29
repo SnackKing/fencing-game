@@ -81,3 +81,55 @@ func update(body: Body) -> void:
 		mat.set_shader_parameter("twist",body.hand*(hip_turn-turn))
 		mat.set_shader_parameter("breath",body.balance.breath)
 	if hood.visible: hood.fit(body)
+
+const Kit = preload("res://core/kit.gd")
+var outfit := Kit.EMPTY.duplicate()
+var marking: SubViewport
+
+func dress(kit: Dictionary) -> void:
+	if not Kit.valid(kit) or kit==outfit: return
+	hood.grille.set_shader_parameter("design",kit.mask)
+	weapon.finish.set_shader_parameter("finish",kit.guard)
+	weapon.glove.leather.set_shader_parameter("dye",Color(Kit.LEATHER[kit.glove]))
+	if kit.shoe!=outfit.shoe:
+		for i in 2:
+			var previous: Node3D = shoes[i]
+			shoes[i] = Cut.shoe(self,kit.shoe)
+			shoes[i].transform = previous.transform
+			remove_child(previous)
+			previous.queue_free()
+	if kit.surname!=outfit.surname or kit.nation!=outfit.nation:
+		print_back(kit.surname,kit.nation)
+	outfit = kit.duplicate()
+
+# A one-shot texture follows the curved jacket, including twists in replay.
+func print_back(surname: String,nation: String) -> void:
+	var ink := jacket.material_override as ShaderMaterial
+	var enabled := not surname.is_empty() or not nation.is_empty()
+	ink.set_shader_parameter("printed",enabled)
+	if not enabled: return
+	if not marking:
+		marking = SubViewport.new()
+		marking.size = Vector2i(768,384)
+		marking.disable_3d = true
+		marking.transparent_bg = true
+		add_child(marking)
+		ink.set_shader_parameter("lettering",marking.get_texture())
+		for i in 2:
+			var label := Label.new()
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			label.add_theme_constant_override("outline_size",3)
+			label.add_theme_color_override("font_outline_color",Color.WHITE)
+			label.size = Vector2(768,164)
+			marking.add_child(label)
+	for i in 2:
+		var label := marking.get_child(i) as Label
+		label.text = surname if i==0 else nation
+		var font_size := 136 if i==0 else 151
+		while ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>708:
+			font_size -= 2
+		label.add_theme_font_size_override("font_size",font_size)
+		label.position = Vector2(0,97 if surname.is_empty() or nation.is_empty() else 19+144*i)
+		label.size = Vector2(768,164)
+	marking.render_target_update_mode = SubViewport.UPDATE_ONCE

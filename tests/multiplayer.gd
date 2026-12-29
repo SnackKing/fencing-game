@@ -73,6 +73,8 @@ func launch(server: bool) -> bool:
 	guest = Session.new()
 	third = Session.new()
 	host.port = Invite.PORT+30
+	host.local_outfit = {"mask":4,"guard":2,"shoe":5,"glove":8,"surname":"MARTIN","nation":"USA"}
+	guest.local_outfit = {"mask":6,"guard":3,"shoe":7,"glove":2,"surname":"ROSSI","nation":"ITA"}
 	if server:
 		dedicated = Room.new()
 		dedicated.port = host.port
@@ -89,6 +91,7 @@ func launch(server: bool) -> bool:
 	guest.join(host.code,2)
 	if not check(until(func(): return guest.state=="Lobby" and host.gear==[1,2]),"guest joins by code"): return false
 	check(guest.gear==host.gear and guest.seat==1 and host.seat==0,"roles and kit")
+	check(host.outfits==[host.local_outfit,guest.local_outfit] and guest.outfits==host.outfits,"each seat sees both outfits")
 	third.join(host.code,0)
 	check(until(func(): return third.state=="Error") and guest.state=="Lobby","third fencer rejected")
 	host.toggle_ready()
@@ -100,6 +103,7 @@ func launch(server: bool) -> bool:
 	var previous_roster := host.roster
 	guest.close()
 	if not check(until(func(): return host.gear[1]==255 and host.ready==0),"leaving clears both readiness votes"): return false
+	check(host.outfits==[host.local_outfit,Wire.Kit.EMPTY],"clear the departing guest's equipment")
 	guest = Session.new()
 	guest.join(host.code,2)
 	if not check(until(func(): return guest.state=="Lobby" and host.gear[1]==2),"replacement guest joins"): return false
@@ -114,6 +118,8 @@ func launch(server: bool) -> bool:
 
 func play(server: bool) -> void:
 	var room := dedicated if server else host.server
+	check(host.outfits==[host.local_outfit,Wire.Kit.EMPTY] and guest.outfits==host.outfits,
+			"a replacement player with standard kit sees the host's custom kit at bout start")
 	if not check(until(func(): return guest.ref.phase=="Fence" and host.ref.phase=="Fence",1800),"reach live fencing"): return
 	var attacker := guest if server else host
 	var defender := host if server else guest

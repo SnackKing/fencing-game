@@ -11,6 +11,7 @@ run_suite() {
 run_suite tests/run.gd "checks, 0 failures"
 run_suite tests/opposition.gd "Opposition verified 144 / 144"
 run_suite tests/integration.gd "assertions, 0 failures"
+run_suite tests/supporter.gd "supporter checks, 0 failures"
 run_suite tests/multiplayer.gd "multiplayer checks, 0 failures"
 run_suite tests/match.gd "Finished"
 run_suite tests/benchmark.gd "32 spans"

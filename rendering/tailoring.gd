@@ -105,27 +105,74 @@ static func fit(item: MeshInstance3D,a: Vector3,b: Vector3,c: Vector3,join: Vect
 	mat.set_shader_parameter("upper",b-a)
 	mat.set_shader_parameter("lower",c-b)
 
-static func shoe(parent: Node3D) -> Node3D:
+# Fabric, reinforcements, binding, tread and laces. Each silhouette has
+# two colourways with the same ankle and toe attachment points.
+const PALETTES := [
+	["d6dcde","d6dcde","d6dcde","192739","a9b6c2"],
+	["f9f7f0","213858","f35e42","243351","eceff6"],
+	["78ccf8","17489b","f4fafa","152645","193e87"],
+	["ebeef0","ece7d8","188372","ad773a","146356"],
+	["263045","141a2c","e4fa47","111824","c5e548"],
+	["333641","111522","b68e43","16182b","eece8b"],
+	["f5f9fa","b0d4ea","2382e3","7791aa","f1faff"],
+	["e94329","86233a","fff6df","232533","ffddd4"],
+	["d7ffed","167d7f","0a404c","102f3a","eafff7"]
+]
+
+static func shoe(parent: Node3D,style := 0) -> Node3D:
 	var root := Node3D.new()
 	parent.add_child(root)
 	# Local +Z points towards the toe. Sections run from the heel to toe.
+	var model := 0 if not style else (style-1)%4+1
+	var colors: Array = PALETTES[style]
+	var sculpt := func(p: Vector3,_angle: float) -> Vector3:
+		var mid := smoothstep(-.02,.073,p.y)*(1.-smoothstep(.11,.192,p.y))
+		var heel := 1.-smoothstep(-.05,.038,p.y)
+		if model==1: p.z *= 1.-.09*mid
+		if model==2: p.x *= 1.-.095*mid
+		if model==3: p.z *= 1.+.10*heel
+		if model==4: p.x *= 1.+.065*mid
+		return p
 	var shell := loft([
 		[-.064,.004,.004,-.071],[-.057,.036,.051,-.072],[-.035,.046,.061,-.079],
 		[.003,.047,.055,-.076],[.038,.047,.05,-.069],[.08,.05,.038,-.057],
 		[.116,.055,.03,-.047],[.145,.056,.027,-.043],[.18,.049,.024,-.043],
-		[.203,.032,.02,-.044],[.215,.001,.001,-.044]])
+		[.203,.032,.02,-.044],[.215,.001,.001,-.044]],1.,0.,sculpt)
 	var sole := loft([
 		[-.073,.002,.002,-.029],[-.062,.038,.017,-.022],[-.04,.049,.019,-.02],
 		[0,.05,.017,-.018],[.064,.05,.012,-.018],[.123,.058,.013,-.014],
 		[.16,.058,.012,-.014],[.189,.049,.012,-.018],[.21,.033,.011,-.029],
 		[.219,.001,.001,-.039]])
-	var ink := G.material("192739")
-	var upper := G.put(root,shell,G.material("d6dcde"))
+	var ink := G.material(colors[3])
+	var mat: Material = G.material(colors[0])
+	if model:
+		var mesh_upper := ShaderMaterial.new()
+		mesh_upper.shader = preload("res://rendering/footwear.gdshader")
+		mesh_upper.set_shader_parameter("model",model)
+		for slot in 3:
+			mesh_upper.set_shader_parameter(["fabric","overlay","accent"][slot],Color(colors[slot]))
+		mat = mesh_upper
+		# A separate midsole layer rolls up at the heel and under the toe.
+		var cushion := G.put(root,sole,G.material("eeeef0" if model!=4 else colors[2]))
+		cushion.rotation.x = PI/2
+		cushion.position.y = .011 if model!=3 else .015
+		cushion.scale = Vector3(.986,.964,.78)
+		if model==3 or model==4:
+			var heel := G.oval(root,Vector3(.089,.055,.054),G.material(colors[2]))
+			heel.position = Vector3(0,.060,-.041)
+		if model==2 or model==4:
+			for sign in [-1.,1.]:
+				var bar := G.oval(root,Vector3(.012,.025,.094),G.material(colors[2]))
+				bar.position = Vector3(sign*.044,.038,.049)
+				bar.rotation.x = -.16
+	var upper := G.put(root,shell,mat)
 	var tread := G.put(root,sole,ink)
 	for part in [upper,tread]: part.rotation.x = PI/2
-	var lace := G.material("a9b6c2")
+	var lace := G.material(colors[4])
 	for i in 5:
-		var p := Vector3(0,.119-i*.008,.036+i*.015)
+		var lateral := .011-i*.004 if model==2 else 0.
+		var p := Vector3(lateral,.119-i*.008,.036+i*.015)
+		if model==1: p.y -= .007*smoothstep(.02,.08,p.z)
 		for s in [-1,1]:
 			var cord := G.rod(root,.0024,.0024,lace,8)
 			G.align_part(cord,p+Vector3(-.024*s,0,0),p+Vector3(.024*s,-.005,.011))

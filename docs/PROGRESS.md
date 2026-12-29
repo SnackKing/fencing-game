@@ -191,3 +191,15 @@ A relayed room can move gameplay to a WebRTC data channel and back without a new
 The sleeves now share the jacket openings. The thighs meet along a curved seam, the hem follows the pelvis and the free hand rests with a softer curl. Both athletes and the coach use the requested lighter complexion. Inspected both guards, lunge and flèche in a Metal window. The clothing remains procedural and can overlap under extreme compression.
 
 The final full run passed 1,707 checks, 144 opposition cases, 1,478 integration assertions and 111 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. The 24-span benchmark measured 31 µs median and 188 µs p99. The standalone physics runner passed all 1,707 checks again after final fitting. A fresh source copy without the WebRTC extension passed all 105 applicable multiplayer checks. Both ZIPs and the Mac signature passed verification. Windows execution and play between different homes remain open. See [test details](TESTING.md#2026-12-28--prediction-route-changes-and-garment-fit).
+
+## 2026-12-28 · Customize Fencer and the $5 Supporter Pack
+
+Added a rotating, draggable 3D preview with close-ups, equipment thumbnails and searchable flag masks. The collection has 249 country and territory flags, four other mask designs including Classic, six guard finishes, nine shoe options including Club, twelve glove colours and optional jacket lettering. Everyone can preview the collection. An offline unlock enables saving a custom kit. Both peers see the saved appearance with protocol 4.
+
+The full run passed 1,707 simulation checks, 144 opposition cases, 1,478 integration assertions, 37 supporter checks and 117 multiplayer checks. Verified both sides of a free and supporter match in two local windows and inspected the exported Mac data. Both free archives passed integrity and paid-file exclusion checks. See [validation](TESTING.md) and the [release guide](SUPPORTER.md). There is no live checkout yet. Windows execution, public sales and matches between separate homes remain unverified.
+
+## 2026-12-28 · Automatic purchase unlock
+
+Retired the manual activation screen. The in-game flow signs in to itch.io, checks for previous ownership, opens checkout for new buyers and automatically saves the requested kit when ownership is confirmed. A returning player can restore on a new computer. The current release stays in preview mode until the paid project and OAuth client are configured.
+
+The full suite passed with 1,707 simulation checks, 144 opposition cases, 1,478 integration assertions, 60 supporter checks and 117 multiplayer checks. Verified automatic equipment and offline relaunch in a Metal window with exported Mac data and simulated ownership responses. Both ZIPs and Mac signature checks passed. Windows execution and live itch.io checkout remain untested. See [release guide](SUPPORTER.md).

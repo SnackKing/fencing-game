@@ -1,5 +1,7 @@
 shader_type spatial;
 uniform int kind = 0;
+uniform bool printed = false;
+uniform sampler2D lettering : filter_linear, repeat_disable;
 uniform bool coach = false;
 uniform vec3 join;
 uniform mat4 yoke;
@@ -148,6 +150,10 @@ float line(float d, float width) {
 void fragment() {
 	vec3 ivory = vec3(.628,.646,.665);
 	vec3 color = ivory;
+	if (kind==0 && printed && p.z<-.048) {
+		vec2 ink_uv = vec2(.5-p.x/.342,.5+(.407-p.y)/.175);
+		color = mix(color,vec3(.012,.067,.23),texture(lettering,ink_uv).a);
+	}
 	float seam = 0.;
 	float fold = 0.;
 	float a = atan(p.z,p.x);

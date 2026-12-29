@@ -28,9 +28,15 @@ For beats and flicks choose **Practice → Blade work**. The drill shows the dir
 
 Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 
+## Customize Fencer
+
+Open **Customize Fencer** to preview the complete collection on a rotating 3D fencer. Select any thumbnail to inspect it, then choose **Full body** to see the outfit together. Every game mode is free. The $5 Supporter Pack lets you equip flag masks, guard finishes, shoes, gloves and custom jacket lettering. Choose **Unlock to equip** and sign in to itch.io before paying. Keep the game open during checkout. It will equip your preview automatically when itch.io confirms ownership. Your gear works offline and is visible to multiplayer opponents using this build.
+
+The current build is in preview mode until the itch.io pack listing and OAuth app are configured. See [Supporter Pack setup](docs/SUPPORTER.md).
+
 ## Fence a friend
 
-1. Both players need the new build (network protocol 3). Your hand and grip come from **Settings**.
+1. Both players need the new build (network protocol 4). Your hand and grip come from **Settings**.
 2. Open **Multiplayer → Create lobby**. Click **Copy** and send the code privately to your opponent.
 3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
 4. Check the fencers and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.

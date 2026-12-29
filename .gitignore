@@ -6,3 +6,6 @@ build/
 *.tmp
 
 /addons/webrtc_native/
+
+# The single paid download is distributed separately from the game.
+*.epee

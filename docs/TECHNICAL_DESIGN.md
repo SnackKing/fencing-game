@@ -2,6 +2,12 @@
 
 See [requirements](REQUIREMENTS.md) sections 1, 20–22. Use 240 physics ticks/s independently of display rate. Keep world coordinates in metres, Y up, player forward along negative Z. Commands carry tick, movement requests, desired point, offsets and extension. Human and AI producers are interchangeable. Render from solved joints and blade nodes. The referee owns stoppages and feeds the independent rules model.
 
+## Appearance
+
+The fitting room displays the game’s athlete in a separate 3D viewport. A second viewport renders one thumbnail sheet on category, page or search changes. Saved appearance stays separate from the editable preview. Buying or restoring starts a temporary itch.io OAuth session. Only a positive ownership result for the configured paid project unlocks the pack. A local marker caches the decision for offline use. The release workflow and limits of this offline model are in [Supporter Pack](SUPPORTER.md).
+
+Protocol 4 adds a fixed 41-byte appearance record to CREATE and JOIN and one per seat to LOBBY. Four byte-sized IDs identify the mask, guard, shoes and glove. Two byte lengths describe up to 32 UTF-8 surname bytes and three ASCII country letters. The room and clients validate the catalog bounds, lettering and padding. Departing guests clear their appearance. Players only exchange catalog choices and the text they opt to display. No unlock file or purchase data travels over the network. Equipment is drawn locally and adds no bytes to inputs or checkpoints. The referee, physical equipment and hit volumes are unchanged.
+
 ## Private multiplayer
 
 The optional two-player mode extends the original offline scope. See [connection setup](../README.md#fence-a-friend). An embedded or standalone `network/room.gd` instance owns both athletes, contact, the scoring box and the referee at 240 Hz. The embedded host also plays through a client socket. The second player sees the strip from the opposite end. Both use body-relative commands. Solo games create no sockets.
@@ -42,7 +48,7 @@ The room measures each remote peer's round trip with sequenced echoes. Both play
 
 The room runs the physical world and referee once per settled command pair. The 45 ms double-touch window, sounds, clock and scoring lights use this settled time. A predicted contact cannot award or retract a point. Fencers retain their ordinary attack timing. Corrections never add a pause or skip a tick in the referee's simulation.
 
-Protocol 3 sends settled checkpoints at 60 Hz plus reliable phase changes. Each checkpoint carries the acknowledgement, both athletes' joints, blade nodes, motion and elastic state, held commands and pending opponent changes by tick. FastLZ compression is used when it saves space. Both clients restore that checkpoint and replay both athletes through the same 240 Hz body and blade solvers. The remote side repeats held controls between known changes. The client consumes one-shot actions once. Prediction stops at 80 ticks (333 ms) beyond settlement and clears on halt. The host resolves disagreements, including floating-point differences.
+Protocol 4 sends settled checkpoints at 60 Hz plus reliable phase changes. Each checkpoint carries the acknowledgement, both athletes' joints, blade nodes, motion and elastic state, held commands and pending opponent changes by tick. FastLZ compression is used when it saves space. Both clients restore that checkpoint and replay both athletes through the same 240 Hz body and blade solvers. The remote side repeats held controls between known changes. The client consumes one-shot actions once. Prediction stops at 80 ticks (333 ms) beyond settlement and clears on halt. The host resolves disagreements, including floating-point differences.
 
 Clients estimate the room tick from the frame number and half the measured round trip. Small clock errors adjust the estimate by one tick per eight ticks at most. A phase change or an error over 12 ticks resets the estimate. When shifting backward, outstanding input timestamps move together. The display smooths only the change in the opponent's predicted pose at a matching tick. Joint and blade offsets decay with a 29 ms time constant and are bounded at 45 and 35 mm respectively. Large hip jumps over 120 mm reset the filter. Local control, physical contact and scoring never read the filtered pose.
 

@@ -16,6 +16,7 @@ var port := Invite.PORT
 var remote_host := false
 var pending := {}
 var players: Array[ENetPacketPeer] = [null,null]
+var outfits := [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 var gear := [255,255]
 var token := 0
 var ready := 0
@@ -70,6 +71,7 @@ func lobby() -> void:
 		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0,int(remote_host)])
 		packet.encode_u32(5,token)
 		packet.encode_u32(9,roster)
+		for kit in outfits: packet.append_array(Wire.Kit.encode(kit))
 		players[index].send(0,packet,Wire.RELIABLE)
 
 func remove(peer: ENetPacketPeer) -> void:
@@ -80,6 +82,7 @@ func remove(peer: ENetPacketPeer) -> void:
 	stop_link()
 	latency.reset()
 	gear[i] = 255
+	outfits[i] = Wire.Kit.EMPTY
 	ready = 0
 	if i==1 and not world:
 		lobby()
@@ -87,6 +90,7 @@ func remove(peer: ENetPacketPeer) -> void:
 	if players[1-i]:
 		reject(players[1-i],"The other player left the bout." if world else "The host closed the lobby.")
 	players = [null,null]
+	outfits = [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 	gear = [255,255]
 	token = 0
 	loaded = 0
@@ -97,8 +101,12 @@ func remove(peer: ENetPacketPeer) -> void:
 
 func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	if not pending.has(peer): return
-	if data.size()!=7 or data[1]!=Wire.VERSION or data[2]>3:
+	if data.size()!=7+Wire.Kit.BYTES or data[1]!=Wire.VERSION or data[2]>3:
 		reject(peer,"Check that both players have the same game version.")
+		return
+	var outfit := Wire.Kit.decode(data.slice(7))
+	if outfit.is_empty():
+		reject(peer,"Invalid fencer appearance.")
 		return
 	var seat := 0
 	if data[0]==Wire.CREATE:
@@ -116,6 +124,7 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		return
 	pending.erase(peer)
 	players[seat] = peer
+	outfits[seat] = outfit
 	gear[seat] = data[2]
 	roster += 1
 	ready = 0

@@ -9,6 +9,7 @@ func _initialize() -> void:
 			f.store_line(part.license)
 	var texts := Engine.get_license_info()
 	for key in texts: f.store_line(key+"\n"+texts[key])
+	f.store_line("\nFlag artwork · flag-icons 7.3.2\n"+FileAccess.get_file_as_string("res://assets/flags-LICENSE.txt"))
 	var addon := "res://addons/webrtc_native/"
 	if DirAccess.dir_exists_absolute(addon):
 		for file in DirAccess.get_files_at(addon):
