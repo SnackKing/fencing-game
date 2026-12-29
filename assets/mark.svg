@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
- <rect x="16" y="16" width="480" height="480" rx="107" fill="#08172b"/>
- <path fill="#d3e6f8" d="M146 138H374L347 183H199V234H321L295 277H199V330H374L348 375H146Z"/>
- <path fill="#61b7ff" d="M247 116L306 61H365L294 116Z"/>
- <path stroke="#488acc" stroke-width="7" d="M147 409H349"/>
+ <title>Double Touch</title>
+ <rect x="16" y="16" width="480" height="480" rx="108" fill="#070f1a"/>
+ <path fill="#ff4653" d="M93 104H250V131H93Z"/>
+ <path fill="#28efad" d="M267 104H419V131H267Z"/>
+ <path fill="#f5f8fa" fill-rule="evenodd" d="M93 155H172Q250 155 250 229V331Q250 405 172 405H93ZM150 205V355H171Q193 355 193 328V232Q193 205 171 205Z"/>
+ <path fill="#f5f8fa" d="M267 155H419V207H372V405H314V207H267Z"/>
 </svg>

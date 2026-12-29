@@ -203,3 +203,13 @@ The full run passed 1,707 simulation checks, 144 opposition cases, 1,478 integra
 Retired the manual activation screen. The in-game flow signs in to itch.io, checks for previous ownership, opens checkout for new buyers and automatically saves the requested kit when ownership is confirmed. A returning player can restore on a new computer. The current release stays in preview mode until the paid project and OAuth client are configured.
 
 The full suite passed with 1,707 simulation checks, 144 opposition cases, 1,478 integration assertions, 60 supporter checks and 117 multiplayer checks. Verified automatic equipment and offline relaunch in a Metal window with exported Mac data and simulated ownership responses. Both ZIPs and Mac signature checks passed. Windows execution and live itch.io checkout remain untested. See [release guide](SUPPORTER.md).
+
+## 2026-12-29 · Double Touch
+
+Renamed the game, menus, arena signage, app icon, sign-in messages and desktop packages. Preserved the existing data directory on the Mac and confirmed offline restoration from a previous test profile. Rendered two store covers using the game's fencers and refreshed the first-person screenshot in the local store kit.
+
+The required simulation suite passed 1,707 checks. The full suite also passed 144 opposition cases, 1,478 integration assertions, 60 Supporter Pack checks and 117 multiplayer checks. The seeded bout ended 12–15 at tick 54,950. Inspected source and packaged graphics on the M1. Verified both desktop ZIPs and the ad hoc Mac signature. Normal menu exit was clean. Timed shutdown with dummy audio still reports two WAV objects. Windows runtime, notarization, live checkout and publication remain unverified.
+
+## 2026-12-29 · Refined action cover
+
+Rendered the double touch in a muted, unfocused Metal window. Verified that both 0.9000 m blades ended at the staged contact marks and bowed by 0.0651 m and 0.0686 m. Inspected the guard profiles, contact flashes and perspective lines at 630 × 500 and at 238 pixels wide. The store ZIP passed integrity and file comparisons. Only the action cover and its 2520 × 2000 master changed in the kit. The required headless simulation suite passed 1,707 checks with zero failures. The rendered pose is promotional artwork and does not validate a live scoring exchange.

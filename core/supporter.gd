@@ -28,7 +28,7 @@ func _has_legacy_unlock() -> bool:
 	return hash.finish().hex_encode()==LEGACY_DIGEST
 
 func _marker(product_id: int) -> PackedByteArray:
-	# A versioned cache marker for the correct product, not proof for a server.
+	# The original cache format must survive storefront and title changes.
 	return ("Project Epee supporter v2 / %d"%product_id).sha256_buffer()
 
 func restore(product_id: int) -> void:

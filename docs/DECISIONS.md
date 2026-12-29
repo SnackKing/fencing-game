@@ -223,3 +223,13 @@ Send only bounded appearance fields when joining or refreshing the lobby. Render
 This supersedes the manual unlock above. Keep a single installation and use a separate paid itch.io project for the cosmetics. A project ownership result cannot distinguish the pack from other contributions to the free game. Use the narrow game ownership scope, an authorization code with PKCE and a temporary loopback callback. Check before opening checkout so an owner skips payment. Keep the callback tab for checkout and poll itch.io while the game runs. Only a positive response for the correct paid project can complete a purchase. Save the selected preview automatically when the buyer requested it.
 
 The local game retains an offline decision and appearance. Do not store OAuth tokens, ask for a receipt or scan download folders. Already activated development profiles keep access. A fresh installation, an interrupted check or a purchase outside the game may need Restore purchase. This design needs an itch.io account before payment, with no separate game account or hosted backend. It allows offline play at the cost of automatic refund revocation. See [release configuration and limits](SUPPORTER.md).
+
+## 2026-12-29 · Double Touch
+
+Use Double Touch as the public game title. Keep the existing Mac bundle ID, desktop user directory and ownership marker so returning players retain settings, recordings and outfits. The original brief retains the working title. No protocol or game rules changed.
+
+The menu and store covers share one vector wordmark. Render the covers with the actual athlete meshes, fencing commands, kit shaders and scoring lights in Godot. The poses, framing and lighting are staged for the artwork. Keep this tool separate from gameplay and the exported game, and keep its PNG outputs outside source control.
+
+## 2026-12-29 · Store artwork contact marks
+
+The action cover uses a staged torso touch and a mask touch. Each point stays on its mark while the poster renderer turns the guard to follow the base of the loaded blade. The renderer uses a circular bend and enlarges the polished bells by 10% for thumbnail legibility. These visual choices, the point flashes and the stylized piste are confined to the cover tool. They have no effect on weapon geometry, scoring or athlete controls in a bout.

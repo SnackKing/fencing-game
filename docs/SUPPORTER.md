@@ -14,19 +14,19 @@ Buying from the **Supporter Pack** badge alone leaves the current kit unchanged.
 
 The default build is preview-only. No checkout runs on startup. Complete these steps once before building the public downloads.
 
-1. Create the free **Project Épée** listing and a distinct paid **Project Épée Supporter Pack** listing under the same itch.io account. Configure seller payments. Use a $5 USD minimum on the **pack**. A donation to the base game is separate. The [ownership API](https://itch.io/docs/api/serverside) reports ownership of an entire project, so an individually priced file within the free project cannot serve as the pack entitlement.
+1. Create the free **Double Touch** listing and a distinct paid **Double Touch Supporter Pack** listing under the same itch.io account. Configure seller payments. Use a $5 USD minimum on the **pack**. A donation to the base game is separate. The [ownership API](https://itch.io/docs/api/serverside) reports ownership of an entire project, so an individually priced file within the free project cannot serve as the pack entitlement.
 2. On the pack page, link the free game, describe the cosmetic content, explain the signed-in account requirement and direct existing players to the in-game purchase button. Provide the same game ZIPs there for first-time installers if needed. Do not distribute the old activation file. Consider the effect of gifts, download keys, discounts and bundles. The game accepts all ownership that itch.io recognizes for the pack.
 3. Register a [desktop OAuth application](https://itch.io/docs/api/oauth) with an account that can edit the paid project. Set the callback to `http://127.0.0.1:34567/itch/callback`. itch.io allows the local port to vary. The game requests only `game:view:ownership`. No developer API key, client secret, separate payment service or hosted verification server is needed.
 4. Set the following public values in `project.godot` using the **paid** project's page URL and matching numeric project ID, plus the OAuth application client ID. Replace all three example values. Keep the URL free of query strings, access keys and the purchase suffix.
 
 ```ini
 [supporter]
-pack_url="https://yourname.itch.io/project-epee-supporter"
+pack_url="https://yourname.itch.io/double-touch-supporter"
 pack_id=123456
 client_id="public-client-id"
 ```
 
-5. Run the [packaging steps](../README.md) with the updated settings. Use `build/Project-Epee-Mac.zip` for Apple Silicon and `build/Project-Epee-Windows.zip` for Windows x64. The current ad hoc Mac signature is for local testing. Plan signing and notarization before public distribution.
+5. Run the [packaging steps](../README.md) with the updated settings. Use `build/Double-Touch-Mac.zip` for Apple Silicon and `build/Double-Touch-Windows.zip` for Windows x64. The current ad hoc Mac signature is for local testing. Plan signing and notarization before public distribution.
 6. Verify the pack ID and checkout address against the same real listing before accepting purchases. Test with a separate, non-owner account. Confirm the consent screen, $5 checkout, automatic confirmation and offline relaunch. Check that restoring an owner skips payment, an unrelated account remains locked and a rejected payment never grants access. Verify on both desktop platforms. The local test suite cannot confirm store configuration or live payments.
 
 ## How ownership works

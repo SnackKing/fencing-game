@@ -7,7 +7,7 @@ func _initialize() -> void:
 		push_error("Cannot bind the game server on UDP port %d."%room.port)
 		quit(1)
 	else:
-		print("Project Épée  ·  Waiting for a lobby on UDP ",room.port)
+		print("Double Touch  ·  Waiting for a lobby on UDP ",room.port)
 
 func _physics_process(_delta: float) -> bool:
 	room.tick()

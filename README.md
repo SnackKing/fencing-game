@@ -1,4 +1,4 @@
-# Project Épée
+# Double Touch
 
 A first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
 
@@ -6,13 +6,13 @@ Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md)
 
 ## Play the local build
 
-**On this Mac**, switch to Finder, press **Shift–Command–G**, paste `~/Projects/epee-sim/build/` and press Return. Double-click **Project Epee.app**. Finder may hide the `.app` extension. If a chat link opens a folder of files, use Finder or run this command in Terminal from any directory.
+**On this Mac**, switch to Finder, press **Shift–Command–G**, paste `~/Projects/epee-sim/build/` and press Return. Double-click **Double Touch.app**. Finder may hide the `.app` extension. If a chat link opens a folder of files, use Finder or run this command in Terminal from any directory.
 
 ```sh
-open "$HOME/Projects/epee-sim/build/Project Epee.app"
+open "$HOME/Projects/epee-sim/build/Double Touch.app"
 ```
 
-For a second computer, share the matching **build/Project-Epee-Mac.zip** or **build/Project-Epee-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. On Windows, extract the entire ZIP and keep the WebRTC DLL beside Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
+For a second computer, share the matching **build/Double-Touch-Mac.zip** or **build/Double-Touch-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. On Windows, extract the entire ZIP and keep the WebRTC DLL beside Double Touch.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
 Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
 
@@ -47,7 +47,7 @@ Internet is the default. Neither player enters an IP address, forwards ports, cr
 | --- | --- |
 | **Internet** | The game looks for **Local P2P**, tries **Direct P2P**, then uses **Relay** if needed. While relayed it keeps trying for a direct path in the background. |
 | **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
-| **Server** | Optional for clubs running a dedicated Project Épée server. The host enters its IPv4 address. |
+| **Server** | Optional for clubs running a dedicated Double Touch server. The host enters its IPv4 address. |
 
 The lobby and the upper right of the bout show the connection and round-trip time. Lower is better. The display turns amber at 60 ms and red at 100 ms. Each computer predicts both fencers with a fixed 8.33 ms input buffer. The host confirms contact and points. At high ping you can still see position corrections and delayed lights.
 
@@ -71,3 +71,9 @@ Allow UDP 28746 from the two players. One process runs one lobby at a time. The 
 Install the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) for a fresh checkout. Run `./tools/install-webrtc` once to download and verify the [native WebRTC extension](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) for packaging and automatic direct upgrades. Source builds without it still support offline play, direct ENet and relay. Run `./tools/godot --headless --import` once to import assets, then `./tools/check` and `./tools/godot`. Use the matching official export templates for packaging. On this machine `HOME="$PWD/.tools" ./tools/package` uses a project-local template directory. With standard templates installed on another Mac run `./tools/package` directly. Rebuild kit meshes with `blender -b --factory-startup --python tools/kit.py` if changing their source. Normal gameplay and builds consume the checked-in meshes.
 
 Settings and the most recent completed solo bout recording live under Godot's user data directory. The game sends no telemetry. Handedness and grip changes apply at the next start or restart. French speech uses installed system voices. Subtitles work without one.
+
+### Store artwork
+
+To render the Double Touch cover and alternate mask close-up with the game's models, run `./tools/godot --no-focus --windowed --resolution 756x600 --audio-driver Dummy --script tools/cover.gd` after importing the project. This requires a graphics device. It writes 630 × 500 PNGs and 2520 × 2000 masters to `build/Store/`.
+
+The current listing covers are [the double touch](docs/store/Double-Touch-630x500.png) and [the mask close-up](docs/store/Double-Touch-Masks-630x500.png). The store kit and high-resolution masters stay in the local build directory.

@@ -10,6 +10,7 @@ var app
 var prefs
 var root := Control.new()
 var column: VBoxContainer
+const WORDMARK = preload("res://assets/double-touch.svg")
 const Customize = preload("res://ui/customize.gd")
 var custom: Customize
 var page := ""
@@ -91,18 +92,39 @@ func show_page(name: String) -> void:
 	column.size.x = 584
 	column.add_theme_constant_override("separation",10)
 	root.add_child(column)
-	label(column,"P R O J E C T     /     É P É E",21,ICE)
+	if name=="Home":
+		var header := HBoxContainer.new()
+		header.alignment = BoxContainer.ALIGNMENT_CENTER
+		header.add_theme_constant_override("separation",20)
+		column.add_child(header)
+		for color in [Color("ff4653"),Color("28efad")]:
+			var lamp := ColorRect.new()
+			lamp.color = color
+			lamp.custom_minimum_size = Vector2(48,6)
+			lamp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			header.add_child(lamp)
+			if header.get_child_count()==1: label(header,"F I R S T - P E R S O N    F E N C I N G",21,ICE)
+		spacer(26)
+	var logo := TextureRect.new()
+	logo.texture = WORDMARK
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(584,78) if name=="Home" else Vector2(211,28)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(logo)
 	spacer(16)
-	var title := {"Home":"ÉPÉE","Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
+	var title := {"Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
 	title.merge({"Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
 	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
-	label(column,title[name],126 if name=="Home" else 66)
-	spacer(12)
+	if name!="Home":
+		label(column,title[name],66)
+		spacer(12)
 	match name:
 		"Home":
 			network_error = ""
-			label(column,"INDIVIDUAL    /    15 TOUCHES",20,ICE)
-			spacer(34)
+			spacer(56)
 			button(column,"Start",func(): practice=false; show_page("Start"))
 			button(column,"Multiplayer",show_page.bind("Multiplayer"))
 			button(column,"Tutorial",show_page.bind("Tutorial"))

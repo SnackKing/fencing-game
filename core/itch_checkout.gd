@@ -218,7 +218,7 @@ func _received(result: int,status: int,_headers: PackedStringArray,body: PackedB
 		_finish("Couldn’t confirm the correct pack. "+RETRY)
 		return
 	if payload.owns:
-		_reply("Your Supporter Pack is unlocked. You can return to Project Épée.")
+		_reply("Your Supporter Pack is unlocked. You can return to Double Touch.")
 		verified.emit(product_id)
 		_finish("")
 		return
@@ -243,7 +243,7 @@ func cancel() -> void:
 	_finish("")
 
 func _finish(info: String) -> void:
-	_reply(info if info else "Sign-in closed. Return to Project Épée.")
+	_reply(info if info else "Sign-in closed. Return to Double Touch.")
 	_listener.stop()
 	_clear_request()
 	_state = ""

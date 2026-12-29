@@ -144,7 +144,7 @@ func stands(bank: Node3D,end: bool,mirror: bool) -> void:
 		G.box(bank,Vector3(i*width/8,0.865,0.12),Vector3(0.03,0.36,0.036),rail)
 	for x in [-6,0,6]:
 		var sign := Label3D.new()
-		sign.text = "É P É E      /      0 1"
+		sign.text = "DOUBLE  TOUCH"
 		sign.position = Vector3(x,0.29,-0.18)
 		sign.rotation.y = PI
 		sign.font_size = 96
