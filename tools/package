@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if ! test -f addons/webrtc_native/webrtc_native.gdextension; then
+  echo "Run tools/install-webrtc once before packaging." >&2
+  exit 1
+fi
 mkdir -p build
 touch build/.gdignore
 ./tools/godot --headless --import
@@ -12,5 +16,7 @@ cp build/NOTICES.txt 'build/Project Epee.app/Contents/Resources/NOTICES.txt'
 cd build
 ditto -c -k --keepParent 'Project Epee.app' 'Project-Epee-Mac.zip'
 unzip -tq 'Project-Epee-Mac.zip'
-zip -q 'Project-Epee-Windows.zip' 'Project Epee.exe' NOTICES.txt
+rtc=libwebrtc_native.windows.template_release.x86_64.dll
+test -f "$rtc"
+zip -q 'Project-Epee-Windows.zip' 'Project Epee.exe' "$rtc" NOTICES.txt
 unzip -tq 'Project-Epee-Windows.zip'

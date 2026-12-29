@@ -44,7 +44,7 @@ void fragment() {
 	float brow = .25+.75*smoothstep(.009,.026,eye);
 	float cheek = (1.-smoothstep(.022,.084,length(p.xy*vec2(1.06,.84))))*front;
 	float nose = exp(-abs(p.x)*108.-abs(p.y+.011)*31.);
-	vec3 dark = vec3(.002,.003,.004)+skin*cheek*(brow+.7*nose);
+	vec3 dark = vec3(.002,.003,.004)+skin*cheek*(.33*brow+.14*nose);
 	vec3 metal = mix(vec3(.065,.075,.086),vec3(.042,.051,.061),front);
 	ALBEDO = mix(dark,metal,wires);
 	METALLIC = .32+.37*wires;

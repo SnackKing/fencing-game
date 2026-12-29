@@ -201,3 +201,13 @@ Keep hosting costs at zero for the prototype. Direct peers carry their own game 
 Use protocol version 2. Predict local movement, arm drive and blade contact with the existing physical solvers. Restore the last confirmed state and replay outstanding commands on each update. Bound this history to 80 ticks. This can correct a visual prediction when an opponent acts unexpectedly. Both clients must run compatible builds.
 
 The host can recompute both blades and bodies during a short pending interval. Limit each player's input age using measured latency and cap the interval at 100 ms. Score and play effects only after the relevant inputs settle. Keep the existing double-touch interval in simulation time. This trades some confirmation latency for a chance to register a late parry. The history limits and ping colors are engineering estimates.
+
+## 2026-12-28 · Two-fencer rollback and direct connection upgrades
+
+Use a host referee with client rollback for both fencers. Replay the physical blades and bodies together whenever new information arrives. This allows opposition to change on either side of the contact without requiring identical floating-point output across platforms. Keep all scoring, blade sounds and lights on settled time. Use the existing physical attack startup and referee halt to preserve timing. Adding a freeze to an ordinary blade contact would interrupt pressure, disengagement and riposte.
+
+Buffer two 240 Hz ticks of online input for each seat. Repeat six commands per packet, deliver action edges reliably and adjust each client's room clock gradually. Smooth only small opponent corrections for display. These buffer sizes, timing limits and distances are engineering estimates. Offline play and the referee's double-touch interval remain unchanged.
+
+Keep the join code and both Ready votes. When a guest needs the relay, try a separate WebRTC path over public IPv4 or global IPv6 in the background. Keep the ENet connection for reliable messages and fallback. No new paid service was provisioned. The existing prototype relay and IPv4 bootstrap remain dependencies for those connections. Bundle the native extension in downloads and keep its binaries out of Git. Both players need protocol 3.
+
+Fit each sleeve to the moving jacket opening. Join the breeches along one curved central seam and anchor the lower jacket to the pelvis independently of shoulder tilt. Use the same lighter complexion for both fencers and the coach. These changes affect presentation only. Reach, target capsules and pressure are unchanged.

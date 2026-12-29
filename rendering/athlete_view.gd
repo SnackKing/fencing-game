@@ -4,9 +4,11 @@ const Cut = preload("res://rendering/tailoring.gd")
 const Body = preload("res://simulation/biomechanics/athlete.gd")
 const Uniform = preload("res://rendering/uniform.gd")
 var weapon := preload("res://rendering/weapon_view.gd").new()
-var jacket := G.put(self,Uniform.jacket(),Cut.textile(Cut.TORSO))
+var rims := []
+var sleeves := []
+var jacket := G.put(self,Uniform.jacket(rims),Cut.textile(Cut.TORSO))
 var hood := preload("res://rendering/fencing_mask.gd").new()
-var hips := G.put(self,Uniform.breeches(),Cut.textile(Cut.SEAT))
+
 var belt := Uniform.belt(self)
 var arms := []
 var legs := []
@@ -18,29 +20,24 @@ func _init(first_person := false) -> void:
 	add_child(hood)
 	add_child(hand)
 	set_first_person(first_person)
-	var sleeve := Cut.sleeve()
+	for rim in rims: sleeves.append(Cut.sleeve(rim))
 	var breeches := Cut.leg()
 	for i in 2:
-		arms.append(G.put(self,sleeve,Cut.textile(Cut.ARM)))
+		arms.append(G.put(self,sleeves[i],Cut.textile(Cut.ARM)))
 		legs.append(G.put(self,breeches,Cut.textile(Cut.LEG)))
 		shoes.append(Cut.shoe(self))
 	for item in arms+legs:
 		item.custom_aabb = AABB(-Vector3.ONE*.69,Vector3.ONE*1.38)
 
-	set_skin(not first_person)
+	hood.grille.set_shader_parameter("skin",Color("aa7260"))
 
 func set_first_person(enabled: bool) -> void:
 	hood.visible = not enabled
 	jacket.visible = not enabled
 
 # Presentation only. Both outfits fit the same reach and scoring geometry.
-func set_skin(warm: bool) -> void:
-	hood.grille.set_shader_parameter("skin",Color("482819") if warm else Color("351c15"))
-	hand.skin.albedo_color = Color("965f48") if warm else Color("724535")
-	hand.nail.albedo_color = Color("bd7d66") if warm else Color("995f4b")
-
 func set_coach(enabled: bool) -> void:
-	for item in [jacket,hips]+arms+legs:
+	for item in [jacket]+arms+legs:
 		item.material_override.set_shader_parameter("coach",enabled)
 	hood.bib_material.set_shader_parameter("coach",enabled)
 	belt.visible = not enabled
@@ -68,7 +65,19 @@ func update(body: Body) -> void:
 	jacket.material_override.set_shader_parameter("twist",body.hand*(hip_turn-turn))
 	jacket.material_override.set_shader_parameter("breath",body.balance.breath)
 	jacket.material_override.set_shader_parameter("hand",body.hand)
-	hips.position = j.hip
-	hips.rotation.y = yaw+body.hand*hip_turn
-	belt.transform = hips.transform.scaled_local(Vector3(body.hand,1,1))
+	var pelvis := Transform3D(Basis(Vector3.UP,yaw+body.hand*hip_turn),j.hip)
+	belt.transform = pelvis.scaled_local(Vector3(body.hand,1,1))
+	jacket.material_override.set_shader_parameter("pelvis",jacket.transform.affine_inverse()*pelvis)
+	for i in 2:
+		var arm: MeshInstance3D = arms[i]
+		var side := -body.hand if i==0 else body.hand
+		var sleeve: ArrayMesh = sleeves[0 if side>0 else 1]
+		if arm.mesh!=sleeve: arm.mesh = sleeve
+		var mat := arm.material_override as ShaderMaterial
+		var yoke := jacket.transform
+		yoke.origin -= arm.position
+		mat.set_shader_parameter("yoke",yoke)
+		mat.set_shader_parameter("hand",side)
+		mat.set_shader_parameter("twist",body.hand*(hip_turn-turn))
+		mat.set_shader_parameter("breath",body.balance.breath)
 	if hood.visible: hood.fit(body)

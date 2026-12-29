@@ -2,6 +2,8 @@ shader_type spatial;
 uniform int kind = 0;
 uniform bool coach = false;
 uniform vec3 join;
+uniform mat4 yoke;
+uniform mat4 pelvis;
 uniform float twist;
 uniform float breath;
 uniform float hand = 1.;
@@ -11,6 +13,21 @@ uniform vec3 upper = vec3(0.,-.3,.1);
 uniform vec3 lower = vec3(0.,-.3,-.1);
 varying vec3 p;
 varying float gather;
+
+vec3 jacket_point(vec3 point) {
+	float theta = twist*(1.-smoothstep(.04,.51,point.y));
+	float c = cos(theta);
+	float s = sin(theta);
+	float ribs = exp(-52.*(point.y-.376)*(point.y-.376));
+	point.xz = mat2(vec2(c,-s),vec2(s,c))*point.xz*(1.+.018*breath*ribs);
+	point.y += .004*breath*ribs;
+	return point;
+}
+
+vec3 curve(vec3 a,vec3 b,vec3 c,vec3 d,float t) {
+	float q = 1.-t;
+	return a*q*q*q+3.*q*t*(b*q+c*t)+d*t*t*t;
+}
 
 void vertex() {
 	p = VERTEX;
@@ -42,40 +59,67 @@ void vertex() {
 			along = u*cos(theta)+inward*sin(theta);
 			centre = -reach*u+reach/half_angle*(u*sin(theta)+inward*(1.-cos(theta)));
 		}
-		mat3 frame = mat3(side,along,cross(side,along));
-		gather = 4.*t*(1.-t)*(1.-bend)*max(p.z,0.)*6.;
-		vec2 section = p.xz;
-		// Ease the inner fold and leave a fuller kneecap or elbow outside.
-		section.y -= (kind==1 ? .009 : .012)*sin(3.14159265*t)*min(1.,1.-bend);
-		float blend;
-		if (kind==2) {
-			blend = 1.-smoothstep(-.08,.40,p.y);
-			centre += join*.31*blend;
-		} else {
-			blend = 1.-smoothstep(-.18,.30,p.y);
-			centre += join*.23*blend;
+		// Carry a stable radial direction along the bend. This also prevents
+		// the cloth from spinning about a nearly straight elbow.
+		vec3 ref_axis = normalize(vec3(-join.x,0.,-join.z));
+		vec3 ring = ref_axis;
+		if (kind==1) {
+			ref_axis = normalize(yoke[0].xyz)*hand;
+			ring = normalize(yoke[1].xyz);
 		}
-		VERTEX = centre + frame*vec3(section.x,0.,section.y);
+		vec3 from = kind==1 ? ref_axis : vec3(0.,-1.,0.);
+		vec3 swing = cross(from,u);
+		ring += cross(swing,ring)+cross(swing,cross(swing,ring))/max(.015,1.+dot(from,u));
+		ring = normalize(ring-u*dot(ring,u));
+		float angle = arc*t;
+		vec3 axis_x = ring*cos(angle)+cross(side,ring)*sin(angle)+side*dot(side,ring)*(1.-cos(angle));
+		vec3 axis_z = normalize(cross(axis_x,along));
+		mat3 frame = mat3(axis_x,along,axis_z);
+		vec3 inside = cross(side,along);
+		vec3 radial = frame*vec3(p.x,0.,p.z);
+		gather = 4.*t*(1.-t)*(1.-bend)*max(dot(radial,inside),0.)*6.;
+		centre -= inside*(kind==1 ? .009 : .012)*sin(3.14159265*t)*min(1.,1.-bend);
+		VERTEX = centre+radial;
 		NORMAL = normalize(frame*NORMAL);
-		// Blend shading into the adjacent shoulder or seat. Both remain
-		// attached to the solved joint when the athlete turns or reaches.
-		vec3 local = VERTEX+upper;
-		if (kind==2) {
-			// Ease the tops of both thighs under the jacket hem as the
-			// leading knee rises. Keep the underside full in a deep lunge.
-			float tuck = (1.-smoothstep(.0,.47,p.y))*smoothstep(-.095,.055,local.y);
-			local.xz = mix(local.xz,join.xz,.24*tuck);
-			local.y -= .028*tuck;
-		} else {
-			// Blend the upper sleeve into the yoke rather than exposing
-			// a spherical end when the arm rotates toward the camera.
-			float cap = 1.-smoothstep(-.19,.11,p.y);
-			local = mix(local,join,.30*cap);
+		vec2 circle = normalize(p.xz);
+		if (kind==1 && p.y<.49) {
+			// Each sleeve begins on the actual armhole in the twisted
+			// jacket. A cubic patch rounds the deltoid into the upper arm.
+			vec3 edge = vec3(UV,UV2.x);
+			vec3 start = (yoke*vec4(jacket_point(edge),1.)).xyz;
+			float h = clamp((p.y+.25)/.74,0.,1.);
+			vec3 cap = normalize(yoke[1].xyz);
+			float top = smoothstep(-.65,.85,circle.x);
+			vec3 first = start + ref_axis*mix(.021,.112,top)
+				+ cap*(.024*top-.038*(1.-top));
+			vec3 ray = ring*circle.x+cross(ring,u)*circle.y;
+			vec3 last = -.51*upper+ray*.072;
+			vec3 second = last-u*.088+ray*.017+ref_axis*.012*top;
+			VERTEX = curve(start,first,second,last,h);
+			vec3 root_n = COLOR.rgb*2.-1.;
+			float theta = twist*(1.-smoothstep(.04,.51,edge.y));
+			root_n.xz = mat2(vec2(cos(theta),-sin(theta)),vec2(sin(theta),cos(theta)))*root_n.xz;
+			root_n = normalize(mat3(yoke)*root_n);
+			NORMAL = normalize(mix(root_n,ray,smoothstep(.00,.71,h))+.055*u*h);
+			gather = 0.;
 		}
-		VERTEX = local-upper;
-		vec3 socket = local-join*clamp(dot(local,join)/max(dot(join,join),.000001),0.,1.);
-		vec3 radial = normalize(socket+vec3(.00001));
-		NORMAL = normalize(mix(NORMAL,radial,blend*.65));
+		if (kind==2 && p.y<.40) {
+			// Mirrored half-waists share the entire saddle seam. The outer
+			// arc wraps the glutes and continues into the raised quadriceps.
+			vec3 down = vec3(0.,-1.,0.);
+			vec3 front = cross(ref_axis,down);
+			float inner = max(-circle.x,0.);
+			float h = (p.y+.24)/.64;
+			vec3 start = join-upper+ref_axis*.166*max(0.,circle.x)+front*.11*circle.y
+				+down*(.185*inner-.068);
+			vec3 first = start+down*mix(.117,.022,inner)+ref_axis*(.046+.024*inner);
+			vec3 ray = ring*circle.x+cross(ring,u)*circle.y;
+			vec3 last = -.6*upper+ring*circle.x*.101+cross(ring,u)*circle.y*.107;
+			vec3 second = last-u*.115+ray*.014+join*.09;
+			VERTEX = curve(start,first,second,last,h);
+			vec3 root_n = normalize(ref_axis*max(0.,circle.x)+front*circle.y+down*inner);
+			NORMAL = normalize(mix(root_n,ray,smoothstep(.0,.81,h))+.077*u*h);
+		}
 		warp = frame[1];
 	} else if (kind == 0) {
 		// The shoulder line and pelvis turn independently. The jacket
@@ -84,11 +128,14 @@ void vertex() {
 		float c = cos(theta);
 		float s = sin(theta);
 		mat2 rot = mat2(vec2(c,-s),vec2(s,c));
-		VERTEX.xz = rot*p.xz;
+		VERTEX = jacket_point(p);
+		// Keep the hem over both hip sockets even in the forward fall of
+		// a flèche. The upper jacket still follows the shoulder girdle.
+		float waist = 1.-smoothstep(.012,.233,p.y);
+		VERTEX = mix(VERTEX,(pelvis*vec4(p,1.)).xyz,waist);
+		vec3 n = NORMAL;
 		NORMAL.xz = rot*NORMAL.xz;
-		float ribs = exp(-52.*(p.y-.376)*(p.y-.376));
-		VERTEX.xz *= 1.+.018*breath*ribs;
-		VERTEX.y += .004*breath*ribs;
+		NORMAL = normalize(mix(NORMAL,mat3(pelvis)*n,waist));
 	}
 	along_fabric = normalize(mat3(MODELVIEW_MATRIX)*warp);
 }
@@ -99,7 +146,7 @@ float line(float d, float width) {
 }
 
 void fragment() {
-	vec3 ivory = vec3(.52,.55,.575);
+	vec3 ivory = vec3(.628,.646,.665);
 	vec3 color = ivory;
 	float seam = 0.;
 	float fold = 0.;
@@ -122,24 +169,22 @@ void fragment() {
 		fabric.y *= kind==1 ? .35 : .47;
 		float creases = sin(u*61.+a*2.+2.*sin(4.*a+u*8.));
 		fold = creases*exp(-11.*(u-1.)*(u-1.))+.24*sin(10.*a+u*3.);
-		seam = line(p.z+.018,.0014)*smoothstep(.07,.22,u);
+		seam = line(p.z+.018,.0014)*smoothstep(.27,.52,u);
 		color *= 1.-.28*gather;
 		if (kind==1) {
-			color *= .98+.02*smoothstep(.02,.19,u);
-			seam += line(u-1.89,.005)+.52*line(u-.115,.003);
+			color *= 1.-.085*max(0.,-cos(a))*(1.-smoothstep(.05,.39,u));
+			seam += line(u-1.89,.005)+.3*line(u+.179,.004);
 		} else {
 			color *= .94+.06*smoothstep(.07,.32,u);
 			seam += line(u-1.21,.005);
+			float tuck = u+.081*sin(a+.45)+.018*sin(3.*a);
+			fold += .51*sin(tuck*83.)*exp(-45.*(u-.24)*(u-.24));
 			if (u>1.244) {
 				fold = .2*cos(a*39.)*(1.-smoothstep(.03,.14,fwidth(a)));
-				color = vec3(.57,.59,.61);
+				color = vec3(.64,.66,.68);
 				seam = line(u-1.265,.009);
 			}
 		}
-	} else if (kind==4) {
-		color *= .94;
-		fold = .22*sin(u*90.+2.*a);
-		seam = .48*line(p.x,.002);
 	} else if (kind==3) {
 		float border = length(vec2(p.x*.94,p.y+.093));
 		seam = line(border-.176,.0022)+.6*line(border-.166,.0012);
@@ -158,10 +203,10 @@ void fragment() {
 	if (coach) {
 		// Dense padded black jacket, suede bib and matching leg protection.
 		// Use the same fitted folds with subtle edge piping on the yoke.
-		float yoke = kind==0 ? line(u-.474-.13*abs(p.x),.002) : 0.;
+		float piping = kind==0 ? line(u-.474-.13*abs(p.x),.002) : 0.;
 		float cuff = kind==1 ? line(u-1.82,.014) : 0.;
 		vec3 dye = kind==0 || kind==1 ? vec3(.041,.044,.051) : vec3(.026,.030,.038);
-		ALBEDO = ALBEDO*dye + vec3(.012,.014,.017)*(yoke+cuff);
+		ALBEDO = ALBEDO*dye + vec3(.012,.014,.017)*(piping+cuff);
 		ROUGHNESS = kind==0 ? .54 : .66;
 		SPECULAR = .34;
 	}

@@ -2,8 +2,8 @@ extends Node3D
 const Cut = preload("res://rendering/tailoring.gd")
 const G = preload("res://rendering/geometry.gd")
 var digits := []
-var skin := G.material("965f48")
-var nail := G.material("bd7d66")
+var skin := G.material("f2bba2")
+var nail := G.material("f9d1bf")
 var thumb := Node3D.new()
 
 func _init() -> void:
@@ -48,9 +48,9 @@ func fit(body) -> void:
 	var drive: float = body.balance.drive
 	basis = body.balance.hand_basis
 	position = j.off
-	thumb.rotation = Vector3(-.54,0,-.13-.28*drive)
+	thumb.rotation = Vector3(-.69,.12,-.04-.37*drive)
 	for i in digits.size():
-		var curl := (.48+i*.146)*(1.-.92*drive)
+		var curl := (.72+i*.161)*(1.-.92*drive)
 		digits[i][0].rotation = Vector3(-curl*.75,0,(i-1.4)*(.039+.108*drive))
 		digits[i][1].rotation.x = -curl*1.25
 		digits[i][2].rotation.x = -curl*.56

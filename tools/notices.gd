@@ -9,5 +9,10 @@ func _initialize() -> void:
 			f.store_line(part.license)
 	var texts := Engine.get_license_info()
 	for key in texts: f.store_line(key+"\n"+texts[key])
+	var addon := "res://addons/webrtc_native/"
+	if DirAccess.dir_exists_absolute(addon):
+		for file in DirAccess.get_files_at(addon):
+			if file.begins_with("LICENSE."):
+				f.store_line("\n"+file+"\n"+FileAccess.get_file_as_string(addon+file))
 	f.close()
 	quit()

@@ -6,7 +6,7 @@ const TORSO := 0
 const ARM := 1
 const LEG := 2
 const BIB := 3
-const SEAT := 4
+
 
 static func textile(kind: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -17,7 +17,7 @@ static func textile(kind: int) -> ShaderMaterial:
 
 # Each row holds height, transverse and sagittal radii, and forward offset.
 # For limbs, 0, 1 and 2 are the proximal joint, hinge and distal joint.
-static func loft(rows: Array,unit := 1.0,wrinkle := 0.0,sculpt := Callable()) -> ArrayMesh:
+static func loft(rows: Array,unit := 1.0,wrinkle := 0.0,sculpt := Callable(),hole := -1,rim := PackedVector3Array()) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -31,6 +31,8 @@ static func loft(rows: Array,unit := 1.0,wrinkle := 0.0,sculpt := Callable()) ->
 			var point := Vector3(row[1]*cos(a)*(1+dr),y,offset+row[2]*sin(a)*(1+dr))
 			vertices.append(sculpt.call(point,a) if sculpt.is_valid() else point)
 			if k==0: continue
+			# Two open armholes, each with a 40-vertex perimeter.
+			if hole>=0 and k>hole and k<=hole+10 and (j+5)%20<10: continue
 			var i := k*SIDES+j
 			var n := k*SIDES+(j+1)%SIDES
 			indices.append_array(PackedInt32Array([i-SIDES,n-SIDES,i,i,n-SIDES,n]))
@@ -45,11 +47,24 @@ static func loft(rows: Array,unit := 1.0,wrinkle := 0.0,sculpt := Callable()) ->
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if not rim.is_empty():
+		var xy := PackedVector2Array()
+		var z := PackedVector2Array()
+		var neck_normals := PackedColorArray()
+		for i in vertices.size():
+			var edge := rim[i%SIDES]
+			xy.append(Vector2(edge.x,edge.y))
+			z.append(Vector2(edge.z,0.))
+			var n := rim[SIDES+i%SIDES]*.5+Vector3.ONE*.5
+			neck_normals.append(Color(n.x,n.y,n.z))
+		arrays[Mesh.ARRAY_COLOR] = neck_normals
+		arrays[Mesh.ARRAY_TEX_UV] = xy
+		arrays[Mesh.ARRAY_TEX_UV2] = z
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
 
-static func limb(pattern: Array,unit: float,wrinkle: float) -> ArrayMesh:
+static func limb(pattern: Array,unit: float,wrinkle: float,rim := PackedVector3Array()) -> ArrayMesh:
 	# Round the corners of the garment profile before computing normals.
 	# This runs once at mesh creation, never during an exchange.
 	var rows := [pattern.front()]
@@ -59,22 +74,22 @@ static func limb(pattern: Array,unit: float,wrinkle: float) -> ArrayMesh:
 			for axis in 3: row.append(lerpf(pattern[i-1][axis],pattern[i][axis],t))
 			rows.append(row)
 	rows.append(pattern.back())
-	return loft(rows,unit,wrinkle)
+	return loft(rows,unit,wrinkle,Callable(),-1,rim)
 
-static func sleeve() -> ArrayMesh:
+static func sleeve(rim: PackedVector3Array) -> ArrayMesh:
 	return limb([
-		[-.25,.002,.002],[-.229,.04,.037],[-.175,.066,.06],[-.092,.081,.076],
+		[-.25,.087,.087],[-.229,.087,.087],[-.175,.087,.087],[-.092,.087,.087],
 		[.025,.087,.083],[.15,.084,.081],[.26,.078,.076],[.37,.073,.074],
 		[.49,.071,.073],[.58,.070,.071],[.65,.07,.069],[.69,.075,.072],
 		[.72,.07,.067],[.78,.068,.067],[.81,.072,.071],[.85,.066,.065],
 		[.91,.066,.065],[.97,.064,.064],[1,.065,.066],[1.05,.064,.065],
 		[1.11,.067,.066],[1.16,.064,.063],[1.2,.068,.067],[1.24,.064,.063],
 		[1.32,.062,.061],[1.45,.057,.055],[1.68,.047,.045],[1.86,.041,.04],
-		[1.9,.044,.042],[1.95,.042,.04],[1.96,.002,.002]],.35,.018)
+		[1.9,.044,.042],[1.95,.042,.04],[1.96,.002,.002]],.35,.018,rim)
 
 static func leg() -> ArrayMesh:
 	return limb([
-		[-.24,.003,.003],[-.19,.073,.082],[-.10,.102,.111],[.02,.115,.122],
+		[-.24,.116,.116],[-.19,.112,.122],[-.10,.113,.122],[.02,.115,.122],
 		[.12,.117,.119],[.26,.109,.113],[.4,.101,.107],[.54,.091,.098],
 		[.65,.084,.087],[.74,.081,.082],[.78,.077,.078],[.81,.079,.08],
 		[.86,.074,.078],[.91,.074,.079],[.97,.075,.079],[1,.075,.078],

@@ -20,6 +20,7 @@ func open() -> bool:
 		if endpoint.bind(0,LOOP)!=OK: return false
 	for player in [host,guest]:
 		player.allow_nearby = false
+		player.local_test = true
 		player.internet = Session.Internet.new()
 		player.internet.directory = LOOP
 		player.internet.control_port = control.get_local_port()
@@ -92,10 +93,46 @@ func run(check: Callable,blocked: bool) -> void:
 			and attempts==(3 if blocked else 1),"retry an unanswered direct connection before the relay")
 	check.call(until(func(): return guest.ping_ms>0 and host.ping_ms==guest.ping_ms),
 			"both peers receive the same live ping before Ready")
+	var upgrade := blocked and Session.Link.available()
+	if upgrade:
+		if not check.call(until(func(): return host.path_name()=="Direct P2P" and guest.path_name()=="Direct P2P"),
+				"upgrade a live relay to a native ICE data channel"): return
+		check.call(until(func(): return guest.link.received>0 and host.server.link.received>0),
+				"two-way probes use the upgraded connection")
 	guest.toggle_ready()
 	check.call(until(func(): return host.ready==2) and not host.world,"internet guest cannot start alone")
 	host.toggle_ready()
-	check.call(until(func(): return host.frame>0 and guest.frame>0),"both Ready start a synchronized internet bout")
+	if not check.call(until(func(): return host.frame>0 and guest.frame>0),"both Ready start a synchronized internet bout"): return
+	if upgrade: interrupt_direct(check)
+
+func interrupt_direct(check: Callable) -> void:
+	if not check.call(until(func(): return host.ref.phase=="Fence" and guest.ref.phase=="Fence"),
+			"direct connection carries the bout through the opening salute"): return
+	var attack := Session.Wire.Command.new()
+	attack.move.y = 1.
+	attack.aim = Vector2(0.,1.25)
+	attack.extension = 1.
+	var stand := Session.Wire.Command.new()
+	stand.aim = Vector2(-.78,.7)
+	var serial := guest.frame
+	for i in 48:
+		guest.send_input(attack)
+		host.send_input(stand)
+		tick()
+		OS.delay_usec(500)
+	check.call(guest.frame>serial and host.server.serial[1]>0 and guest.link.active,
+			"direct channel carries poses and guest footwork during fencing")
+	guest.link.close()
+	if not check.call(until(func(): return host.path_name()=="Relay" and guest.path_name()=="Relay"),
+			"loss of direct link returns to relay without leaving"): return
+	for i in 1300:
+		guest.send_input(attack)
+		host.send_input(stand)
+		tick()
+		if host.ref.phase=="Halt" and guest.ref.phase=="Halt": break
+	check.call(host.ref.rules.score==[0,1] and guest.ref.rules.score==host.ref.rules.score
+			and guest.ref.rules.lights==[false,true] and host.ref.rules.lights==guest.ref.rules.lights,
+			"both fencers receive the same touch after a mid-attack fallback")
 
 func close() -> void:
 	host.close()

@@ -4,6 +4,10 @@ const Room = preload("res://network/room.gd")
 const Wire = preload("res://network/wire.gd")
 const Internet = preload("res://network/internet.gd")
 const Nearby = preload("res://network/nearby.gd")
+const Link = Room.Link
+var link: Link
+var local_test := false
+var upgrade := true
 var nearby: Nearby
 var allow_nearby := true
 var ping_ms := -1
@@ -12,7 +16,9 @@ var standalone := false
 var last_ping := 0
 var local_deadline := 0
 var prediction := preload("res://network/prediction.gd").new()
-var since_frame := 0
+var host_time := 0
+var adjust_at := 0
+var recent: Array[PackedByteArray] = []
 var internet: Internet
 var attempt := 0
 var server: Room
@@ -45,6 +51,9 @@ func fail(message: String) -> void:
 	revision += 1
 
 func close() -> void:
+	if link:
+		link.close()
+		link = null
 	if nearby:
 		nearby.close()
 		nearby = null
@@ -95,6 +104,9 @@ func rendezvous() -> void:
 		if state=="Connecting" and Time.get_ticks_msec()>local_deadline: retry_online()
 		return
 	internet.tick(server.socket if server else socket,gear[1]!=255)
+	if server:
+		server.allow_upgrade = upgrade and internet.relayed
+		server.local_test = local_test
 	if internet.error or (internet.try_until and Time.get_ticks_msec()>=internet.try_until and not internet.registered):
 		if internet.next_region(): return
 	if internet.error:
@@ -130,6 +142,8 @@ func retry_online() -> void:
 func path_name() -> String:
 	if not internet: return "Server" if standalone else "LAN"
 	if internet.local_path: return "Local P2P"
+	var route := server.link if server else link
+	if route and route.active: return "Direct P2P"
 	return "Relay" if internet.relayed else "Direct P2P"
 
 func quality_text() -> String:
@@ -199,20 +213,51 @@ func skip_break() -> void:
 func send_input(c: Wire.Command) -> void:
 	if state!="Playing" or ref.phase not in ["Ready","Fence"]: return
 	counter += 1
-	if ref.phase=="Fence": prediction.predict(c,counter)
+	var at := host_time
+	if ref.phase=="Fence":
+		at += Wire.BUFFER
+		prediction.predict(c,counter,at,host_time)
+	recent.append(Wire.input(c,ref.sequence,counter,at))
+	if recent.size()>Wire.REDUNDANCY: recent.pop_front()
 	var edge := c.initiated or c.lunge or c.fleche or c.step_press!=0 or c.bounce_press
 	if counter%2 and not edge: return
-	var at := frame+since_frame+roundi(leg_ms*.0005/Wire.World.DT)
-	peer.send(1,Wire.input(c,ref.sequence,counter,at),Wire.RELIABLE if edge else 0)
+	var data := Wire.bundle(recent)
+	if not link or not link.send(data) or edge:
+		peer.send(1,data,Wire.RELIABLE if edge else 0)
 	socket.flush()
+
+# Slew one tick at a time to absorb jitter. A long stall or a new phase
+# establishes a fresh anchor without changing Godot's physics rate.
+func align_clock(serial: int,reset: bool) -> void:
+	var estimate := serial+clampi(roundi(leg_ms*.0005/Wire.World.DT),0,48)
+	if reset or estimate-host_time>12:
+		host_time = estimate
+	elif host_time-estimate>12:
+		# On a route upgrade the new observations can suddenly be earlier.
+		# Rebase outstanding samples together to preserve input order.
+		var shift := host_time-estimate
+		for i in prediction.stamps.size(): prediction.stamps[i] -= shift
+		host_time = estimate
+	elif serial>=adjust_at and absi(estimate-host_time)>1:
+		host_time += signi(estimate-host_time)
+		adjust_at = serial+8
 
 func receive(data: PackedByteArray) -> void:
 	if data.is_empty(): return
+	if data[0]==Wire.PACKED:
+		data = Wire.unpack(data)
+		if data.is_empty(): return
 	match data[0]:
+		Wire.SIGNAL:
+			if seat!=1 or not internet or not internet.relayed or not upgrade: return
+			if not link and Link.available():
+				link = Link.new()
+				link.start(peer,false,roster,local_test)
+			if link: link.signal_received(data)
 		Wire.PING:
 			if data.size()!=5 or not peer: return
 			data[0] = Wire.PONG
-			peer.send(1,data,0)
+			if not link or not link.send(data): peer.send(1,data,0)
 		Wire.LATENCY:
 			if data.size()!=5: return
 			ping_ms = data.decode_u16(1)+data.decode_u16(3)
@@ -254,12 +299,26 @@ func receive(data: PackedByteArray) -> void:
 			peer.send(0,PackedByteArray([Wire.LOADED]),Wire.RELIABLE)
 		Wire.FRAME:
 			if state!="Playing" or data.size()<5 or data.decode_u32(1)<=frame: return
-			if not Wire.apply(data,world,ref,seat): return
-			since_frame = 0
-			if ref.phase=="Fence":
-				prediction.reconcile(data.decode_u32(data.size()-Wire.Resume.BYTES))
-			else: prediction.clear()
+			var previous := ref.sequence
+			var snapshot := {}
+			var rival := prediction.rival
+			var prior_tick := prediction.cursor
+			var old := rival.joints.duplicate()
+			var points := rival.w.points.duplicate()
+			if not Wire.apply(data,world,ref,seat,snapshot): return
 			frame = data.decode_u32(1)
+			var changed := ref.sequence!=previous
+			if changed:
+				prediction.clear()
+				recent.clear()
+			align_clock(frame,changed)
+			if ref.phase=="Fence":
+				var compare_tick := clampi(prior_tick,snapshot.through,maxi(snapshot.through,host_time))
+				prediction.reconcile(snapshot,compare_tick)
+				if not changed and compare_tick==prior_tick:
+					prediction.smoothing.correct(rival,old,points)
+				prediction.advance_to(host_time)
+			else: prediction.clear()
 			events |= data[29]
 			deadline = Time.get_ticks_msec()+6000
 			if ref.phase!="Break": skip_requested = false
@@ -268,7 +327,7 @@ func receive(data: PackedByteArray) -> void:
 				revision += 1
 
 func tick() -> void:
-	since_frame += 1
+	host_time += 1
 	if ping_ms>=0 and Time.get_ticks_msec()-last_ping>3500: ping_ms = -1
 	if internet and state in ["Connecting","Lobby"]:
 		rendezvous()
@@ -278,6 +337,9 @@ func tick() -> void:
 		else: fail("No response. Check the lobby code and connection.")
 		return
 	if server: server.tick()
+	if link:
+		for data in link.poll():
+			if data[0] in [Wire.FRAME,Wire.PACKED,Wire.PING,Wire.LATENCY]: receive(data)
 	if not socket: return
 	for count in 48:
 		var event := socket.service(0)

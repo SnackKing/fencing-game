@@ -6,9 +6,9 @@ Open **Multiplayer → Create lobby → Copy** and send your friend the code. Th
 
 Both players must be present before either can click **Ready**. If the guest leaves, the host must confirm again with the next guest. Each player uses their own bindings, hand and grip. Red is the host and green is the guest. Look for **YOU** on the scoreboard.
 
-Check the ping beside the connection type before accepting a bout. **Local P2P** means the game found the other player on your network. **Direct P2P** connects over the internet. **Relay** forwards packets through a third machine. The game chooses automatically. The same indicator stays in the upper right during play. **Measuring…** means there is no recent result. Green is below 60 ms, amber is 60–99 ms and red is 100 ms or more.
+Check the ping beside the connection type before accepting a bout. **Local P2P** means the game found the other player on your network. **Direct P2P** connects over the internet. **Relay** forwards packets through a third machine. The game can switch from Relay to Direct P2P and back during a bout. Both switches are automatic. The same indicator stays in the upper right during play. **Measuring…** means there is no recent result. Green is below 60 ms, amber is 60–99 ms and red is 100 ms or more.
 
-Your movement and blade respond immediately on your computer. The referee confirms touches for both players. A late packet can correct the positions you saw. Follow the scoring lights for the result.
+Your computer predicts both fencers locally. Online play buffers two physics ticks (8.33 ms) for both players. The referee confirms touches for both players. A late packet can correct the positions you saw. Follow the scoring lights for the result.
 
 The usual fencing controls apply. **Esc** frees the mouse and opens **Resume** and **Leave bout**. The shared clock continues while this menu is open or the window is in the background. Leaving during the bout ends it for both players. During a period break both fencers can press **Enter** to skip together. Instant replay and local bout recording are available in solo bouts only.
 

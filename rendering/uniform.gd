@@ -4,7 +4,7 @@ const G = preload("res://rendering/geometry.gd")
 
 # Heights measured from the hip centre. The placket closes on the free
 # arm side. A longer front panel wraps between the raised thighs.
-static func jacket() -> ArrayMesh:
+static func jacket(rims: Array) -> ArrayMesh:
 	var pattern := [
 		[-.067,.179,.124,.0],[-.061,.197,.145,.0],[-.053,.202,.148,.0],
 		[-.038,.203,.148,.0],[.015,.196,.145,-.005],[.065,.186,.139,-.007],
@@ -15,16 +15,33 @@ static func jacket() -> ArrayMesh:
 		[.58,.214,.108,-.006],[.598,.187,.099,-.004],[.614,.13,.086,.0],
 		[.63,.089,.076,.006],[.661,.079,.074,.015],[.672,.076,.069,.018]]
 	var rows := []
+	var hole := -1
 	for k in range(1,pattern.size()):
 		var a: Array = pattern[k-1]
 		var b: Array = pattern[k]
 		var steps := ceili((b[0]-a[0])/.007)
+		# Ten spans along the inside of each armhole.
+		if a[0]==.4: hole = rows.size()
+		if a[0]>=.4 and a[0]<.614:
+			steps = 2 if a[0] in [.4,.445] else 1
 		for i in steps:
 			var row := []
 			for axis in 4: row.append(lerpf(a[axis],b[axis],float(i)/steps))
 			rows.append(row)
 	rows.append(pattern[-1])
-	return Cut.loft(rows,1.,.006,tailor)
+	var mesh := Cut.loft(rows,1.,.006,tailor,hole)
+	var arrays := mesh.surface_get_arrays(0)
+	# Walk the same edges that bound each missing patch. Sleeve vertices
+	# carry these exact positions through every arm rotation.
+	for side in [0,20]:
+		var rim := PackedVector3Array()
+		for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL]:
+			for i in Cut.SIDES:
+				var x := clampi(i-20,-5,5) if i>=5 and i<35 else (-i if i<5 else 40-i)
+				var y := clampi(absi(i-20)-5,0,10)
+				rim.append(arrays[channel][(hole+y)*Cut.SIDES+(side+x+Cut.SIDES)%Cut.SIDES])
+		rims.append(rim)
+	return mesh
 
 static func tailor(p: Vector3,a: float) -> Vector3:
 	var u := p.y
@@ -38,17 +55,13 @@ static func tailor(p: Vector3,a: float) -> Vector3:
 	var pleat := exp(-pow((line-.17)/.113,2))
 	var ripples := sin(line*125.+.82*sin(12.*u+a))+sin(line*213.+4.*a)*.48
 	var underarm := exp(-pow((u-.41)/.076,2))*side*side
-	var grain := pleat*ripples*.0024+underarm*.0038*sin(u*123.-4.*a)
+	var grain := pleat*ripples*.00175+underarm*.0026*sin(u*123.-4.*a)
 	p += Vector3(cos(a),0,sin(a))*grain
 	p.z -= .027*hem*front*front
+	# Round the lower corners of the sleeve opening under the armpit.
+	p.y += .026*exp(-pow((u-.4)/.064,2)-pow((side-.70)/.22,2))
 	p.y -= smoothstep(.48,.59,u)*side*side*.012
 	return p
-
-static func breeches() -> ArrayMesh:
-	return Cut.loft([
-		[-.126,.014,.021,-.003],[-.12,.097,.079,-.014],[-.101,.16,.11,-.016],
-		[-.071,.178,.117,-.015],[-.036,.193,.125,-.013],[.01,.195,.129,-.008],
-		[.059,.181,.124,-.004],[.099,.157,.106,.0],[.12,.121,.096,.0]],1.,.014)
 
 static func belt(parent: Node3D) -> Node3D:
 	# The side fastening, cable loop and socket move with the pelvis.

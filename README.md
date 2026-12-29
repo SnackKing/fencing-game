@@ -12,7 +12,7 @@ Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md)
 open "$HOME/Projects/epee-sim/build/Project Epee.app"
 ```
 
-For a second computer, share the matching **build/Project-Epee-Mac.zip** or **build/Project-Epee-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. Windows users run Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
+For a second computer, share the matching **build/Project-Epee-Mac.zip** or **build/Project-Epee-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. On Windows, extract the entire ZIP and keep the WebRTC DLL beside Project Epee.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
 Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
 
@@ -30,7 +30,7 @@ Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a fas
 
 ## Fence a friend
 
-1. Use the same game version. Your hand and grip come from **Settings**.
+1. Both players need the new build (network protocol 3). Your hand and grip come from **Settings**.
 2. Open **Multiplayer → Create lobby**. Click **Copy** and send the code privately to your opponent.
 3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
 4. Check the fencers and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
@@ -39,15 +39,15 @@ Internet is the default. Neither player enters an IP address, forwards ports, cr
 
 | Host connection | How it works |
 | --- | --- |
-| **Internet** | The game checks for **Local P2P** on a shared network, tries **Direct P2P** across the internet, then uses **Relay** if needed. |
+| **Internet** | The game looks for **Local P2P**, tries **Direct P2P**, then uses **Relay** if needed. While relayed it keeps trying for a direct path in the background. |
 | **LAN** | Use the same local network. If several addresses appear, select the one for the shared network. No internet service is needed. |
 | **Server** | Optional for clubs running a dedicated Project Épée server. The host enters its IPv4 address. |
 
-The lobby and the upper right of the bout show the connection and round-trip time. Lower is better. The display turns amber at 60 ms and red at 100 ms. Your own blade and footwork respond locally while the host confirms contact and points. At high ping you can still see position corrections and delayed lights.
+The lobby and the upper right of the bout show the connection and round-trip time. Lower is better. The display turns amber at 60 ms and red at 100 ms. Each computer predicts both fencers with a fixed 8.33 ms input buffer. The host confirms contact and points. At high ping you can still see position corrections and delayed lights.
 
-Internet play uses [Fox’s Sake Studio’s public noray prototype service](https://foxssake.github.io/netfox/latest/hosting/) to create codes and provide relay fallback. Direct play sends game packets between players. Only one public service is configured in this build. [Regional routing](docs/TECHNICAL_DESIGN.md#regional-routing) is available to operators with additional servers. Availability and latency can vary. A network that blocks outbound UDP can still prevent play.
+Internet play uses [Fox’s Sake Studio’s public noray prototype service](https://foxssake.github.io/netfox/latest/hosting/) to create codes and provide relay fallback. After a relay connection, the game also tries a direct WebRTC path over IPv4 or IPv6. If successful, movement and pose updates go directly between players. The relay stays available for control messages and fallback. This build uses one public relay. [Regional routing](docs/TECHNICAL_DESIGN.md#regional-routing) is available to operators with additional servers. Availability and latency can vary. A network that blocks outbound UDP can still prevent play.
 
-Share codes only with trusted players. Internet codes omit IP addresses. Joining checks the local network using a challenge derived from the invitation. The directory sees registered endpoints and can share them with the other player for a direct connection. Relayed game packets pass through that service. Traffic is unencrypted. LAN and dedicated server codes include the listening address. Closing a lobby ends its invitation.
+Share codes only with trusted players. Internet codes omit IP addresses. Joining checks the local network using a challenge derived from the invitation. The directory sees registered endpoints and can share them with the other player for a direct connection. When looking for a WebRTC path, the game contacts Cloudflare STUN to learn the external address. WebRTC data uses DTLS. The invitation, signaling and ENet traffic can travel unencrypted, including through the relay. LAN and dedicated server codes include the listening address. Closing a lobby ends its invitation.
 
 ### Run your own server
 
@@ -62,6 +62,6 @@ Allow UDP 28746 from the two players. One process runs one lobby at a time. The 
 
 ## Source and packaging
 
-Install the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) for a fresh checkout. Run `./tools/godot --headless --import` once to import Blender exports, then `./tools/check` and `./tools/godot`. Use the matching official export templates for packaging. On this machine `HOME="$PWD/.tools" ./tools/package` uses a project-local template directory. With standard templates installed on another Mac run `./tools/package` directly. Rebuild kit meshes with `blender -b --factory-startup --python tools/kit.py` if changing their source. Normal gameplay and builds consume the checked-in meshes.
+Install the standard [Godot 4.8 editor](https://godotengine.org/download/archive/4.8-stable/) for a fresh checkout. Run `./tools/install-webrtc` once to download and verify the [native WebRTC extension](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) for packaging and automatic direct upgrades. Source builds without it still support offline play, direct ENet and relay. Run `./tools/godot --headless --import` once to import assets, then `./tools/check` and `./tools/godot`. Use the matching official export templates for packaging. On this machine `HOME="$PWD/.tools" ./tools/package` uses a project-local template directory. With standard templates installed on another Mac run `./tools/package` directly. Rebuild kit meshes with `blender -b --factory-startup --python tools/kit.py` if changing their source. Normal gameplay and builds consume the checked-in meshes.
 
 Settings and the most recent completed solo bout recording live under Godot's user data directory. The game sends no telemetry. Handedness and grip changes apply at the next start or restart. French speech uses installed system voices. Subtitles work without one.

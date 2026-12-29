@@ -181,3 +181,13 @@ Each client predicts its own footwork, arm and blade locally, then reconciles wi
 The standalone physics runner passed 1,707 checks. The final full suite passed 1,707 checks, 144 opposition cases, 1,478 integration assertions and 96 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. The 24-span benchmark measured 31 µs median and 199 µs p99. A 50 ms delayed quarte matched the on-time simulation. A simulated 250 ms round trip with periodic packet drops produced the same confirmed point on the host and guest.
 
 Two Mac game windows agreed on 0–1 over local P2P. A separate public relay test measured 248 ms and both sides agreed on the touch. A standalone loopback match reached 0–15. Verified the Mac signature and both local packages. Direct traversal between separate households, Windows play and real multi-region routing remain untested.
+
+## 2026-12-28 · Rollback, automatic direct upgrades and uniform fit
+
+Both clients now restore and replay both athletes and their blades at 240 Hz. The room confirms touches once. Online inputs use a two-tick buffer, six-sample redundancy and clock correction. Only the opponent's displayed pose is smoothed. Both players need protocol 3.
+
+A relayed room can move gameplay to a WebRTC data channel and back without a new invitation. The original relay still carries reliable control messages. Two clients on one Mac switched from the public relay to Direct P2P and confirmed the same result. No service was purchased. The test cannot establish home-to-home latency, IPv6 success or how often a direct route will be available.
+
+The sleeves now share the jacket openings. The thighs meet along a curved seam, the hem follows the pelvis and the free hand rests with a softer curl. Both athletes and the coach use the requested lighter complexion. Inspected both guards, lunge and flèche in a Metal window. The clothing remains procedural and can overlap under extreme compression.
+
+The final full run passed 1,707 checks, 144 opposition cases, 1,478 integration assertions and 111 multiplayer checks. The seeded bout finished 12–15 at tick 54,950. The 24-span benchmark measured 31 µs median and 188 µs p99. The standalone physics runner passed all 1,707 checks again after final fitting. A fresh source copy without the WebRTC extension passed all 105 applicable multiplayer checks. Both ZIPs and the Mac signature passed verification. Windows execution and play between different homes remain open. See [test details](TESTING.md#2026-12-28--prediction-route-changes-and-garment-fit).

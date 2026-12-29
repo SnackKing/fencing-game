@@ -1,0 +1,12 @@
+#!/bin/sh
+# Build-time only. The exports bundle the native extension and notices.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .tools
+archive=.tools/rtc.zip
+if ! test -f "$archive"; then
+  curl -fsSL https://github.com/godotengine/webrtc-native/releases/download/1.2.2-stable/godot-extension-webrtc_native.zip -o "$archive"
+fi
+echo "98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5  $archive" | shasum -a 256 -c -
+unzip -oq "$archive" 'addons/webrtc_native/LICENSE*' 'addons/webrtc_native/*.gdextension' \
+  'addons/webrtc_native/lib/*macos*' 'addons/webrtc_native/lib/*windows*x86_64.dll' 'addons/webrtc_native/lib/*linux*x86_64.so'

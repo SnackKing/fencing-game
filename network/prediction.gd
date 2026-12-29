@@ -1,69 +1,83 @@
 extends RefCounted
-## Rendering only. The referee, score and opponent are never advanced by
-## client prediction. Rewind the local athlete on authoritative frames and
-## replay only input samples the host has not yet acknowledged.
+## Rebuild both fencers from the same authoritative tick. Only the room's
+## referee can light a lamp, change the clock or award a touch.
 const World = preload("res://simulation/world.gd")
-const Weapon = World.Athlete.Weapon
 const Command = World.Command
-const HISTORY := 80 # one third of a second, then stop extrapolating
+const HISTORY := 80
 var history: Array[Command] = []
+var stamps: Array[int] = []
 var confirmed := 0
-var simulated := 0
-var proxy: Weapon
+var through := 0
+var cursor := 0
+var local := Command.new()
+var remote := Command.new()
+var remote_updates := {}
+var last_remote := 0
 var me: World.Athlete
 var rival: World.Athlete
 var world: World
+var seat := 0
+var smoothing := preload("res://network/corrections.gd").new()
 
-func setup(w: World,seat: int) -> void:
+func setup(w: World,index: int) -> void:
 	world = w
+	seat = index
 	me = w.a if seat==0 else w.b
 	rival = w.b if seat==0 else w.a
-	proxy = Weapon.new(rival.side,rival.hand,rival.w.french)
+	smoothing.setup(rival)
 
 func clear() -> void:
 	history.clear()
+	stamps.clear()
+	remote_updates.clear()
 	confirmed = 0
+	cursor = 0
+	smoothing.clear()
 
-func reconcile(ack: int) -> void:
-	confirmed = ack
-	while history and history[0].tick<=ack: history.pop_front()
-	simulated = world.tick
-	rival.build_targets()
-	var src := rival.w
-	proxy.points = src.points.duplicate()
-	proxy.guard = src.guard
-	proxy.palm = src.palm
-	proxy.axis = src.axis
-	proxy.right = src.right
-	proxy.up = src.up
-	proxy.roll = src.roll
-	proxy.angle = Vector2(atan2(src.axis.x*src.side,-src.axis.z*src.side),asin(clampf(src.axis.y,-1,1)))
-	proxy.beam.bend = Vector2.ZERO
-	proxy.beam.pending = Vector2.ZERO
-	proxy.beam.response = me.w.beam.response
-	proxy.beam.profile.fill(Vector2.ZERO)
-	proxy.beam.drive.fill(Vector2.ZERO)
-	proxy.omega = Vector2.ZERO
-	proxy.recoil_velocity = Vector3.ZERO
-	for sample in history: advance(sample)
+func reconcile(state: Dictionary,target: int) -> void:
+	confirmed = state.ack
+	through = state.through
+	while history and history[0].tick<=confirmed:
+		history.pop_front()
+		stamps.pop_front()
+	local = state.local
+	remote = state.remote
+	remote_updates = state.updates
+	last_remote = state.last
+	cursor = through
+	# A command that arrived after the settlement deadline is applied at
+	# the next open tick, exactly as it is on the host.
+	for i in stamps.size():
+		if stamps[i]>through: break
+		stamps[i] = through+1
+	advance_to(target)
 
-func predict(c: Command,serial: int) -> void:
+func predict(c: Command,serial: int,at: int,now: int) -> void:
 	if history.size()>=HISTORY: return
 	var sample: Command = c.copy()
 	sample.tick = serial
 	history.append(sample)
-	advance(sample)
+	stamps.append(at)
+	advance_to(now)
 
-func advance(sample: Command) -> void:
-	var serial := sample.tick
-	sample.tick = simulated
-	me.step(sample,World.DT)
-	sample.tick = serial
-	simulated += 1
-	# Resolve pressure against a disposable copy of the remote blade.
-	# Only the host knows what the other fencer actually did in this interval.
-	if me.w.guard.distance_squared_to(proxy.guard)<3.61:
-		proxy.old = proxy.points.duplicate()
-		if me==world.a: world.collision.solve(me.w,proxy,World.DT)
-		else: world.collision.solve(proxy,me.w,World.DT)
-	world.target_test.sample(me,rival,World.DT)
+func advance_to(target: int) -> void:
+	if cursor>=target: return
+	var i := maxi(0,stamps.bsearch(cursor+1))
+	while cursor<mini(target,through+HISTORY):
+		cursor += 1
+		while i<stamps.size() and stamps[i]<=cursor:
+			var next: Command = history[i].copy()
+			next.merge_edges(local)
+			local = next
+			i += 1
+		if remote_updates.has(cursor):
+			remote = remote_updates[cursor]
+			last_remote = cursor
+		elif cursor-last_remote>=60:
+			remote = Command.new()
+		local.tick = world.tick
+		remote.tick = world.tick
+		if seat==0: world.step(local,remote)
+		else: world.step(remote,local)
+		local.consume_edges()
+		remote.consume_edges()

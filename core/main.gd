@@ -117,7 +117,6 @@ func home() -> void:
 	world = World.new()
 	arena.set_training(false)
 	opponent.set_coach(false)
-	opponent.set_skin(true)
 	set_score_lights(false,false)
 	showcase_pose.aim = Vector2(0.13,1.56)
 	showcase_pose.extension = 0.53
@@ -214,7 +213,6 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	bot = AI.new(level,seed_value+7,enemy_grip)
 	arena.set_training(mode>=0)
 	opponent.set_coach(mode>=0)
-	opponent.set_skin((seed_value & 1)==1)
 	ref = Referee.new(seed_value) if mode<0 else null
 	record = Record.new()
 	human = Human.new()
@@ -456,7 +454,7 @@ func _process(dt: float) -> void:
 	var me := world.a if seat==0 else world.b
 	var rival := world.b if seat==0 else world.a
 	player.update(me)
-	if opponent.visible: opponent.update(rival)
+	if opponent.visible: opponent.update(online.prediction.smoothing.display(rival,dt) if online else rival)
 	else: target.position = world.drills.target.center
 	var head: Vector3 = me.joints.head+Vector3(0,0.027,-0.026*me.side)
 	smooth_y = lerpf(smooth_y,head.y,1-exp(-dt*(8 if prefs.data.reduced else 23)))

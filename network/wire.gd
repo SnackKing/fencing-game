@@ -6,12 +6,15 @@ const Human = preload("res://input/human.gd")
 const World = preload("res://simulation/world.gd")
 const Referee = preload("res://referee/director.gd")
 const Resume = preload("res://network/resume_state.gd")
-const VERSION := 2
-enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY }
+const VERSION := 3
+enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL }
 const PHASES := ["Salute","Guard","Ready","Fence","Halt","Decision","Walk","Break","Final salute","Finished"]
 const JOINTS := ["hip","chest","head","shoulder","elbow","hand","mask","free","off","off_elbow",
 		"fingers","fhip","fknee","fankle","ftoe","bhip","bknee","bankle","btoe"]
 const RELIABLE := ENetPacketPeer.FLAG_RELIABLE
+const BUFFER := 2 # 8.33 ms for both seats
+const REDUNDANCY := 6
+const MAX_STATE := 4608
 const INPUT_BYTES := 1+4+4+2+14*4+4
 const SPANS := 24
 const BODY_BYTES := (19+SPANS+1+4+1)*6+8*2
@@ -85,6 +88,30 @@ static func read_input(data: PackedByteArray) -> Command:
 	c.lean = clampf(c.lean,-1.,1.)
 	return c
 
+# Newest six tick samples travel together, oldest first. A reliable
+# duplicate of an action can arrive after the recovery copy.
+static func bundle(samples: Array[PackedByteArray]) -> PackedByteArray:
+	var data := PackedByteArray([BUNDLE])
+	for sample in samples: data.append_array(sample)
+	return data
+
+static func pack(data: PackedByteArray) -> PackedByteArray:
+	if data.size()<1100: return data
+	var compressed := data.compress(FileAccess.COMPRESSION_FASTLZ)
+	if compressed.size()+3>=data.size(): return data
+	var packet := PackedByteArray([PACKED,0,0])
+	packet.encode_u16(1,data.size())
+	packet.append_array(compressed)
+	return packet
+
+static func unpack(data: PackedByteArray) -> PackedByteArray:
+	if data.size()<4 or data.size()>MAX_STATE: return PackedByteArray()
+	var size := data.decode_u16(1)
+	if size<32 or size>MAX_STATE: return PackedByteArray()
+	var frame_data := data.slice(3).decompress(size,FileAccess.COMPRESSION_FASTLZ)
+	if frame_data.size()!=size or frame_data[0]!=FRAME: return PackedByteArray()
+	return frame_data
+
 # Half-millimetre positions keep two complete poses below one datagram.
 static func put_vec(buf: StreamPeerBuffer,v: Vector3) -> void:
 	buf.put_16(roundi(v.x*2000.))
@@ -134,7 +161,7 @@ static func get_body(buf: StreamPeerBuffer,body: World.Athlete) -> void:
 	body.front = body.joints.fankle
 	body.rear = body.joints.bankle
 
-static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack := 0,preview: World = null) -> PackedByteArray:
+static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack := 0,timeline = null) -> PackedByteArray:
 	var r := ref.rules
 	var buf := StreamPeerBuffer.new()
 	buf.put_u8(FRAME)
@@ -151,19 +178,56 @@ static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack :
 		var bytes: PackedByteArray = label.to_utf8_buffer().slice(0,128)
 		buf.put_u8(bytes.size())
 		buf.put_data(bytes)
-	put_body(buf,preview.a if preview and seat==1 else w.a)
-	put_body(buf,preview.b if preview and seat==0 else w.b)
-	if seat>=0 and ref.phase=="Fence": Resume.write(buf,w.a if seat==0 else w.b,ack)
+	put_body(buf,w.a)
+	put_body(buf,w.b)
+	if seat>=0 and ref.phase=="Fence":
+		var base: int = timeline.through if timeline else serial
+		buf.put_u32(base)
+		buf.put_u32(timeline.last[1-seat] if timeline else base)
+		for index in [seat,1-seat]:
+			var held: Command = timeline.held[index] if timeline else Command.new()
+			buf.put_data(input(held,ref.sequence,0,base))
+		# Convey pending opponent changes at their actual ticks. A packet
+		# contains everything needed even if the preceding frame was lost.
+		if timeline:
+			var pending: Dictionary = timeline.pending[1-seat]
+			for stamp in range(base+1,serial+1):
+				if pending.has(stamp):
+					buf.put_data(input(pending[stamp][0],ref.sequence,0,stamp))
+		Resume.write(buf,w.a,ack if seat==0 else 0)
+		Resume.write(buf,w.b,ack if seat==1 else 0)
 	return buf.data_array
 
-static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1) -> bool:
-	if data.size()<32+2*BODY_BYTES or data[0]!=FRAME or data[13]>=PHASES.size(): return false
+static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1,state := {}) -> bool:
+	if data.size()<32+2*BODY_BYTES or data.size()>MAX_STATE or data[0]!=FRAME or data[13]>=PHASES.size(): return false
 	var first := int(data[30])
 	if first>128 or 31+first>=data.size(): return false
 	var other := int(data[31+first])
 	var resume: bool = seat>=0 and PHASES[data[13]]=="Fence"
-	if other>128 or data.size()!=32+first+other+2*BODY_BYTES+(Resume.BYTES if resume else 0): return false
-	if resume and not Resume.valid(data): return false
+	var offset := 32+first+other+2*BODY_BYTES
+	if other>128 or offset>data.size(): return false
+	if not resume and data.size()!=offset: return false
+	var checkpoint := data.size()-2*Resume.BYTES
+	if resume:
+		var size := checkpoint-offset-8
+		if size<2*INPUT_BYTES or size%INPUT_BYTES or size>26*INPUT_BYTES: return false
+		if not Resume.valid(data) or not Resume.valid(data.slice(0,checkpoint+Resume.BYTES)): return false
+		var clock := data.decode_u32(1)
+		var base := data.decode_u32(offset)
+		var last := data.decode_u32(offset+4)
+		if base>clock or clock-base>24 or last>base: return false
+		state.through = base
+		state.last = last
+		state.ack = data.decode_u32(checkpoint+seat*Resume.BYTES)
+		state.updates = {}
+		var start := offset+8
+		for pos in range(start,checkpoint,INPUT_BYTES):
+			var cmd := read_input(data.slice(pos,pos+INPUT_BYTES))
+			if not cmd: return false
+			if pos==start: state.local = cmd
+			elif pos==start+INPUT_BYTES: state.remote = cmd
+			elif cmd.tick>base and cmd.tick<=clock: state.updates[cmd.tick] = cmd
+			else: return false
 	var buf := StreamPeerBuffer.new()
 	buf.data_array = data
 	buf.seek(5)
@@ -185,5 +249,8 @@ static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1) -> boo
 	ref.reason = buf.get_utf8_string(buf.get_u8())
 	get_body(buf,w.a)
 	get_body(buf,w.b)
-	if resume: Resume.read(buf,w.a if seat==0 else w.b)
+	if resume:
+		buf.seek(checkpoint)
+		Resume.read(buf,w.a)
+		Resume.read(buf,w.b)
 	return true

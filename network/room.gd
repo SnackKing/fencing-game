@@ -7,6 +7,10 @@ const Command = Wire.Command
 const World = Wire.World
 const Referee = Wire.Referee
 const Contact = preload("res://audio/blade_contact.gd")
+const Link = preload("res://network/direct_link.gd")
+var allow_upgrade := false
+var local_test := false
+var link: Link
 var socket: ENetConnection
 var port := Invite.PORT
 var remote_host := false
@@ -37,7 +41,12 @@ func listen(dedicated := false,local_only := false) -> Error:
 	if err!=OK: socket = null
 	return err
 
+func stop_link() -> void:
+	if link: link.close()
+	link = null
+
 func close() -> void:
+	stop_link()
 	if socket:
 		for peer in socket.get_peers(): peer.peer_disconnect_now()
 		socket.destroy()
@@ -68,6 +77,7 @@ func remove(peer: ENetPacketPeer) -> void:
 	var i := players.find(peer)
 	if i<0: return
 	players[i] = null
+	stop_link()
 	latency.reset()
 	gear[i] = 255
 	ready = 0
@@ -110,10 +120,12 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	roster += 1
 	ready = 0
 	lobby()
+	if seat==1 and allow_upgrade and Link.available():
+		link = Link.new()
+		link.start(peer,true,roster,local_test)
 
 func begin() -> void:
 	world = Wire.make_world(gear[0],gear[1])
-	timeline.configure(world)
 	ref = Referee.new(randi())
 	loaded = 0
 	clock = 0
@@ -130,8 +142,11 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		admit(peer,data)
 		return
 	if data.is_empty(): return
+	if data[0]==Wire.SIGNAL:
+		if i==1 and link: link.signal_received(data)
+		return
 	if data[0]==Wire.PONG:
-		latency.accept(i,data,players)
+		latency.accept(i,data,players,link)
 		return
 	if data[0]==Wire.LEAVE:
 		remove(peer)
@@ -152,7 +167,14 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		skipping |= 1<<i
 		ref.skip = skipping==3
 		return
-	if data[0]!=Wire.INPUT or data.size()!=Wire.INPUT_BYTES or loaded!=3: return
+	if loaded==3 and data[0]==Wire.BUNDLE: accept_bundle(i,data)
+
+func accept_bundle(i: int,data: PackedByteArray) -> void:
+	if data.size()<=1 or (data.size()-1)%Wire.INPUT_BYTES or data.size()>1+Wire.REDUNDANCY*Wire.INPUT_BYTES: return
+	for pos in range(1,data.size(),Wire.INPUT_BYTES):
+		accept_input(i,data.slice(pos,pos+Wire.INPUT_BYTES))
+
+func accept_input(i: int,data: PackedByteArray) -> void:
 	if data.decode_u32(1)!=ref.sequence or ref.phase not in ["Fence","Ready"]: return
 	var index := data.decode_u32(5)
 	if index<=serial[i]: return
@@ -183,7 +205,10 @@ func poll() -> void:
 
 func tick() -> void:
 	poll()
-	latency.poll(players,not remote_host)
+	if link:
+		for data in link.poll():
+			if data[0] in [Wire.BUNDLE,Wire.PONG]: receive(players[1],data)
+	latency.poll(players,not remote_host,link)
 	if world and loaded!=3 and Time.get_ticks_msec()>load_deadline:
 		var waiting := players[0 if not (loaded&1) else 1]
 		remove(waiting)
@@ -222,8 +247,10 @@ func simulate() -> void:
 	if clock%4==0 or transition: publish(transition)
 
 func publish(transition: bool) -> void:
-	var preview := timeline.rollback(world,clock) if ref.phase=="Fence" else world
+	timeline.shown = clock
 	for i in 2:
-		var frame := Wire.frame(world,ref,clock,sounds,i,timeline.ack[i],preview)
-		players[i].send(2,frame,Wire.RELIABLE if transition else 0)
+		var frame := Wire.frame(world,ref,clock,sounds,i,timeline.ack[i],timeline)
+		var data := Wire.pack(frame)
+		if i==1 and link and link.send(data) and not transition: continue
+		players[i].send(2,data,Wire.RELIABLE if transition else ENetPacketPeer.FLAG_UNRELIABLE_FRAGMENT)
 	sounds = 0
