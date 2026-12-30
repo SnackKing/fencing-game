@@ -10,24 +10,19 @@ There is one game build per platform. All modes are free. The optional $5 USD Su
 
 Buying from the **Supporter Pack** badge alone leaves the current kit unchanged. For purchases outside the game, a new computer or an interrupted check, use **Restore purchase** from that badge with the same account. Restore never opens checkout. The pack follows account ownership while saved clothing choices stay on the computer.
 
-## Creator setup before release
+## Store configuration
 
-The default build is preview-only. No checkout runs on startup. Complete these steps once before building the public downloads.
+The desktop game reads the public pack URL, project ID and OAuth client ID from the `[supporter]` section in [project.godot](../project.godot). No checkout runs on startup.
 
-1. Create the free **Double Touch** listing and a distinct paid **Double Touch Supporter Pack** listing under the same itch.io account. Configure seller payments. Use a $5 USD minimum on the **pack**. A donation to the base game is separate. The [ownership API](https://itch.io/docs/api/serverside) reports ownership of an entire project, so an individually priced file within the free project cannot serve as the pack entitlement.
-2. On the pack page, link the free game, describe the cosmetic content, explain the signed-in account requirement and direct existing players to the in-game purchase button. Provide the same game ZIPs there for first-time installers if needed. Do not distribute the old activation file. Consider the effect of gifts, download keys, discounts and bundles. The game accepts all ownership that itch.io recognizes for the pack.
-3. Register a [desktop OAuth application](https://itch.io/docs/api/oauth) with an account that can edit the paid project. Set the callback to `http://127.0.0.1:34567/itch/callback`. itch.io allows the local port to vary. The game requests only `game:view:ownership`. No developer API key, client secret, separate payment service or hosted verification server is needed.
-4. Set the following public values in `project.godot` using the **paid** project's page URL and matching numeric project ID, plus the OAuth application client ID. Replace all three example values. Keep the URL free of query strings, access keys and the purchase suffix.
+- [Double Touch](https://snackking.itch.io/double-touch) is the free game. Upload the [current builds](../README.md) here, one ZIP per platform.
+- [Double Touch Supporter Pack](https://snackking.itch.io/double-touch-supporter) is the paid project, ID `5835804`. The game opens its `/purchase` page and checks `/games/5835804/ownership`. Set the pack's minimum price to $5 USD in itch.io. The [ownership API](https://itch.io/docs/api/serverside) checks the whole project and accepts recognized gifts, keys and bundles too.
+- The [OAuth application](https://itch.io/user/settings/oauth-apps) must belong to an account that can edit the paid project. Register `http://127.0.0.1:34567/itch/callback`. The game uses the same host and path on a free local port, as allowed by [itch.io](https://itch.io/docs/api/oauth). It requests only `game:view:ownership`. Keep private credentials out of the build.
 
-```ini
-[supporter]
-pack_url="https://yourname.itch.io/double-touch-supporter"
-pack_id=123456
-client_id="public-client-id"
-```
+## Before accepting payments
 
-5. Run the [packaging steps](../README.md) with the updated settings. Use `build/Double-Touch-Mac.zip` for Apple Silicon and `build/Double-Touch-Windows.zip` for Windows x64. The current ad hoc Mac signature is for local testing. Plan signing and notarization before public distribution.
-6. Verify the pack ID and checkout address against the same real listing before accepting purchases. Test with a separate, non-owner account. Confirm the consent screen, $5 checkout, automatic confirmation and offline relaunch. Check that restoring an owner skips payment, an unrelated account remains locked and a rejected payment never grants access. Verify on both desktop platforms. The local test suite cannot confirm store configuration or live payments.
+1. Check seller settings, the price and the pack ID in the creator dashboard. Link the two listings. The [pack needs an available upload](https://itch.io/docs/creators/getting-started). A player guide explaining automatic activation and Restore purchase is sufficient. No manual activation file is involved.
+2. Test with a separate account. A [restricted listing](https://itch.io/docs/creators/access-control) and a claimed [download key](https://itch.io/docs/creators/download-keys) let you check restoring an owner without charging them. A draft cannot accept purchases. An unlisted public project is accessible by URL.
+3. Verify sign-in, $5 checkout, automatic confirmation, offline relaunch and cancellation with a non-owner account once the store is ready. Test the Windows build on Windows and plan Mac signing and notarization before distribution. The automated tests simulate ownership responses and cannot certify live payments.
 
 ## How ownership works
 

@@ -213,3 +213,9 @@ The required simulation suite passed 1,707 checks. The full suite also passed 14
 ## 2026-12-29 · Refined action cover
 
 Rendered the double touch in a muted, unfocused Metal window. Verified that both 0.9000 m blades ended at the staged contact marks and bowed by 0.0651 m and 0.0686 m. Inspected the guard profiles, contact flashes and perspective lines at 630 × 500 and at 238 pixels wide. The store ZIP passed integrity and file comparisons. Only the action cover and its 2520 × 2000 master changed in the kit. The required headless simulation suite passed 1,707 checks with zero failures. The rendered pose is promotional artwork and does not validate a live scoring exchange.
+
+## 2026-12-29 · Supporter Pack store configuration
+
+Configured the desktop game for the SnackKing Supporter Pack, project 5835804, with the supplied public OAuth client ID. Rebuilt both platform ZIPs and verified all three settings in the packaged Mac and Windows data. The required simulation suite passed 1,707 checks. The full run passed 144 opposition cases, 1,478 integration assertions, 63 supporter checks and 117 multiplayer checks.
+
+In an unfocused Mac window with exported data and a local store fixture, the preview equipped after confirmation and persisted offline. A separate restore test kept a non-owner locked and unlocked an owner without sending either to checkout. The signed-out store URLs returned HTTP 404. Live consent, the seller's price, an actual payment and Windows execution remain unverified. No store settings changed. See [testing](TESTING.md) and the [release guide](SUPPORTER.md).

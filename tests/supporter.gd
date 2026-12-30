@@ -87,6 +87,11 @@ func exercise() -> void:
 	check(Kit.lettering(" éli-se 19[]").strip_edges()=="ÉLI-SE" and Kit.lettering("gb1r",true)=="GBR","filter jacket lettering")
 	var game := Main.new()
 	game.supporter = pack
+	# Check the shipped settings before substituting the offline test store.
+	check(game.checkout.configured(),"release build has an itch.io client and product")
+	check(game.checkout.product_id==5835804 and game.checkout.product_url=="https://snackking.itch.io/double-touch-supporter",
+		"check ownership and open checkout for the same paid project")
+	check(game.checkout.CALLBACK=="/itch/callback","match the registered desktop callback path")
 	game.checkout.free()
 	var store := Store.new()
 	game.checkout = store

@@ -32,7 +32,7 @@ Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a fas
 
 Open **Customize Fencer** to preview the complete collection on a rotating 3D fencer. Select any thumbnail to inspect it, then choose **Full body** to see the outfit together. Every game mode is free. The $5 Supporter Pack lets you equip flag masks, guard finishes, shoes, gloves and custom jacket lettering. Choose **Unlock to equip** and sign in to itch.io before paying. Keep the game open during checkout. It will equip your preview automatically when itch.io confirms ownership. Your gear works offline and is visible to multiplayer opponents using this build.
 
-The current build is in preview mode until the itch.io pack listing and OAuth app are configured. See [Supporter Pack setup](docs/SUPPORTER.md).
+The desktop builds use the [Double Touch Supporter Pack](https://snackking.itch.io/double-touch-supporter) for checkout. Store availability and live payment verification are separate release steps. See the [Supporter Pack release guide](docs/SUPPORTER.md).
 
 ## Fence a friend
 
