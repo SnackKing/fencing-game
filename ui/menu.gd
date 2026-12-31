@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Athlete = preload("res://simulation/biomechanics/athlete.gd")
 const AI = preload("res://ai/opponent.gd")
 const Drills = preload("res://practice/drills.gd")
 const Tutorial = preload("res://practice/tutorial.gd")
@@ -15,12 +16,14 @@ const Customize = preload("res://ui/customize.gd")
 var custom: Customize
 var page := ""
 var waiting := ""
+var swap_actions := ["",""]
 var current: Button
 var practice := false
 var return_page := "Home"
 var previous_coach := 0
 var focus_button: Button
 var network_error := ""
+var welcome := preload("res://ui/welcome.gd").new()
 var lobby_view := preload("res://ui/lobby.gd").new()
 
 func _init(game) -> void:
@@ -117,15 +120,21 @@ func show_page(name: String) -> void:
 	spacer(16)
 	var title := {"Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
 	title.merge({"Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
+	title.merge({"Welcome":"Meet your fencer","Profile":"Edit profile","Path":"Choose your path","ResetCourse":"Restart course?"})
+	title.merge({"Swap":"Swap controls?","Defaults":"Reset controls?"})
 	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
 	if name!="Home":
-		label(column,title[name],66)
+		label(column,title[name],54 if name in ["Welcome","Path","Profile","ResetCourse"] else 66)
 		spacer(12)
 	match name:
 		"Home":
 			network_error = ""
-			spacer(56)
-			button(column,"Start",func(): practice=false; show_page("Start"))
+			var course: int = prefs.current_course
+			var lessons := Tutorial.ADVANCED if course==1 else Tutorial.BASIC
+			if course>=0 and prefs.cursor[course]<lessons.size():
+				button(column,"Resume   /   "+lessons[prefs.cursor[course]],app.resume_course.bind(course==1)).add_theme_color_override("font_color",welcome.MINT)
+			else: spacer(36)
+			button(column,"Solo bout",func(): practice=false; show_page("Start"))
 			button(column,"Multiplayer",show_page.bind("Multiplayer"))
 			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
@@ -134,18 +143,16 @@ func show_page(name: String) -> void:
 			button(column,"Quit",app.shutdown)
 		"Multiplayer","Lobby","Join":
 			lobby_view.draw(self,name)
+		"ResetCourse":
+			label(column,"Clear progress in this course only?",24,ICE)
+			button(column,"Restart course",reset_course)
+			button(column,"Keep progress",show_page.bind("Summary"))
+		"Welcome","Profile": welcome.draw(self)
+		"Path": welcome.routes(self)
 		"Tutorial":
-			label(column,"LEARN AT YOUR OWN PACE",20,ICE)
-			spacer(16)
-			button(column,"Basic     /     %d drills"%Tutorial.BASIC.size(),app.start_tutorial.bind(false))
-			label(column,"Control the point, arm and feet. Score a touch.",22,ICE)
-			spacer(24)
-			button(column,"Advanced     /     %d drills"%Tutorial.ADVANCED.size(),app.start_tutorial.bind(true))
-			label(column,"Tempo, disengage, beat, flick and all nine parries.",22,ICE)
-			spacer(36)
-			label(column,"Press Esc during a drill to jump to any lesson.",21)
-			label(column,"You can repeat or skip a drill at any time.",21)
-			spacer(16)
+			courses()
+			spacer(14)
+			label(column,"Esc opens the drill list. Skip or retry any time.",21,ICE)
 			button(column,"Back",app.home,52)
 		"Lessons","Summary":
 			lesson_list(name=="Summary")
@@ -154,8 +161,19 @@ func show_page(name: String) -> void:
 			for i in 6: button(column,AI.LEVELS[i],app.start.bind(4 if practice else -1,i))
 			button(column,"Back",show_page.bind("Practice" if practice else "Home"),52)
 		"Practice":
+			button(column,"Coach bout   /   First to 5",app.start.bind(-1,0,0.,null,true),60)
 			for i in Drills.NAMES.size(): button(column,Drills.NAMES[i],select_drill.bind(i))
 			button(column,"Back",show_page.bind("Home"),52)
+		"Swap":
+			for key in swap_actions:
+				label(column,"%s    /    %s"%[ACTION_NAMES.get(key,key.capitalize()),key_name(prefs.keys[key])],25,ICE)
+			spacer(15)
+			button(column,"Swap bindings",confirm_swap)
+			button(column,"Cancel",show_page.bind("Controls"))
+		"Defaults":
+			label(column,"Replace all custom key and mouse bindings?",23,ICE)
+			button(column,"Restore defaults",restore_controls)
+			button(column,"Cancel",show_page.bind("Controls"))
 		"Settings","Controls":
 			var scroll := ScrollContainer.new()
 			scroll.custom_minimum_size = Vector2(584,570)
@@ -164,11 +182,13 @@ func show_page(name: String) -> void:
 			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			scroll.add_child(list)
 			if name=="Settings":
+				if return_page=="Pause": label(list,"Hand and grip apply on restart." if app.mode>=0 else "Hand and grip apply next bout.",22,ICE)
 				for row in [
 					["hand","Hand",["Right","Left"]],
 					["coach_hand","Coach hand",["Right","Left"]],
 					["auto_roll","Forearm rotation",["Manual","Automatic"]],
 					["grip","Grip",["Pistol","French"]],
+					["guidance","First bout tips",["Off","On"]],
 					["replays","Instant replay",["Off","On"]],
 					["sensitivity","Aim sensitivity",0.3,2.5,0.05],
 					["reverse_wheel","Reverse wheel",["Off","On"]],
@@ -182,13 +202,19 @@ func show_page(name: String) -> void:
 					["mask","Mask",["Off","On"]],
 					["practice_info","Practice info panel",["Off","On"]],
 					["reduced","Head motion",["Full","Reduced"]],
+					["ui_size","HUD text",["Compact","Standard","Large"]],
+					["display","Display",["Windowed","Borderless","Fullscreen"]],
 					["quality","Graphics",["Low","High"]],
 					["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],
 					["volume","Volume",0,1,0.05]
 				]:
 					setting(list,row)
+				if return_page=="Home":
+					button(list,"Edit profile",show_page.bind("Profile"),52)
+					button(list,"Replay introduction",show_page.bind("Welcome"),52)
 				button(column,"Control bindings",show_page.bind("Controls"),55)
 			else:
+				button(list,"Restore defaults",show_page.bind("Defaults"),53)
 				label(list,hand_drag(false)+"     /     Hand only",21,ICE)
 				label(list,hand_drag(true)+"     /     Hand + point",21,ICE)
 				label(list,key_name(prefs.keys.hand)+" + "+key_name(prefs.keys.extend)+"     /     Extend",21,ICE)
@@ -204,8 +230,11 @@ func show_page(name: String) -> void:
 				button(column,"Resume",app.resume)
 				button(column,"Leave bout",app.multiplayer_menu)
 				return
+			if app.mode>=0 and ((app.world.a.hand<0)!=bool(prefs.data.hand) or app.world.a.w.french!=bool(prefs.data.grip)):
+				button(column,"Restart drill with changes",app.restart,53).add_theme_color_override("font_color",welcome.MINT)
 			if app.tutorial:
 				lesson_pause()
+				button(column,"Settings",settings.bind("Pause"),52)
 			else:
 				button(column,"Resume",app.resume)
 			if app.mode>=2:
@@ -216,15 +245,66 @@ func show_page(name: String) -> void:
 				button(column,"Restart",app.restart)
 			button(column,"Main menu",app.home)
 		"Results":
-			var scores: Array = app.ref.rules.score
-			label(column,"%02d   —   %02d"%[scores[app.seat],scores[1-app.seat]],64)
-			label(column,app.ref.reason,24,ICE)
-			spacer(42)
-			if app.online: button(column,"Multiplayer",app.multiplayer_menu)
-			else: button(column,"Rematch",app.restart)
-			button(column,"Main menu",app.home)
-	var foot := label(root,"PISTE  01       /       INDIVIDUAL ÉPÉE",18,ICE)
+			results()
+	var caption := "PISTE  01       /       INDIVIDUAL ÉPÉE"
+	if name=="Home": caption = (prefs.player_name if prefs.player_name else "Fencer")+"     /     "+("Left" if prefs.data.hand else "Right")+" hand     /     "+("French" if prefs.data.grip else "Pistol")+" grip"
+	var foot := label(root,caption,20,ICE)
 	foot.position = Vector2(114,1000)
+
+func results() -> void:
+	var ref = app.ref
+	var me: int = app.seat
+	var other := 1-me
+	var name_text: String = prefs.player_name if prefs.player_name else "Fencer"
+	var rival := "Rival" if app.online else ("Coach" if ref.rules.goal==5 else str(AI.LEVELS[app.level]).substr(4))
+	label(column,name_text+"    /    "+rival,25,ICE).clip_text = true
+	label(column,"%02d   —   %02d"%[ref.rules.score[me],ref.rules.score[other]],64)
+	var ruling: String = ref.reason
+	var side: int = ref.rules.winner
+	if ref.reason=="Touche" and side>=0 and ref.targets[side]>=0:
+		ruling = "Deciding touch   /   "+Athlete.TARGET_NAMES[ref.targets[side]]
+	elif ref.reason=="Temps" and ref.rules.score[0]==ref.rules.score[1]: ruling = "Time   /   Priority"
+	label(column,ruling,25,welcome.MINT)
+	spacer(7)
+	label(column,"Single touches    %d  —  %d"%[ref.singles[me],ref.singles[other]],25)
+	label(column,"Doubles awarded    %d"%ref.doubles,25,ICE)
+	spacer(15)
+	if app.online:
+		var s = app.online
+		if s.opponent_left: label(column,"Your opponent has left.",24,ICE)
+		else:
+			var votes: int = s.rematch
+			var voted := bool(votes&(1<<me))
+			label(column,"Opponent ready for a rematch" if votes&(1<<other) else ("Waiting for opponent…" if voted else "Both players must accept."),22,ICE)
+			button(column,"Cancel rematch" if voted else "Rematch",s.toggle_rematch,60)
+		button(column,"Multiplayer",app.multiplayer_menu,58)
+	else:
+		if app.review.last_tick>=0: button(column,"Watch final touch",app.watch_final,58)
+		button(column,"Rematch",app.restart,64)
+	button(column,"Main menu",app.home,56)
+
+func courses() -> void:
+	for i in 2:
+		var lessons := Tutorial.ADVANCED if i else Tutorial.BASIC
+		var total := lessons.size()
+		var n: int = prefs.passed[i].size()
+		var title := ("Advanced" if i else "Basic")+" tutorial"
+		button(column,"%s    /    %d of %d    ·    %d%%"%[title,n,total,roundi(n*100./total)],app.resume_course.bind(i==1))
+		label(column,"Tempo, blade work and all nine parries." if i else "Aim, score and move on the piste.",23,ICE)
+		if i==0:
+			var follow := CheckButton.new()
+			follow.text = "Continue to Advanced after Basic"
+			follow.button_pressed = prefs.follow_basic
+			follow.add_theme_font_size_override("font_size",22)
+			follow.toggled.connect(func(on): prefs.follow_basic = on; prefs.save())
+			column.add_child(follow)
+		spacer(14)
+
+func reset_course() -> void:
+	var hard: bool = app.tutorial.advanced
+	prefs.passed[int(hard)] = {}
+	prefs.skipped[int(hard)] = {}
+	app.start_tutorial(hard)
 
 func lesson_pause() -> void:
 	var t: Tutorial = app.tutorial
@@ -244,20 +324,27 @@ func lesson_list(summary: bool) -> void:
 	if summary:
 		label(column,"All drills complete." if t.passed.size()==total else "Choose a skipped drill to try it again.",22)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(584,428)
+	scroll.custom_minimum_size = Vector2(584,223 if summary else 428)
 	scroll.follow_focus = true
 	column.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	for i in total:
-		var status := "Passed" if t.passed.has(i) else ("Skipped" if summary or i<t.index else "")
+		var status := "Passed" if t.passed.has(i) else ("Skipped" if prefs.skipped[int(t.advanced)].has(i) else "")
 		var b := button(list,"%02d    %s"%[i+1,t.lessons[i]],app.open_lesson.bind(i),50)
 		var mark := label(b,status,18,Color("53e8b4") if t.passed.has(i) else ICE)
 		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 		mark.position.x -= 22
 	if summary:
-		button(column,"Tutorial menu",show_page.bind("Tutorial"),55)
+		if not t.advanced:
+			var next := button(column,"Continue to Advanced",app.resume_course.bind(true),56)
+			if prefs.follow_basic:
+				next.add_theme_color_override("font_color",welcome.MINT)
+				next.grab_focus()
+		button(column,"Coach bout   /   First to 5",app.start.bind(-1,0,0.,null,true),52)
+		button(column,"Restart course",show_page.bind("ResetCourse"),50)
+		button(column,"Tutorial menu",show_page.bind("Tutorial"),50)
 		button(column,"Main menu",app.home,55)
 	else: button(column,"Back",show_page.bind("Pause"),55)
 
@@ -279,6 +366,7 @@ func done() -> void:
 			app.switch_opponent_hand()
 			app.pause()
 			return
+	if page=="Settings" and return_page=="Home": app.preview_fencer()
 	show_page("Settings" if page=="Controls" else return_page)
 func setting(parent: Node,row: Array) -> Control:
 	var h := HBoxContainer.new()
@@ -308,6 +396,19 @@ func setting(parent: Node,row: Array) -> Control:
 		var value := label(h,"  %.2f"%slider.value,21,ICE)
 		slider.value_changed.connect(func(x): prefs.data[key]=x; value.text="  %.2f"%x)
 		return slider
+func confirm_swap() -> void:
+	var key: String = swap_actions[0]
+	var other: String = swap_actions[1]
+	var old: int = prefs.keys[key]
+	prefs.keys[key] = prefs.keys[other]
+	prefs.keys[other] = old
+	show_page("Controls")
+
+func restore_controls() -> void:
+	prefs.keys = Human.new().keys
+	prefs.data.reverse_wheel = int(OS.get_name()=="macOS")
+	show_page("Controls")
+
 func listen(key: String,b: Button) -> void:
 	waiting = key
 	current = b
@@ -333,6 +434,9 @@ func capture(e: InputEvent) -> void:
 	if not k or not e.is_pressed() or e.is_echo(): return
 	if k!=KEY_ESCAPE:
 		var previous = prefs.keys.find_key(k)
-		if previous!=null: prefs.keys[previous] = prefs.keys[waiting]
+		if previous!=null and previous!=waiting:
+			swap_actions = [waiting,previous]
+			show_page("Swap")
+			return
 		prefs.keys[waiting] = k
 	show_page("Controls")

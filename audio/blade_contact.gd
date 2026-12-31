@@ -9,6 +9,23 @@ class Impact:
 	var db: float
 	var pitch: float
 
+# Six spare bits in the scoring lights byte carry the confirmed contact.
+# Zero means silence, the other codes carry a family and 11 loudness steps.
+const TYPES := ["tap","steel","slide","guard"]
+static func encode(cue: Impact) -> int:
+	return 1+11*TYPES.find(cue.key)+clampi(roundi((cue.db+24.)*.5),0,10)
+
+static func decode(code: int,position: Vector3) -> Impact:
+	if code<1 or code>44: return null
+	var cue := Impact.new()
+	cue.key = TYPES[floori((code-1)/11.)]
+	cue.location = position
+	cue.db = -24.+2.*((code-1)%11)
+	cue.pitch = 1.
+	if cue.key=="slide": cue.pitch = .81+.32*clampf((cue.db+24.)/10.,0.,1.)
+	elif cue.key!="guard": cue.pitch = .96+.09*pow(clampf((cue.db+21.)/17.,0.,1.),2.)
+	return cue
+
 var blade_gap := 1.
 var guard_gap := 1.
 var since_strike := 1.

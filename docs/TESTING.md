@@ -312,3 +312,22 @@ The standard simulation runner passed all 1,707 checks. The final full run of `t
 - Exported both desktop targets from clean staging. The archives passed integrity checks. Verified the actual pack URL, numeric ID and client ID inside both the Mac PCK and the Windows executable. The extracted Mac app matched the staged app and passed strict ad hoc signature verification. Windows payloads matched the exported files. No Windows runtime or Mac notarization test was performed.
 - Used the exported Mac data in muted Metal windows with isolated profiles and simulated browser and API replies over local HTTP. Verified the configured client ID, OAuth scope, callback host and path, token exchange, lookup of project 5835804, exact purchase redirect, pending status, automatic equip and offline restart. A fresh restore test checked both negative and positive ownership responses and observed no checkout redirects.
 - Signed-out requests to the free listing, pack listing and purchase URL returned HTTP 404. The authorization URL redirected to itch.io login. These checks do not validate consent, listing visibility to buyers, price, seller settings or a live transaction. The tests made no purchase.
+
+## 2026-12-30 · Gameplay review
+
+Run `./tools/check` after import. For movement alone use `./tools/godot --headless --script tests/run.gd`. Use `tests/integration.gd` for the profile, partial courses, swaps, coach bout, restart and watch-final-touch paths. Use `tests/multiplayer.gd` for real loopback sockets, delayed and duplicated commands, recovery snapshots on each seat, distinct positive-pitch contacts, stale pose rejection, voluntary vote withdrawal and a two-client rematch.
+
+On the M1 Mac, the eight voluntary stops in tests/attacks.gd took 0.767–0.775 s when fresh and 0.846–0.867 s with 0.75 initial load. Forward travel after the request ranged from 0.791 to 0.962 m. Matched backward lunge recovery took 0.454–0.479 s and moved 0.533 m. These are sampled estimates. An early request during takeoff still has to land. Both clean runs passed with 0.58 m lateral offset. A center run led to body contact with no push. During the same left passage a point turned inward scored. A counterattack could land during both braking and settling. The 24-span solver benchmark returned 31 μs median, 194 μs p99 in this run.
+
+Repeated the audit's six idle right-handed pistol bouts, seeds 1461721–1461726. Use the seeded enemy handedness and grip from main.start, the AI seed plus seven, the ordinary human controller with no input, and the standard referee. Player scores first. Novice finished 5–15, 11–15, 12–15 and 13–15. Beginner finished 3–15 and 0–15. In 24 openings per level, the counts below are player singles, bot singles and doubles.
+
+| Rating | Player | Bot | Double | Median active time to halt |
+|---|---:|---:|---:|---:|
+| U | 11 | 10 | 3 | 4.05 s |
+| E | 0 | 23 | 1 | 2.75 s |
+| C | 0 | 24 | 0 | 2.64 s |
+| A | 0 | 22 | 2 | 2.54 s |
+
+The two-client recording is local loopback. The isolated audio chapter replays real drill contact events through network encoding and playback. It does not measure loss on a home connection. Automated display checks used a window. Native Windows play, full-screen transitions on other monitors and internet play between households still need separate checks. The Mac preview is ad hoc signed and has no notarization.
+
+For the next human playtest, give five new players the game without explaining the controls. Record time to first training touch, whether they start without an early card, and whether they can explain a replay. The proposed target is four of five within 120 s on the touch and able to complete the two other tasks. Ask practicing left- and right-handed fencers to compare stopping, passing and counterattacking during recovery. No human results are claimed here.

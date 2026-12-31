@@ -53,7 +53,23 @@ func step(c: Command,d: Command,active := true) -> void:
 			# Keep existing contacts physical through Halte and withdrawal.
 			if a.w.load_contact.part>=0: target_test.sample(a,b,DT)
 			if b.w.load_contact.part>=0: target_test.sample(b,a,DT)
+	# A committed run must plant on body contact, including the follow-through
+	# after a light. Never transfer the runner's remaining travel to the rival.
+	if (not drills or drills.mode>=2) and a.joints.chest.distance_to(b.joints.chest)<.345:
+		for body in [a,b]:
+			if body.sprinting or body.phase=="brake":
+				if drills: drills.halt_reason = "Close quarters"
+				body.limit_advance(0.)
+	if hits[0]>=0 or hits[1]>=0:
+		a.stop_attack()
+		b.stop_attack()
 	if drills:
+		for body in [a,b]:
+			if not body.sprinting: continue
+			for foot in [body.front,body.rear]:
+				if absf(foot.x)>=.75-Drills.EDGE_MARGIN or absf(foot.z)>=7.-Drills.EDGE_MARGIN:
+					body.stop_attack()
+			if drills.mode>=2 and a.center.z<b.center.z-.28: body.stop_attack()
 		if drills.mode==Drills.SPARRING: drills.check_spacing(a,b)
 		drills.observe(a.w,collision,hits[1]>=0,DT)
 		for i in 2:

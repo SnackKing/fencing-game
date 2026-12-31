@@ -1,5 +1,15 @@
 # Controls
 
+## First launch
+
+Choose a display name, weapon hand and grip. A blank name becomes **Fencer**. The preview mirrors the chosen hand. The name stays on this device and is separate from jacket lettering and multiplayer. **Settings → Edit profile** lets you change it later. **Replay introduction** reopens the first-run choices.
+
+Go straight to either tutorial, or skip to the main menu. **Continue to Advanced after Basic** highlights that choice at the end of Basic. You always have time to review the course, try the coach or leave.
+
+**Practice → Coach bout** is first to five. **Solo bout** and multiplayer are first to 15. A double at 4–4 or 14–14 leaves the score tied. In a coach bout and your first solo bout, tips explain the referee calls. Disable these under **Settings → First bout tips**. A completed bout lists awarded singles and doubles separately from penalties. If a solo bout ended on a recorded touch, **Watch final touch** replays it again. Skip to return to the same results.
+
+**Settings → Control bindings** asks before swapping occupied controls. Restore defaults resets the bindings and wheel direction only. A different hand or grip takes effect next bout. In drills you can use **Restart drill with changes**. Use **HUD text** for smaller or larger labels, and **Display** for windowed, borderless or fullscreen play.
+
 ## Customize Fencer
 
 Choose a category and select a thumbnail. Drag the fencer to turn it, or use **Auto rotate** and **Pause rotation**. The preview opens paused if head motion is reduced. Scroll over the fencer, double-click it or use **Inspect item** and **Full body** to change the view. Type a country name or two-letter code in **Search flags**. Under **Jacket**, enter an optional surname of up to 16 Latin characters and a three-letter code. These appear on your back and are shared with multiplayer opponents.
@@ -18,7 +28,7 @@ Check the ping beside the connection type before accepting a bout. **Local P2P**
 
 Your computer predicts both fencers locally. Online play buffers two physics ticks (8.33 ms) for both players. The referee confirms touches for both players. A late packet can correct the positions you saw. Follow the scoring lights for the result.
 
-The usual fencing controls apply. **Esc** frees the mouse and opens **Resume** and **Leave bout**. The shared clock continues while this menu is open or the window is in the background. Leaving during the bout ends it for both players. During a period break both fencers can press **Enter** to skip together. Instant replay and local bout recording are available in solo bouts only.
+The usual fencing controls apply. **Esc** frees the mouse and opens **Resume** and **Leave bout**. The shared clock continues while this menu is open or the window is in the background. Leaving during the bout ends it for both players. During a period break both fencers can press **Enter** to skip together. Instant replay and local bout recording are available in solo bouts only. After a multiplayer bout both players can select **Rematch** to fence again in the same lobby. A single vote can be withdrawn until the other fencer accepts.
 
 ## Guided tutorials
 
@@ -33,7 +43,7 @@ Read the green instruction, then do that part of the action. When the guide appe
 | Left arrow / Right arrow | Previous drill / skip ahead. A custom binding on either arrow takes precedence. |
 | Esc | Pause, retry, go back, skip, choose a drill or change course. |
 
-After a pass the action freezes for 1.25 seconds, then the next lesson starts in a fresh guard. The final pass opens the course review. Pausing also pauses the countdown. A green segment records a pass for the current course, even if you repeat the drill. The review shows which drills you skipped. Starting a new course or leaving the tutorial clears those marks.
+After a pass the action freezes for 1.25 seconds, then the next lesson starts in a fresh guard. The final pass opens the course review. Pausing also pauses the countdown. A green segment records a pass, even if you repeat the drill. Passes, skips and the current drill are saved separately for each course. **Resume** opens the last unfinished drill in a clean guard. The course review lets you revisit skipped drills or explicitly restart that course.
 
 **High feint.** Make the coach expect a mask touch, then score on the jacket. The coach stands still while you learn the motion.
 
@@ -83,7 +93,7 @@ Push the wheel forward to extend a little and pull it back to retract. If the di
 - Hold **Space** for low rebounds. With Space held, tap **W** for one small bound forward, then **S** before you land to spring back. An airborne tap sets the next push-off. The last tap wins. Hold the direction for repeated bounds. Release Space and leave the direction keys up to settle after any requested bound.
 - For a tempo change, try **W**, then **S** about a tenth of a second later. After the check, double-tap **W** and press **F** as the rear foot comes in.
 - **F** lunges. Use **Ctrl+F** for extra depth. Neither attack extends the weapon for you. For a straight arm at landing, begin extending with the primary mouse button before the feet move. You can switch to a deep lunge through the first 45% of the action. Tap F during a step or bounce in either direction to lunge when you land.
-- **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche runs through two footfalls before braking. A held key only triggers once. Choose the passing lane and extend the arm yourself.
+- **G** starts a flèche. You can tap it while holding W, bouncing or recovering. During an advance the rear foot can cross as soon as the front foot lands. From a held lunge, G gathers the rear foot first. The flèche continues after the crossover. Releasing G or W has no effect. Steer the next step with A or D. Scoring, passing and a referee halt stop the drive. To stop voluntarily tap **S**, or hold it to retreat after you recover. The feet brake before the stance settles. The weapon remains live, so keep defending through the recovery. A held G only triggers once. Choose the passing lane and extend the arm yourself.
 - **C** ducks, **R/V** lean forward or back, and **Z** looks down.
 
 ## Nine parries

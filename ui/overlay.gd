@@ -13,9 +13,35 @@ const ICE := Color("b4cfee")
 const PANEL := Color("06101ee8")
 
 func text_at(p: Vector2,s: String,font_size := 25,color := Color.WHITE,width := -1) -> void:
+	if font_size<=26 and app:
+		var extra: int = app.prefs.data.ui_size
+		var enlarged := font_size+extra*(2 if font_size<21 else 1)
+		if width>0:
+			while enlarged>font_size and ThemeDB.fallback_font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,enlarged).x>width:
+				enlarged -= 1
+		font_size = enlarged
 	draw_string(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,font_size,color)
 func panel(x: float,y: float,w: float,h: float) -> void:
 	draw_rect(Rect2(x,y,w,h),PANEL)
+func explanation(ref) -> String:
+	var r = ref.rules
+	if ref.phase=="Ready": return "Wait for Allez before you move."
+	if ref.phase=="Fence": return "Fence!"
+	if ref.phase=="Guard" and r.priority>=0: return "If time runs out tied, the fencer with priority wins."
+	if ref.phase not in ["Halt","Decision"]: return ""
+	if "Early start" in ref.reason: return "Early start. Wait for Allez before moving."
+	match ref.reason:
+		"Double touche":
+			if r.priority>=0 or (r.winner<0 and r.score==[r.goal-1,r.goal-1] and ref.no_score):
+				return "Both hit. The deciding touch must be a single."
+			return "Both points landed within 45 ms. One point each."
+		"Rear limit": return "Both feet crossed the back line. One point to the opponent."
+		"Side line": return "A foot left the side of the piste. The fencer loses ground."
+		"Corps-à-corps": return "Body contact stops the exchange."
+		"Passage": return "The fencers passed. Return to guard."
+		"Priorité": return "One extra minute. Priority breaks a tie if time runs out."
+	return ""
+
 func _draw() -> void:
 	if not app or not app.world: return
 	var w = app.world.a.w
@@ -38,6 +64,9 @@ func _draw() -> void:
 			text_at(Vector2(1570,67),app.online.quality_text(),21,app.online.quality_color(),300)
 		var ref = app.ref
 		var r = ref.rules
+		if r.goal==5:
+			panel(56,40,338,47)
+			text_at(Vector2(56,71),"PRACTICE    /    FIRST TO 5",21,GREEN,338)
 		panel(681,34,558,98)
 		var secs := ceili(maxf(0,ref.wait) if ref.phase=="Break" else r.remaining/1e6)
 		text_at(Vector2(871,89),"%d:%02d"%[secs/60,secs%60],42,Color.WHITE,178)
@@ -53,6 +82,11 @@ func _draw() -> void:
 		if r.passive>0: text_at(Vector2(761,155),"P-RED",16,RED,398)
 		if ref.phase!="Fence" or ref.wait>0:
 			text_at(Vector2(660,202),ref.subtitle,36,Color.WHITE,600)
+			if app.prefs.data.guidance and not app.online and (r.goal==5 or app.prefs.bout_count==0):
+				var line := explanation(ref)
+				if line:
+					panel(530,218,860,53)
+					text_at(Vector2(540,253),line,24,GREEN if ref.phase=="Fence" else Color.WHITE,840)
 			if ref.phase=="Break":
 				var tip: String = "Skip break  ·  "+app.menu.key_name(app.prefs.keys.skip)
 				if app.online: tip = "Waiting for opponent" if app.online.skip_requested else "Vote to skip  ·  "+app.menu.key_name(app.prefs.keys.skip)
@@ -156,7 +190,7 @@ func draw_blade_contact(drills,length: float,top: float) -> void:
 func draw_info(a,w,drills,mode: int) -> void:
 	panel(48,689,454,345)
 	var distance: float = a.center.distance_to(drills.target.center.slide(Vector3.UP) if mode<=1 else app.world.b.center)
-	var phase: String = "Flèche" if a.phase in ["cross","run","brake"] else a.phase.capitalize()
+	var phase: String = "Flèche" if a.phase in ["cross","run","sprint","brake","settle"] else a.phase.capitalize()
 	var lines := [
 		"POINT CONTROL     /     240 Hz",
 		"Distance   %.2f m     Arm   %.0f%%"%[distance,w.extension*100],

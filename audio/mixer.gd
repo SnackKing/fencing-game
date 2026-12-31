@@ -79,9 +79,8 @@ func network_events(world,events: int) -> void:
 		if events&(4<<i):
 			play("tip",body.w.tip(),-7)
 			play("box",Vector3(2.8,1.4,0),-9)
-		if events&(16<<i): play("lunge",body.center,-9)
-	if events&192:
-		play("guard" if events&128 else "steel",world.a.w.guard.lerp(world.b.w.guard,.5),-11)
+		if events&(16<<i): play("cross" if events&(64<<i) else "lunge",body.center,-9)
+	play_impact(Contact.decode(events>>8,world.a.w.guard.lerp(world.b.w.guard,.5)))
 
 func shutdown() -> void:
 	if voice: DisplayServer.tts_stop()

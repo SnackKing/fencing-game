@@ -61,9 +61,16 @@ func run(test: Callable) -> void:
 		c.fleche = false
 		if i>=40 and i<98: min_speed = minf(min_speed,w.a.velocity.dot(w.a.forward))
 		if i==95: test.call(initial.z-w.a.center.z>1.2,"flèche gains over 1.2 m by 400 ms")
-		if i==156: test.call(w.a.phase=="ready","flèche reaches braking plant by 650 ms")
+		if i==156: test.call(w.a.phase=="sprint","flèche continues past 650 ms")
 	test.call(min_speed>3.1,"no pause between flèche footfalls")
-	test.call(w.a.phase=="ready" and w.a.center.z<0.8,"cross and run out")
+	test.call(w.a.phase=="sprint" and w.a.center.z< -0.5,"continuous running")
+	c.step_press = -1
+	var brake_ticks := 0
+	while w.a.phase!="ready" and brake_ticks<300:
+		w.a.step(c,World.DT)
+		c.step_press = 0
+		brake_ticks += 1
+	test.call(brake_ticks>=150 and brake_ticks<245,"voluntary stop has a committed recovery")
 	var first := w.a.center
 	c.move.y = 1
 	c.bounce = true

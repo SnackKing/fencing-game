@@ -55,7 +55,21 @@ func exercise() -> void:
 	var decoded: Dictionary = bytes_to_var(var_to_bytes(frozen))
 	check(decoded.bodies[1].points==w.b.w.points,"snapshot roundtrip")
 	var game := Main.new()
+	game.prefs.file = "user://test-int-%d.cfg"%Time.get_ticks_usec()
 	root.add_child(game)
+	check(game.menu.page=="Welcome","fresh launch asks for profile")
+	game.menu.welcome.field.text = "  Zoë D’Arcy  "
+	game.menu.welcome.preview_buttons.hand[1].pressed.emit()
+	game.menu.welcome.preview_buttons.grip[1].pressed.emit()
+	check(game.world.b.hand<0 and game.world.b.w.french,"left French preview")
+	game.menu.welcome.submit(game.menu)
+	var saved_profile = game.prefs.get_script().new()
+	saved_profile.file = game.prefs.file
+	saved_profile.read()
+	check(game.menu.page=="Path" and saved_profile.player_name=="Zoë D’Arcy" and saved_profile.introduced and saved_profile.data.hand==1,"saved profile and first course selection")
+	game.prefs.data.hand = 0
+	game.prefs.data.grip = 0
+	game.home()
 	check(game.menu.page=="Home","menu")
 	# A circular rim projects to an ellipse in the first-person camera.
 	# Measure the model itself in the blade frame.
@@ -90,6 +104,8 @@ func exercise() -> void:
 	game.resume()
 	game.restart()
 	check(game.world.tick==0,"reset")
+	# Move the pad outside the running lane. A pad hit correctly brakes the run.
+	game.world.drills.target.center.x += 2.
 	# Exercise a short key tap inside a held advance through the real input loop.
 	game.human.keys = Human.new().keys
 	game._input(Controls.key(KEY_W))
@@ -100,8 +116,22 @@ func exercise() -> void:
 	check(game.world.a.phase=="cross","G during advance reaches flèche crossover")
 	game._input(Controls.key(KEY_W,false))
 	for i in 200: game._physics_process(World.DT)
+	check(game.world.a.phase=="sprint","flèche runs until stopped")
+	game._input(Controls.key(KEY_S))
+	game._input(Controls.key(KEY_S,false))
+	for i in 260: game._physics_process(World.DT)
 	check(game.world.a.phase=="ready" and game.world.a.center.z< -1.1,"flèche run and brake")
+	game.start(-1,0,0.,null,true)
+	check(game.arena.gym.visible and game.ref.rules.goal==5,"short practice in the gym")
+	game.ref.rules.score = [4,4]
+	game.ref.rules.award(true,true)
+	check(game.ref.rules.winner==-1 and game.ref.rules.score==[4,4],"short bout requires a single")
+	game.ref.rules.award(true,false)
+	check(game.ref.rules.winner==0,"first to five")
+	game.restart()
+	check(game.ref.rules.goal==5,"coach rematch keeps the format")
 	game.start(-1,0)
+	check(game.ref.rules.goal==15,"standard fencing still goes to 15")
 	check(game.arena.stadium.visible and not game.arena.gym.visible
 			and not game.opponent.jacket.material_override.get_shader_parameter("coach"),"bout restores stadium and whites")
 	for i in 820: game._physics_process(World.DT)
@@ -142,13 +172,65 @@ func exercise() -> void:
 	game.restart()
 	check(game.ref.rules.score==[0,0],"rematch")
 	check_replays(game)
+	check_polish(game)
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
 	check_masks(game,false,false,"home clears the last touch")
 	print(checks," integration assertions, ",errors," failures")
+	DirAccess.remove_absolute(game.prefs.file)
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_polish(game: Main) -> void:
+	var prefs := game.prefs
+	game.home()
+	game.menu.settings("Home")
+	game.menu.show_page("Controls")
+	prefs.keys = Human.new().keys
+	game.menu.listen("forward",game.menu.column.find_children("*","Button",true,false)[0])
+	game.menu.capture(Controls.key(KEY_S))
+	check(game.menu.page=="Swap" and prefs.keys.forward==KEY_W,"key conflict is reversible")
+	game.menu.confirm_swap()
+	check(prefs.keys.forward==KEY_S and prefs.keys.back==KEY_W,"confirmed swap keeps both bindings")
+	game.menu.restore_controls()
+	check(prefs.keys.forward==KEY_W and prefs.keys.back==KEY_S,"restore factory controls")
+	for hard in [true,false]:
+		prefs.data.hand = int(hard)
+		prefs.data.grip = int(hard)
+		prefs.keys.forward = KEY_UP
+		game.start_tutorial(hard,2)
+		game.open_lesson(3)
+		game.home()
+		var profile := Prefs.new()
+		profile.file = prefs.file
+		profile.read()
+		var course := int(hard)
+		check(profile.introduced and profile.player_name=="Zoë D’Arcy" and profile.data.hand==course and profile.keys.forward==KEY_UP,"reload local name, hand, grip and control")
+		check(profile.current_course==course and profile.cursor[course]==3 and profile.skipped[course].has(2) and profile.passed==prefs.passed,"reload lesson cursor, skips and passes")
+		game.resume_course(hard)
+		check(game.tutorial.index==3 and game.world.tick==0 and game.world.a.w.french==hard,"resume either course in a clean stance")
+	game.prefs.data.replays = 1
+	game.start(-1,0,1.,null,true)
+	game.record.recording = false
+	game.bot = AI.new(0,1,false)
+	game.ref.rules.score = [0,4]
+	game.ref.enter("Fence",.5,"Allez !")
+	game.last_call = game.ref.sequence
+	game.human.c.aim = Vector2(.75,.9)
+	for tick in 4300:
+		game._physics_process(World.DT)
+		if game.ref.phase=="Finished": break
+	check(game.ref.phase=="Finished" and game.ref.singles==[0,1] and game.ref.targets[1]>=0 and not game.overlay.visible,"deciding target, awarded singles and clean result screen")
+	game.watch_final()
+	check(game.review.playing and game.final_review and game.active,"watch the final touch from the results screen")
+	game._input(Controls.key(KEY_ENTER))
+	check(game.menu.page=="Results" and not game.active and game.ref.rules.score==[0,5] and not game.overlay.visible,"skip back to unchanged results")
+	game.watch_final()
+	for i in 1200: game._physics_process(World.DT)
+	check(game.menu.page=="Results" and not game.active and game.ref.rules.score==[0,5] and not game.overlay.visible,"repeat final replay and return automatically")
+	game.restart()
+	check(game.ref.rules.goal==5 and game.ref.singles==[0,0] and game.review.last_tick<0,"rematch clears last touch and statistics")
 
 func check_partner_switch(game: Main) -> void:
 	var saved := game.prefs.keys
@@ -436,9 +518,12 @@ func check_tutorial(game: Main) -> void:
 	game.start_tutorial(false,game.Tutorial.BASIC.size()-1)
 	game._input(Controls.mouse(MOUSE_BUTTON_LEFT))
 	for i in 95: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_D))
 	game._input(Controls.key(KEY_G))
 	game._input(Controls.key(KEY_G,false))
-	for i in 580: game._physics_process(World.DT)
+	for i in 800:
+		if i==154: game._input(Controls.key(KEY_D,false))
+		game._physics_process(World.DT)
 	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.has(game.tutorial.index),
 			"passing the last drill automatically opens the course review")
 	prefs.keys.forward = KEY_RIGHT

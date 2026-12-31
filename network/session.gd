@@ -33,6 +33,8 @@ var port := Invite.PORT
 var token := 0
 var gear := [255,255]
 var ready := 0
+var rematch := 0
+var opponent_left := false
 var roster := 0
 var revision := 0
 var world: Wire.World
@@ -152,6 +154,9 @@ func quality_text() -> String:
 	var value := "%d ms"%ping_ms if ping_ms>=0 else "Measuring…"
 	return path_name()+"   ·   "+value
 
+func lobby_quality() -> String:
+	return quality_text()+("   ·   High latency may delay touches." if ping_ms>=100 else "")
+
 func quality_color() -> Color:
 	if ping_ms<0: return Color("adbed1")
 	if ping_ms>=100: return Color("ff9588")
@@ -206,6 +211,15 @@ func toggle_ready() -> void:
 	if state=="Lobby" and gear[1]!=255:
 		peer.send(0,Wire.vote(roster,not (ready&(1<<seat))),Wire.RELIABLE)
 		socket.flush()
+
+func toggle_rematch() -> void:
+	if state!="Finished" or opponent_left or not peer: return
+	peer.send(0,PackedByteArray([Wire.REMATCH,int(not (rematch&(1<<seat)))]),Wire.RELIABLE)
+
+func ended() -> void:
+	if not opponent_left:
+		opponent_left = true
+		revision += 1
 
 func skip_break() -> void:
 	if state=="Playing" and ref.phase=="Break":
@@ -267,6 +281,7 @@ func receive(data: PackedByteArray) -> void:
 			last_ping = Time.get_ticks_msec()
 		Wire.ERROR:
 			if state!="Finished": fail(data.slice(1,161).get_string_from_utf8())
+			else: ended()
 		Wire.LOBBY:
 			if state not in ["Connecting","Lobby"] or data.size()!=14+2*Wire.Kit.BYTES or data[1]!=seat: return
 			if data[2]>3 or (data[3]>3 and data[3]!=255): return
@@ -295,8 +310,19 @@ func receive(data: PackedByteArray) -> void:
 				code = Invite.encode(address,port,token)
 			state = "Lobby"
 			revision += 1
+		Wire.REMATCH:
+			if state!="Finished" or data.size()!=2 or data[1]>3: return
+			rematch = data[1]
+			revision += 1
 		Wire.START:
-			if state!="Lobby" or ready!=3 or gear[1]==255: return
+			if state not in ["Lobby","Finished"] or ready!=3 or gear[1]==255: return
+			if state=="Finished" and rematch!=3: return
+			# Keep the frame watermark across bouts to discard late poses.
+			rematch = 0
+			events = 0
+			recent.clear()
+			prediction = preload("res://network/prediction.gd").new()
+			skip_requested = false
 			world = Wire.make_world(gear[0],gear[1])
 			prediction.setup(world,seat)
 			ref = Wire.Referee.new()
@@ -327,6 +353,7 @@ func receive(data: PackedByteArray) -> void:
 				prediction.advance_to(host_time)
 			else: prediction.clear()
 			events |= data[29]
+			if data[28]>>2: events = (events&255)|((data[28]>>2)<<8)
 			deadline = Time.get_ticks_msec()+6000
 			if ref.phase!="Break": skip_requested = false
 			if ref.phase=="Finished":
@@ -359,7 +386,9 @@ func tick() -> void:
 				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token,local_outfit),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
-				if state=="Finished": return
+				if state=="Finished":
+					ended()
+					return
 				if state=="Connecting" and internet and internet.local_path:
 					retry_online()
 					return

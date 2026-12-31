@@ -67,6 +67,39 @@ func codec() -> void:
 			and b.a.balance.hand_basis.determinant()<0 and b.b.balance.hand_basis.determinant()>0
 			and a.b.w.tip().distance_to(b.b.w.tip())<.0005,"both reflected hands, tip and referee survive replication")
 	check(not Wire.apply(frame.slice(0,-1),b,copy),"reject truncated pose")
+	for seat in 2:
+		var live := Wire.make_world(1,2)
+		var restored := Wire.make_world(1,2)
+		var actor := live.a if seat==0 else live.b
+		var other := restored.a if seat==0 else restored.b
+		var run := Command.new()
+		for tick_no in 114:
+			run.fleche = tick_no==0
+			run.step_press = -1 if tick_no==113 else 0
+			actor.step(run,Wire.World.DT)
+		var packet := Wire.frame(live,ref,114,0,seat)
+		check(Wire.apply(packet,restored,copy,seat) and other.phase=="sprint" and other.stop_requested and other.lead==actor.lead,"replicate a pending brake on either seat")
+		for i in 220:
+			actor.step(Command.new(),Wire.World.DT)
+			other.step(Command.new(),Wire.World.DT)
+		check(actor.phase=="ready" and other.phase=="ready" and actor.center.distance_to(other.center)<.001,"restored sprint stops with the same plant")
+	var listener := Session.new()
+	listener.state = "Playing"
+	listener.ref = Wire.Referee.new()
+	listener.world = b
+	listener.prediction.setup(b,0)
+	ref.enter("Guard",1.,"")
+	for key in Room.Contact.TYPES:
+		var cue := Room.Contact.Impact.new()
+		cue.key = key
+		cue.db = -13.
+		frame = Wire.frame(a,ref,listener.frame+1,4|(Room.Contact.encode(cue)<<8))
+		listener.receive(frame)
+		var heard := Room.Contact.decode(listener.events>>8,Vector3.ZERO)
+		check(heard and heard.key==key and heard.pitch>.7 and heard.pitch<1.2 and absf(heard.db-cue.db)<=1. and listener.events&4 and listener.ref.rules.lights==[false,false],"confirmed sound and lights independent for "+key)
+		listener.events = 0
+		listener.receive(frame)
+		check(listener.events==0,"duplicate frame cannot repeat "+key)
 
 func launch(server: bool) -> bool:
 	host = Session.new()
@@ -160,6 +193,17 @@ func play(server: bool) -> void:
 		room.ref.enter("Final salute",.01,"Salut")
 		check(until(func(): return host.state=="Finished" and guest.state=="Finished")
 				and host.ref.rules.winner==1 and guest.ref.rules.score==[12,15],"final result reaches both peers")
+		var previous := Wire.frame(room.world,room.ref,room.clock,0)
+		host.toggle_rematch()
+		check(until(func(): return guest.rematch==1 and host.rematch==1) and room.ref.phase=="Finished","one vote leaves the result intact")
+		host.toggle_rematch()
+		check(until(func(): return guest.rematch==0),"withdraw rematch before the second vote")
+		guest.toggle_rematch()
+		host.toggle_rematch()
+		check(until(func(): return guest.state=="Playing" and host.state=="Playing" and room.loaded==3),"same two clients load the rematch")
+		guest.receive(previous)
+		check(guest.state=="Playing" and guest.ref.rules.score==[0,0] and host.rematch==0,"stale final frame cannot finish a new game")
+		check(until(func(): return host.ref.phase=="Fence" and guest.ref.phase=="Fence",1300),"rematch reaches Allez")
 		guest.close()
 		host.close()
 		check(until(func(): return not room.world and room.players==[null,null]),"both clients can leave together")

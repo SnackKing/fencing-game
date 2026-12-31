@@ -7,8 +7,8 @@ const World = preload("res://simulation/world.gd")
 const Referee = preload("res://referee/director.gd")
 const Resume = preload("res://network/resume_state.gd")
 const Kit = preload("res://core/kit.gd")
-const VERSION := 4
-enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL }
+const VERSION := 5
+enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL, REMATCH }
 const PHASES := ["Salute","Guard","Ready","Fence","Halt","Decision","Walk","Break","Final salute","Finished"]
 const JOINTS := ["hip","chest","head","shoulder","elbow","hand","mask","free","off","off_elbow",
 		"fingers","fhip","fknee","fankle","ftoe","bhip","bknee","bankle","btoe"]
@@ -174,7 +174,7 @@ static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack :
 	buf.put_32(roundi(ref.wait*1000.))
 	buf.put_u32(r.remaining)
 	for n in [r.period,r.score[0],r.score[1],r.winner+1,r.priority+1,r.passive,
-			int(r.lights[0])+2*int(r.lights[1]),sounds]:
+			int(r.lights[0])+2*int(r.lights[1])+((sounds>>8)&63)*4,sounds&255]:
 		buf.put_u8(n)
 	for label in [ref.subtitle,ref.reason]:
 		var bytes: PackedByteArray = label.to_utf8_buffer().slice(0,128)
@@ -182,6 +182,8 @@ static func frame(w: World,ref: Referee,serial: int,sounds: int,seat := -1,ack :
 		buf.put_data(bytes)
 	put_body(buf,w.a)
 	put_body(buf,w.b)
+	if ref.phase=="Finished":
+		for value in [ref.singles[0],ref.singles[1],ref.doubles,ref.targets[0]+1,ref.targets[1]+1]: buf.put_u8(value)
 	if seat>=0 and ref.phase=="Fence":
 		var base: int = timeline.through if timeline else serial
 		buf.put_u32(base)
@@ -208,7 +210,9 @@ static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1,state :
 	var resume: bool = seat>=0 and PHASES[data[13]]=="Fence"
 	var offset := 32+first+other+2*BODY_BYTES
 	if other>128 or offset>data.size(): return false
-	if not resume and data.size()!=offset: return false
+	if PHASES[data[13]]=="Finished":
+		if data.size()!=offset+5 or data[-1]>World.Athlete.TARGET_NAMES.size() or data[-2]>World.Athlete.TARGET_NAMES.size(): return false
+	elif not resume and data.size()!=offset: return false
 	var checkpoint := data.size()-2*Resume.BYTES
 	if resume:
 		var size := checkpoint-offset-8
@@ -251,6 +255,10 @@ static func apply(data: PackedByteArray,w: World,ref: Referee,seat := -1,state :
 	ref.reason = buf.get_utf8_string(buf.get_u8())
 	get_body(buf,w.a)
 	get_body(buf,w.b)
+	if ref.phase=="Finished":
+		ref.singles = [buf.get_u8(),buf.get_u8()]
+		ref.doubles = buf.get_u8()
+		ref.targets = [buf.get_u8()-1,buf.get_u8()-1]
 	if resume:
 		buf.seek(checkpoint)
 		Resume.read(buf,w.a)

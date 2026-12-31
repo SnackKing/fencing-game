@@ -20,6 +20,7 @@ var arena := preload("res://rendering/arena.gd").new()
 var sound := preload("res://audio/mixer.gd").new()
 var overlay := preload("res://ui/overlay.gd").new()
 var camera := Camera3D.new()
+var final_review := false
 var review := preload("res://replay/touch_replay.gd").new()
 var review_ui := preload("res://ui/replay_view.gd").new()
 var live_camera := Transform3D.IDENTITY
@@ -81,6 +82,7 @@ func _ready() -> void:
 	add_child(menu)
 	configure()
 	home()
+	if not prefs.introduced: menu.show_page("Welcome")
 
 func configure() -> void:
 	var p := prefs.data
@@ -102,7 +104,14 @@ func configure() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if quality else Viewport.MSAA_DISABLED
 	if not headless:
 		var requested: Vector2i = [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)][p.resolution]
-		if get_window().size!=requested: get_window().size = requested
+		var window := get_window()
+		var display := Window.MODE_FULLSCREEN if p.display==2 else Window.MODE_WINDOWED
+		if window.mode!=display: window.mode = display
+		if p.display!=2: window.borderless = p.display==1
+		if p.display!=2 and window.size!=requested: window.size = requested
+	if menu and tutorial:
+		overlay.coach_keys = overlay.TutorialView.bindings(menu,prefs.keys)
+		if tutorial.parry or tutorial.title in ["Flick","Forearm rotation"]: human.auto_center = false
 	if not p.replays: finish_review()
 	if not showcase and not review.playing: camera.fov = p.fov
 
@@ -124,6 +133,10 @@ func home() -> void:
 	opponent.visible = true
 	target.visible = false
 	ref = null
+	preview_fencer()
+	menu.show_page("Home")
+
+func preview_fencer() -> void:
 	world = World.new(-1,1.,false,1. if prefs.data.hand==0 else -1.,prefs.data.grip==1)
 	arena.set_training(false)
 	opponent.set_coach(false)
@@ -137,7 +150,6 @@ func home() -> void:
 	camera.position = world.b.center+Vector3(1.17,1.25,2.68)
 	camera.fov = 43
 	camera.look_at(world.b.center+Vector3(-0.68,0.90,0))
-	menu.show_page("Home")
 
 func multiplayer_menu(message := "") -> void:
 	home()
@@ -208,9 +220,10 @@ func network_tick() -> void:
 		if active: sound.network_events(world,online.events)
 		online.events = 0
 
-func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -> void:
+func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null,short_bout := false) -> void:
 	tutorial = lesson
 	finish_review()
+	review.reset()
 	set_score_lights(false,false)
 	sound.contact.reset()
 	level = rating
@@ -220,17 +233,18 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	rng.seed = seed_value
 	var enemy_grip := rng.randf()>0.5
 	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
-	if mode>=0:
+	if mode>=0 or short_bout:
 		enemy_hand = 1. if prefs.data.coach_hand==0 else -1.
 		if practice_hand!=0.: enemy_hand = practice_hand
 		if mode!=World.Drills.SPARRING: enemy_grip = false
 	world = World.new(mode,1.0 if prefs.data.hand==0 else -1.0,prefs.data.grip==1,enemy_hand,enemy_grip)
 	bot = AI.new(level,seed_value+7,enemy_grip)
-	arena.set_training(mode>=0)
-	opponent.set_coach(mode>=0)
+	arena.set_training(mode>=0 or short_bout)
+	opponent.set_coach(mode>=0 or short_bout)
 	player.dress(supporter.equipped)
 	opponent.dress(supporter.Kit.EMPTY)
 	ref = Referee.new(seed_value) if mode<0 else null
+	if short_bout: ref.rules.goal = 5
 	record = Record.new()
 	human = Human.new()
 	showcase = false
@@ -248,13 +262,31 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null) -
 	aim_pitch = -0.32
 	resume()
 
+func resume_course(hard: bool) -> void:
+	var size := Tutorial.ADVANCED.size() if hard else Tutorial.BASIC.size()
+	var i := int(hard)
+	if prefs.cursor[i]>=size:
+		start_tutorial(hard,size-1)
+		open_lesson(size)
+	else: start_tutorial(hard,prefs.cursor[i])
+
 func start_tutorial(advanced: bool,index := 0,passed := {},coach := 0.) -> void:
-	var lesson := Tutorial.new(advanced,index,passed)
+	var i := int(advanced)
+	prefs.current_course = i
+	if not passed.is_empty(): prefs.passed[i] = passed
+	prefs.cursor[i] = index
+	prefs.save()
+	var lesson := Tutorial.new(advanced,index,prefs.passed[i])
 	start(lesson.mode,0,coach,lesson)
 
 func open_lesson(index: int) -> void:
 	if index<0: return
+	var course := int(tutorial.advanced)
+	if index>tutorial.index and not tutorial.passed.has(tutorial.index):
+		prefs.skipped[course][tutorial.index] = true
 	if index>=tutorial.lessons.size():
+		prefs.cursor[course] = tutorial.lessons.size()
+		prefs.save()
 		active = false
 		human.clear_keys()
 		overlay.hide()
@@ -264,7 +296,7 @@ func open_lesson(index: int) -> void:
 
 func restart() -> void:
 	if tutorial: open_lesson(tutorial.index)
-	else: start(mode,level,world.b.hand)
+	else: start(mode,level,world.b.hand,null,ref!=null and ref.rules.goal==5)
 
 func switch_opponent_hand() -> void:
 	if mode<2 or showcase: return
@@ -304,6 +336,9 @@ func resume() -> void:
 		review_ui.present(review,camera,ref.rules.score,menu.key_name(prefs.keys.skip))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if review.playing else Input.MOUSE_MODE_CAPTURED
 func pause() -> void:
+	if final_review:
+		finish_review()
+		return
 	active = false
 	review_ui.hide()
 	if tutorial: overlay.hide()
@@ -329,11 +364,14 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel"):
-		if active: pause()
+		if final_review: finish_review()
+		elif active: pause()
 		elif menu.page=="Pause": resume()
+		elif menu.page in ["Profile","Welcome"]: menu.welcome.cancel(menu)
 		elif menu.page=="Customize": menu.custom.cancel()
 		elif menu.page in ["Lobby","Join"]: multiplayer_menu()
 		elif menu.page=="Lessons": menu.show_page("Pause")
+		elif menu.page in ["Swap","Defaults"]: menu.show_page("Controls")
 		elif menu.page in ["Settings","Controls"]: menu.done()
 		elif menu.page!="Home": home()
 		get_viewport().set_input_as_handled()
@@ -368,6 +406,11 @@ func _input(e: InputEvent) -> void:
 		elif action=="switch_hand": switch_opponent_hand()
 		elif action=="diagnostics": overlay.diagnostics = not overlay.diagnostics
 
+func watch_final() -> void:
+	if online or not ref or ref.phase!="Finished" or review.last_tick<0: return
+	begin_review()
+	final_review = review.playing
+
 func begin_review() -> void:
 	if not prefs.data.replays or not review.begin(world,ref.rules.lights,ref.rules.score): return
 	live_camera = camera.transform
@@ -379,7 +422,10 @@ func begin_review() -> void:
 
 func finish_review() -> void:
 	var was_playing := review.playing
-	review.reset()
+	var return_to_score := final_review and active
+	final_review = false
+	if was_playing and ref and ref.rules.winner>=0 and prefs.data.replays: review.playing = false
+	else: review.reset()
 	if not was_playing: return
 	review_ui.hide()
 	player.set_first_person(true)
@@ -387,7 +433,13 @@ func finish_review() -> void:
 	camera.transform = live_camera
 	camera.fov = prefs.data.fov
 	human.begin_exchange()
-	if active:
+	if return_to_score:
+		player.update(world.a)
+		opponent.update(world.b)
+		active = false
+		overlay.hide()
+		menu.show_page("Results")
+	elif active:
 		overlay.show()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -404,7 +456,7 @@ func _physics_process(dt: float) -> void:
 		world.b.step(showcase_pose,dt)
 		return
 	if not active: return
-	if mode==World.Drills.SPARRING and world.drills.halt_reason:
+	if mode>=0 and world.drills.halt_reason and not tutorial:
 		world.drills.halt_time += dt
 		if world.drills.halt_time>=World.Drills.BREAK_TIME:
 			reset_partner(world.b.hand)
@@ -441,12 +493,23 @@ func _physics_process(dt: float) -> void:
 			if ref.phase=="Finished":
 				active = false
 				record.finish(world,ref)
+				overlay.hide()
+				if ref.rules.goal==15:
+					prefs.bout_count += 1
+					prefs.save()
 				menu.show_page("Results")
 	else:
 		d = tutorial.partner(world) if tutorial else world.drills.step(dt)
 		if mode==World.Drills.SPARRING: d = bot.sample(world.tick,world.b,world.a,0,180)
 		world.step(c,d)
-		if tutorial: tutorial.coach(world,human)
+		if tutorial:
+			if world.drills.halt_reason: tutorial.failure = "Too close. Leave space to pass the coach."
+			else: tutorial.coach(world,human)
+			if tutorial.done:
+				var i := int(tutorial.advanced)
+				prefs.skipped[i].erase(tutorial.index)
+				prefs.cursor[i] = tutorial.index+1
+				prefs.save()
 		if world.hits[0]>=0 or world.hits[1]>=0: practice_lights = [world.hits[0]>=0,world.hits[1]>=0]
 	c.initiated = false
 	c.lunge = false

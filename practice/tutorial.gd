@@ -6,7 +6,7 @@ const Command = preload("res://controllers/command.gd")
 const Parry = preload("res://practice/parry.gd")
 const BASIC := ["Point control","Reach and recover","Fine extension","Move the guard",
 	"Sweep and center","Forearm rotation","Wrist angle","Distance","Side steps",
-	"Short and quick steps","Bounce","Body movement","Lunge and recover","Flèche"]
+	"Short and quick steps","Bounce","Body movement","Lunge and recover","Flèche","Running finish"]
 const ADVANCED := ["Double advance","Double retreat","Check step","Advance–lunge",
 	"High feint","Disengage","Beat","Flick"] + Parry.NAMES + ["Forte pressure","Parry and riposte"]
 const BLADE := ["Disengage","Beat","Flick","Forte pressure"]
@@ -42,14 +42,17 @@ var depth := 0.
 var reply_aim := Vector2.ZERO
 var feedback := ""
 var increment := 0
+var pressed_stop := false
 var pressed_center := false
 var point_error := Vector2.ZERO
 var hand_error := Vector2.ZERO
 const POINT_WINDOW := .105 # m at the command plane
 const HAND_WINDOW := .072 # m from the preparatory guard
+const BLADE_SETTLE := .30
 const SETTLE := .38 # s
 var point_set := false
 var hand_set := false
+var contact_note := ""
 var flick_aim := Vector2.ZERO
 
 func _init(hard: bool,lesson := 0,marks := {}) -> void:
@@ -66,7 +69,7 @@ func _init(hard: bool,lesson := 0,marks := {}) -> void:
 func setup(w: World,h: Human) -> void:
 	hand = w.a.hand
 	h.weapon_hand = hand
-	var spacing := 4.0
+	var spacing := 7.0 if title=="Flèche" else 4.0
 	if mode==0 and w.a.w.french: w.drills.target.center.z -= .05
 	if title in Parry.NAMES or title=="Parry and riposte":
 		var number := 4 if title=="Parry and riposte" else Parry.NAMES.find(title)+1
@@ -95,7 +98,7 @@ func setup(w: World,h: Human) -> void:
 			flick_aim = Vector2((-.085 if mixed else -.23)*hand,1.70)
 		var difference := spacing-(w.b.center-w.a.center).dot(w.a.forward)
 		var shift := -w.b.forward*difference
-		if parry: shift.x = -w.b.center.x
+		if parry or title=="Running finish": shift.x = -w.b.center.x
 		w.b.center += shift
 		w.b.front += shift
 		w.b.rear += shift
@@ -110,9 +113,13 @@ func partner(w: World) -> Command:
 	w.drills.time += World.DT
 	var d := Command.new()
 	d.tick = w.tick
+	if title=="Running finish" and w.a.sprinting and w.b.center.z> -4.4:
+		d.move.y = -1.
+		d.length = .32
 	return d
 
 func input(action: String) -> void:
+	if action=="back": pressed_stop = true
 	if action=="center_hand": pressed_center = true
 	if action=="more": increment = 1
 	if action=="less": increment = -1
@@ -290,11 +297,33 @@ func coach(w: World,h: Human) -> void:
 				hint = "Push back from the front leg and settle into guard."
 				if a.phase=="ready" and absf(advance)<.06: complete("Lunge and recovery complete.")
 		"Flèche":
+			if w.hits[0]>=0 and (step_seen or a.sprinting):
+				complete("You scored during the flèche.")
+				return
 			task = "Extend with {extend}, then tap {fleche}."
-			hint = "Send the point first and let the rear leg run through."
-			if a.phase=="cross" and a.elapsed<.03 and blade.extension>.65: step_seen = true
-			if a.phase=="run" and step_seen and advance>.5: complete("The rear foot passed the front foot with arm extended.")
-			elif a.phase=="brake": failure = "Extend the arm before the crossing step."
+			hint = "Keep running past the first two steps. Tap {back} to brake."
+			if a.phase=="cross" and blade.extension>.65: step_seen = true
+			if a.sprinting and advance>1.35:
+				stage = 1
+				task = "Tap {back} to stop."
+				hint = "Release the key. Let your feet return to guard."
+			if a.phase in ["brake","settle"]:
+				task = "Regain your balance."
+				hint = "You can still defend with your blade while braking."
+				if not step_seen: failure = "Extend before the crossing step."
+				elif stage!=1 or not pressed_stop: failure = "Run through the crossover, then tap {back}."
+			if stage==1 and a.phase=="ready" and pressed_stop and step_seen:
+				complete("You carried the attack through and recovered on balance.")
+		"Running finish":
+			task = "Chase the retreating coach with {fleche}."
+			hint = "Aim at the jacket and extend, or use {left} / {right} to pass in a clear lane."
+			if a.sprinting: step_seen = true
+			if step_seen and w.hits[0]>=0: complete("Your point landed during the attack.")
+			elif step_seen and w.hits[1]>=0: failure = "The coach scored first. Close the line as you attack."
+			elif a.center.z<w.b.center.z-.28 and step_seen and absf(a.center.x-w.b.center.x)>.34:
+				complete("You passed the coach with room to spare.")
+			elif step_seen and (not a.sprinting or absf(a.center.x)>.76):
+				failure = "Keep running. Aim for the jacket or choose a clear passing lane."
 		"High feint":
 			# A threat is a short extension at the mask. Change lines without
 			# drawing back, then score with the normal switch on the torso.
@@ -306,7 +335,7 @@ func coach(w: World,h: Human) -> void:
 				failure = "Leave your feet still. Use only the point and arm."
 			elif stage==0:
 				task = "1 / Fake a touch to the mask."
-				hint = "Keep the point high. Use {more} 2 or 3 times and stop in the green band."
+				hint = "Draw a high parry. Use {more} 2 or 3 times and stop in the green band."
 				var high := blade.tip().y>1.46 and absf(blade.tip().x)<.16
 				if not high: hint = "Aim at the circle on the mask before extending."
 				elif blade.extension>.80: hint = "Too far. Tap {less} to bring your arm back into the green band."
@@ -316,7 +345,7 @@ func coach(w: World,h: Human) -> void:
 				hold = 0.
 			elif stage==1:
 				task = "2 / Drop your point to the jacket."
-				hint = "Move the mouse down to the chest circle. Keep the arm out."
+				hint = "A high threat can draw a parry. Keep your arm out and aim below it."
 				if guide("JACKET",Vector2(0,1.18)-c.aim,.135): next_stage()
 			else:
 				task = "3 / Finish the touch on the jacket."
@@ -387,7 +416,7 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 		if stage==0:
 			task = "Lower the point to blade height."
 			hint = "Bring your strong half into line with their weak half."
-			if steady(guide("AIM",Vector2(0,1.258)-c.aim,.013),.45): next_stage()
+			if steady(guide("AIM",Vector2(0,1.258)-c.aim,.020),BLADE_SETTLE): next_stage()
 		else:
 			task = "Press slowly to the "+inside+" and hold."
 			hint = "Keep contact on the half nearest your guard."
@@ -402,7 +431,7 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 		if stage==0:
 			task = "Lower the point to blade height."
 			hint = feedback if feedback else "Use the mouse alone. Settle the dot in the ring."
-			if steady(guide("AIM",Vector2(0,1.258)-c.aim,.012),.78):
+			if steady(guide("AIM",Vector2(0,1.258)-c.aim,.020),BLADE_SETTLE):
 				initial_tip = b.tip()
 				next_stage()
 		else:
@@ -467,7 +496,7 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 			if strike:
 				peak = maxf(peak,a.tip().distance_to(a.old[-1])/World.DT)
 				if w.collision.guard_hit or w.collision.normal_force>0.:
-					feedback = "You caught steel. Start high and stop over the arm."
+					feedback = "Hit the bell. Start above the guard." if w.collision.guard_hit else "Blade contact. Raise your point above the steel."
 					next_stage()
 				elif w.hits[0]>=0:
 					var normal := a.load_contact.normal
@@ -477,7 +506,7 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 					if a.load_contact.part==10 and -a.free_tangent.dot(normal)>.15 and curl>.18 and peak>2.:
 						complete("Bent tip scored on the forearm beyond the bell.")
 					else:
-						feedback = "Aim over the forearm and stop sharply to bend the tip."
+						feedback = "You hit a different target. Aim for the sleeve behind the bell." if a.load_contact.part!=10 else "You reached the sleeve. Stop the snap faster to bend the tip."
 						next_stage()
 				elif elapsed>.36:
 					if absf(c.aim.x-high.x)>.02:
@@ -488,7 +517,8 @@ func blade_work(w: World,h: Human,advance: float,inside: String) -> void:
 					else: feedback = "Snap faster and stop over the forearm."
 					next_stage()
 			if stage==5: rate = 1.
-		if stage>2 and absf(advance-.5*h.stride)>.04: failure = "You moved out of flick distance. Take one short step."
+		if stage>2 and absf(advance-.5*h.stride)>.04:
+			failure = "Too far away. Take one short step first." if advance<.5*h.stride else "Too close. Hold {short} before stepping."
 
 func coach_parry(w: World,h: Human) -> void:
 	var p := parry
@@ -528,10 +558,16 @@ func coach_parry(w: World,h: Human) -> void:
 				w.drills.time = 0.
 		return
 	p.observe(w)
+	var contact := w.drills
+	if contact.blade_distance>=0:
+		contact_note = "First contact   %d cm from guard     /     %d ms total"%[roundi(contact.blade_distance*100),roundi(contact.blade_time*1000)]
 	p.clock += 1
 	if p.clock==p.cue: p.at_cue(c)
 	if w.hits[1]>=0:
-		failure = "Their point got through. Sweep through contact and hold."
+		if not p.met: failure = "No contact. Start the sweep as the arm comes forward."
+		elif contact.blade_distance>.55: failure = "Caught near your tip. Move your guard across the line sooner."
+		elif contact.release_to_hit>.04: failure = "Pressure broke before the hit. Keep your guard across the line."
+		else: failure = "Their point got through. Carry it farther off line."
 	elif title=="Parry and riposte" and p.clock>=405:
 		if p.clock==405:
 			failure = p.correction()
@@ -542,7 +578,7 @@ func coach_parry(w: World,h: Human) -> void:
 		guide("RIPOSTE",Vector2(0,1.30)-c.aim,.08)
 		if w.hits[0]>=0 and a.extension>.56 and not failure:
 			complete("Quarte closed the line and your riposte scored first.")
-		elif p.clock>=540: failure = "Return the point sooner and extend in one motion."
+		elif p.clock>=540 and not failure: failure = "Parry made. Return your point and extend sooner to score."
 	elif w.hits[0]>=0 or w.a.center.distance_to(origin)>.04:
 		failure = "Stay in place. Defend with the blade alone."
 	elif p.clock<p.cue:

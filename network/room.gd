@@ -20,6 +20,7 @@ var outfits := [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 var gear := [255,255]
 var token := 0
 var ready := 0
+var rematch := 0
 var roster := 0
 var loaded := 0
 var skipping := 0
@@ -134,10 +135,15 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		link.start(peer,true,roster,local_test)
 
 func begin() -> void:
+	var sequence := ref.sequence+1 if ref else 0
+	if not ref: clock = 0
+	rematch = 0
+	skipping = 0
+	timeline = preload("res://network/timeline.gd").new()
 	world = Wire.make_world(gear[0],gear[1])
 	ref = Referee.new(randi())
 	loaded = 0
-	clock = 0
+	ref.sequence = sequence
 	sounds = 0
 	contact.reset()
 	serial = [0,0]
@@ -168,6 +174,13 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		else: ready &= ~(1<<i)
 		lobby()
 		if ready==3: begin()
+		return
+	if ref.phase=="Finished":
+		if data[0]!=Wire.REMATCH or data.size()!=2: return
+		if data[1]==1: rematch |= 1<<i
+		else: rematch &= ~(1<<i)
+		for player in players: player.send(0,PackedByteArray([Wire.REMATCH,rematch]),Wire.RELIABLE)
+		if rematch==3: begin()
 		return
 	if data[0]==Wire.LOADED:
 		loaded |= 1<<i
@@ -245,10 +258,12 @@ func simulate() -> void:
 		var body := world.a if i==0 else world.b
 		if body.footfall: sounds |= 1<<i
 		if world.hits[i]>=0: sounds |= 4<<i
-		if body.elapsed==World.DT and body.phase in ["lunge","cross"]: sounds |= 16<<i
+		if body.elapsed==World.DT and body.phase in ["lunge","cross"]:
+			sounds |= 16<<i
+			if body.phase=="cross": sounds |= 64<<i
 	if ref.phase=="Fence":
 		var impact := contact.sample(world.collision,World.DT)
-		if impact: sounds |= 128 if impact.key=="guard" else 64
+		if impact: sounds = (sounds&255)|(Contact.encode(impact)<<8)
 	else: contact.reset()
 	# Phase transitions are reliable. Ordinary snapshots supersede older
 	# ones, including when the network drops a packet.

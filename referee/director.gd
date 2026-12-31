@@ -3,10 +3,14 @@ const World = preload("res://simulation/world.gd")
 const Command = preload("res://controllers/command.gd")
 const Rules = preload("res://rules/bout.gd")
 var rules: Rules
+var singles := [0,0]
+var doubles := 0
+var targets := [-1,-1]
 var phase := "Salute"
 var subtitle := "Salut"
 var wait := 1.1
 var goals := [Vector3.ZERO,Vector3.ZERO]
+var no_score := false
 var reason := ""
 var skip := false
 var sequence := 0
@@ -38,6 +42,8 @@ func positions(world: World,reset: bool,exit_side := -1) -> void:
 
 func halt(world: World,why: String,reset := true,exit_side := -1) -> void:
 	reason = why
+	world.a.stop_attack()
+	world.b.stop_attack()
 	world.a.clear_requests()
 	world.b.clear_requests()
 	positions(world,reset,exit_side)
@@ -79,7 +85,12 @@ func step(world: World,c: Command,d: Command) -> void:
 				var offset := roundi(world.hits[i]*1e6)
 				if offset<rules.remaining: stamps.append([elapsed_us+offset,i])
 		stamps.sort()
-		for stamp in stamps: rules.signal_hit(stamp[1],stamp[0])
+		for stamp in stamps:
+			var index: int = stamp[1]
+			if not rules.lights[index]:
+				rules.signal_hit(index,stamp[0])
+				if rules.lights[index]:
+					targets[index] = (world.a if index==0 else world.b).w.load_contact.part
 		fence_ticks += 1
 		elapsed_us += us
 		if rules.first>=0:
@@ -87,6 +98,10 @@ func step(world: World,c: Command,d: Command) -> void:
 			if elapsed_us-rules.first>=Rules.WINDOW or rules.remaining==0:
 				var previous := rules.score.duplicate()
 				rules.decide()
+				no_score = previous==rules.score
+				if not no_score:
+					if rules.lights[0] and rules.lights[1]: doubles += 1
+					else: singles[0 if rules.lights[0] else 1] += 1
 				halt(world,rules.reason,previous!=rules.score)
 			return
 		var result := rules.advance(us)
@@ -115,6 +130,7 @@ func step(world: World,c: Command,d: Command) -> void:
 		return
 	if phase=="Walk" and world.a.center.distance_to(goals[0])<0.003 and world.b.center.distance_to(goals[1])<0.003 and world.a.phase=="ready" and world.b.phase=="ready":
 		rules.lights = [false,false]
+		targets = [-1,-1]
 		cutoff = [false,false]
 		enter("Guard",1.0,"En garde !")
 	var auto := phase in ["Halt","Decision","Walk","Salute","Final salute"]

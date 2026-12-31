@@ -74,10 +74,12 @@ func draw_tip(side: int) -> void:
 		var strength := 1.-float(age)/TRAIL_TICKS
 		if previous.distance_squared_to(point)>.16:
 			draw_line(previous,point,Color(Color("05111f"),strength*.65),3.+strength*4.,true)
-			draw_line(previous,point,Color(color,strength*.98),1.+strength*3.5,true)
+			if side==0 or age%16<10:
+				draw_line(previous,point,Color(color,strength*.98),1.+strength*3.5,true)
 			previous = point
 	draw_circle(p,9.,Color("061120"),true,-1.,true)
-	draw_circle(p,6.5,color,true,-1.,true)
+	if side==0: draw_circle(p,6.5,color,true,-1.,true)
+	else: draw_colored_polygon(PackedVector2Array([p+Vector2.UP*8,p+Vector2.RIGHT*8,p+Vector2.DOWN*8,p+Vector2.LEFT*8]),color)
 	if landed:
 		draw_arc(p,17.,0.,TAU,56,Color("081220"),6.,true)
 		draw_arc(p,17.,0.,TAU,56,color,3.,true)

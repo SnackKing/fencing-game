@@ -3,6 +3,7 @@ const Registry = preload("res://rules/penalties.gd")
 const WINDOW := 45000
 var cards := Registry.new()
 var sanctions := []
+var goal := 15
 var score := [0,0]
 var lights := [false,false]
 var first := -1
@@ -32,10 +33,10 @@ func annul(side: int) -> void:
 func award(left: bool,right: bool) -> void:
 	if winner>=0: return
 	idle = 0
-	if left and right and (score==[14,14] or priority>=0): return
+	if left and right and (score==[goal-1,goal-1] or priority>=0): return
 	if left: score[0] += 1
 	if right: score[1] += 1
-	if maxi(score[0],score[1])>=15 or (priority>=0 and score[0]!=score[1]):
+	if maxi(score[0],score[1])>=goal or (priority>=0 and score[0]!=score[1]):
 		winner = 0 if score[0]>score[1] else 1
 
 func decide() -> void:
@@ -64,7 +65,7 @@ func advance(us: int) -> String:
 			idle = 0
 			return "Priorité"
 		return "Temps"
-	if idle>=60000000 and score!=[14,14] and priority<0:
+	if idle>=60000000 and score!=[goal-1,goal-1] and priority<0:
 		idle = 0
 		passive += 1
 		sanctions.append([period,remaining,-1,"0.5","P-red" if passive==1 else "P-black"])

@@ -29,6 +29,7 @@ func attack(body,dt: float) -> void:
 	match body.phase:
 		"cross": phase = u
 		"run": phase = 1.+u
+		"sprint": phase = 1.93
 		"brake": phase = 2.+u
 	# Let the hip and foot turn through the crossover. Fade out if a
 	# mechanical stop shortens the attack and forces an early plant.
@@ -69,8 +70,11 @@ func solve(body,dt: float) -> void:
 	# Relax the free hand beside the trailing hip in guard. The elbow
 	# stays behind the torso until the counterarm opens on the drive.
 	var spread: float = lerpf(.105+.019*body.w.extension+.010*breath,.156,drive)
+	var running := float(body.phase=="sprint")
+	var pump := (1. if body.lead else -1.)*cos(PI*body.elapsed/maxf(.001,body.duration))*running
 	var backwards := lerpf(.115+.04*sway,.678,drive)
-	var lift: float = lerpf(-.443+.016*breath-.036*sway,.056+.157*flight,drive)
+	backwards -= running*.19+.13*pump
+	var lift: float = lerpf(-.443+.016*breath-.036*sway,.056+.157*flight,drive)-running*.18-.07*pump
 	# The shoulder opens as the leading arm extends. Throw the relaxed
 	# trailing arm back during a drive and fold it back in on recovery.
 	var turn: float = .038*drive+.016*body.w.extension

@@ -20,6 +20,9 @@ var error := Vector2.ZERO
 var pressure_samples := 0
 var escape_side := 0.
 var escape_until := 0
+var last_margin := 0
+var caution := 0
+var tried_change := false
 
 func _init(rating: int,seed_value: int,french: bool) -> void:
 	level = rating
@@ -31,6 +34,7 @@ func _init(rating: int,seed_value: int,french: bool) -> void:
 func begin_exchange() -> void:
 	# Keep learned habits and style. Old visual samples and motor commands expire.
 	history.clear()
+	tried_change = false
 	c = Command.new()
 	next = 0
 	attack_until = 0
@@ -57,14 +61,32 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	c.tick = tick
 	c.fleche = false
 	c.lunge = false
+	# Release the lateral input after the plant starts. A slow decision
+	# interval can outlast the stride and would otherwise repeat the step.
+	if objective=="Change line" and body.phase=="step": c.move.x = 0.
 	if tick<next or tick-history[0][0]<delay: return c
 	while history.size()>1 and tick-history[1][0]>=delay: history.pop_front()
 	var obs: Array = history[0]
-	if level==0: return novice(tick,body,obs[1])
+	if level==0:
+		caution = clampi(caution+signi(last_margin-margin),0,3)
+		last_margin = margin
+		return novice(tick,body,obs[1],obs[3])
 	next = tick+rng.randi_range(22-level*3,42-level*4)
 	var chest: Vector3 = obs[1]
 	var guard: Vector3 = obs[2]
 	var distance := body.center.distance_to(chest)+rng.randfn(0,0.135-level*0.021)
+	if body.sprinting:
+		# Decide from the same delayed sighting as an attack. Take a lane if
+		# there is room, otherwise request a plant with the retreat command.
+		var ahead := (chest-body.center).dot(body.forward)
+		var lane := signf(body.center.x-chest.x)
+		if lane==0.: lane = body.hand
+		c.move = Vector2.ZERO
+		if ahead<1.55 and absf(body.center.x-chest.x)<.44:
+			if ahead<.9 or absf(body.center.x)>.39: c.move.y = -1.
+			else: c.move.x = lane*body.side
+		if ahead<=0.: c.move.y = -1.
+		return c
 	var danger: bool = obs[3].distance_to(body.joints.chest)<0.82 or obs[4].dot(body.forward)< -1.15
 	if danger and not previous: habit = lerpf(habit,1,0.23)
 	previous = danger
@@ -140,7 +162,7 @@ func try_disengage(tick: int,pressure: int,clear: bool) -> bool:
 
 # U fencers take one action at a time. Commit to the line they saw during
 # preparation, so a change of distance or a disengagement can fool them.
-func novice(tick: int,body: Athlete,chest: Vector3) -> Command:
+func novice(tick: int,body: Athlete,chest: Vector3,point: Vector3) -> Command:
 	next = tick+rng.randi_range(49,73)
 	c.move = Vector2.ZERO
 	if objective=="Prepare":
@@ -164,6 +186,17 @@ func novice(tick: int,body: Athlete,chest: Vector3) -> Command:
 	var distance := (chest-body.center).slide(Vector3.UP).length()+rng.randfn(0,0.16)
 	var reach := 2.04 if style==0 else 1.95
 	objective = "Measure"
+	# After conceding a single, a novice may notice an occupied line.
+	# Only try one lateral step per exchange, with noisy visual judgment.
+	if caution>0 and not tried_change and distance<2.9:
+		tried_change = true
+		var across := (body.center.x-point.x)*body.side+rng.randfn(0,.09)
+		if point.y>.85 and absf(across)<.43 and rng.randf()<.49+.13*caution:
+			objective = "Change line"
+			c.length = rng.randf_range(.23,.32)
+			c.move.x = signf(across)
+			next = tick+85
+			return c
 	if distance>reach:
 		c.length = rng.randf_range(0.255,0.36)
 		c.move.y = 1

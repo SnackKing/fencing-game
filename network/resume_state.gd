@@ -2,7 +2,7 @@ extends RefCounted
 ## In addition to the visible skeleton, each client receives its own gait,
 ## arm drive and elastic state. Fixed fields only. No Variant decoding.
 const Athlete = preload("res://simulation/biomechanics/athlete.gd")
-const GAITS := ["ready","step","hop","lunge","lunged","recover","cross","run","brake","plant"]
+const GAITS := ["ready","step","hop","lunge","lunged","recover","cross","run","brake","plant","sprint","settle"]
 const MOVES := ["","lunge","fleche"]
 const FEET := ["front","rear","velocity","start","origin","f0","r0","f1","r1","queued_stride"]
 const MOTION := ["elapsed","duration","stride_time","step_rate","entry_rate","exit_rate","launch_speed","lunge_depth","lean","crouch","weight","lift"]
@@ -27,7 +27,7 @@ static func write(b: StreamPeerBuffer,a: Athlete,ack: int) -> void:
 	b.put_u32(ack)
 	b.put_u8(GAITS.find(a.phase))
 	b.put_u8(MOVES.find(a.queued_attack))
-	b.put_u8(int(a.lead)|int(a.queued_hop)<<1|int(a.checking)<<2|int(load.blocked)<<3|int(w.button.latched)<<4|int(w.beam.active)<<5)
+	b.put_u8(int(a.lead)|int(a.queued_hop)<<1|int(a.checking)<<2|int(load.blocked)<<3|int(w.button.latched)<<4|int(w.beam.active)<<5|int(a.stop_requested)<<6)
 	b.put_u8(load.part+1)
 	for key in FEET: put3(b,a.get(key))
 	for key in MOTION: b.put_float(a.get(key))
@@ -53,7 +53,7 @@ static func write(b: StreamPeerBuffer,a: Athlete,ack: int) -> void:
 static func valid(data: PackedByteArray) -> bool:
 	if data.size()<BYTES: return false
 	var p := data.size()-BYTES
-	if data[p+4]>=GAITS.size() or data[p+5]>=MOVES.size() or data[p+6]>63 or data[p+7]>15: return false
+	if data[p+4]>=GAITS.size() or data[p+5]>=MOVES.size() or data[p+6]>127 or data[p+7]>15: return false
 	if data[p+4] not in [0,4] and data.decode_float(p+8+31*4)<=0.: return false
 	for i in SCALARS:
 		var f := data.decode_float(p+8+i*4)
@@ -73,6 +73,7 @@ static func read(b: StreamPeerBuffer,a: Athlete) -> void:
 	load.blocked = bool(flags&8)
 	w.button.latched = bool(flags&16)
 	w.beam.active = bool(flags&32)
+	a.stop_requested = bool(flags&64)
 	load.part = b.get_u8()-1
 	for key in FEET: a.set(key,get3(b))
 	for key in MOTION: a.set(key,b.get_float())

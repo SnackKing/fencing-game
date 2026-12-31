@@ -32,6 +32,9 @@ var checking := false
 var step_rate := 1.0
 var entry_rate := 0.
 var exit_rate := 0.
+var stop_requested := false
+var sprinting: bool:
+	get: return phase in ["cross","run","sprint"]
 var launch_speed := 0.0
 var lunge_depth := 0.0
 var lean := 0.0
@@ -70,7 +73,7 @@ func begin(kind: String,f: Vector3,r: Vector3,seconds: float,first := true) -> v
 	exit_rate = 0.
 	elapsed = 0
 	duration = seconds*(1+load_state.value*0.08)
-	if kind in ["step","hop","cross","run","brake"]:
+	if kind in ["step","hop","cross","run","sprint","brake","settle"]:
 		# End on a whole tick to avoid a nearly stationary fractional plant.
 		duration = roundf(duration*240)/240
 	start = center
@@ -92,10 +95,34 @@ func clear_requests() -> void:
 func cross_over() -> void:
 	# As soon as the leading foot lands, the rear leg can drive through.
 	clear_requests()
+	stop_requested = false
 	launch_speed = clampf(velocity.dot(forward),0,3.0)
 	var landing := front-stride+forward*1.32
 	var travel := (landing-rear).dot(forward)
 	begin("cross",front,landing,0.26*sqrt(travel/1.32),false)
+
+# A completed plant determines which foot is free. A run continues until a
+# live command or the scoring/referee layer asks for a stop.
+func stop_attack() -> void:
+	if sprinting: stop_requested = true
+
+func next_plant(c: Command) -> void:
+	var shift := Vector3.RIGHT*side*clampf(c.move.x,-1.,1.)*.145
+	if phase=="cross" and not stop_requested:
+		begin("run",rear+stride+shift,rear,.146)
+	elif stop_requested:
+		# The rear foot can plant first. Gather the weapon-side leg on
+		# the braking step rather than waiting for another full stride.
+		var speed := clampf(velocity.dot(forward),2.6,3.8)
+		var travel := forward*(.13*speed)
+		var stop := center+travel
+		launch_speed = speed
+		begin("brake",stop+stride*.5,stop-stride*.5,.26)
+		stop_requested = false
+	elif lead:
+		begin("sprint",front,front+forward*.54-lateral*.17+shift,.155,false)
+	else:
+		begin("sprint",rear+stride+shift,rear,.155,true)
 
 func travel_fraction(u: float,goal: Vector3) -> float:
 	# Cubic Hermite travel with continuous velocity through both footfalls.
@@ -110,8 +137,9 @@ func travel_fraction(u: float,goal: Vector3) -> float:
 		var rate := entry_rate if u<.5 else exit_rate
 		var offset := part/(1.-span)+rate*ramp*pow(maxf(0.,1.-ramp/.4),2.)
 		return offset if u<.5 else 1.-offset
+	if phase=="sprint": return u
 	if phase not in ["cross","run","brake"]: return t
-	var start_speed := launch_speed if phase=="cross" else (3.8 if phase=="run" else 3.5)
+	var start_speed := 3.8 if phase=="run" else launch_speed
 	var end_speed := 3.8 if phase=="cross" else (3.5 if phase=="run" else 0.0)
 	var distance := maxf(0.001,start.distance_to(goal))
 	return t+duration/distance*u*(1-u)*(start_speed*(1-u)-end_speed*u)
@@ -172,6 +200,7 @@ func push_off(delta: Vector3,seconds: float,bounce: bool,explosive: bool) -> voi
 
 func walk(c: Command,dt: float) -> void:
 	footfall = false
+	if sprinting and (c.move.y<0 or c.step_press<0): stop_attack()
 	if phase=="lunged":
 		if c.move.y<0: begin("recover",rear+stride,rear,0.45)
 		elif (c.move.y>0 or c.fleche) and not stopped:
@@ -236,6 +265,13 @@ func walk(c: Command,dt: float) -> void:
 			rear = r0.lerp(r1,smoothstep(.402,1.,u))
 			rear -= forward*.147*smoothstep(.11,.45,u)*(1.-smoothstep(.47,.83,u))
 			rear.y += .207*smoothstep(.09,.55,u)*(1.-smoothstep(.55,1.,u))
+		elif phase=="sprint":
+			var swing := sin(PI*u)
+			if lead: front.y += .074*swing
+			else: rear.y += .074*swing
+			lift = .032*swing
+		elif phase=="settle":
+			lift = -.046*sin(PI*u)
 		elif phase=="lunge":
 			# Lead with the heel. The rear foot stays fixed throughout.
 			front = f0.lerp(f1,smoothstep(.02,.97,u))
@@ -267,8 +303,16 @@ func walk(c: Command,dt: float) -> void:
 		rear = r1
 		match phase:
 			"lunge": phase = "lunged"
-			"cross": begin("run",rear+stride,rear,.146)
-			"run": begin("brake",front+forward*0.43,rear+forward*0.43,0.22)
+			"cross","run","sprint": next_plant(c)
+			"brake": begin("settle",front,rear,.35+.018*launch_speed)
+			"plant":
+				if stop_requested:
+					stop_requested = false
+					begin("settle",front,rear,.51)
+				else: phase = "ready"
+			"settle":
+				phase = "ready"
+				footfall = false
 			_: phase = "ready"
 
 # Arrest a closing step at the blade's mechanical stop. The feet finish
@@ -300,7 +344,9 @@ func limit_advance(amount: float) -> void:
 		phase = "lunged"
 		front.y = 0
 	elif phase not in ["ready","lunged","plant"] and (f1+r1-2*center).dot(forward)>0:
+		var committed := sprinting or phase=="brake"
 		begin("plant",center+stride*0.5,center-stride*0.5,0.16)
+		stop_requested = committed
 
 func step(c: Command,dt: float) -> void:
 	var before := center

@@ -2,7 +2,7 @@
 
 A first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
 
-Start with **Tutorial → Basic** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. Solo bouts, practice and tutorials work offline. No account is required.
+On first launch, choose a local name, hand and grip. Start with **Basic tutorial** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. Solo bouts, practice and tutorials work offline. No account is required.
 
 ## Play the local build
 
@@ -14,7 +14,7 @@ open "$HOME/Projects/epee-sim/build/Double Touch.app"
 
 For a second computer, share the matching **build/Double-Touch-Mac.zip** or **build/Double-Touch-Windows.zip** and extract it there. The Mac app is ad hoc signed and has not been notarized. On Windows, extract the entire ZIP and keep the WebRTC DLL beside Double Touch.exe. The Windows build has only been cross-exported. Builds are excluded from Git. For a fresh clone, follow the source instructions below.
 
-Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Progress lasts for the current course.
+Choose **Tutorial → Basic** to learn the controls or **Advanced** to practise techniques against a partner. Each drill waits for the actual movement, contact or touch. After a pass, the next drill starts automatically. Press **T** to retry, **←** to go back or **→** to skip. **Esc → Choose a drill** takes you straight to a technique, including any of the nine parries. Skipping gives no credit. Each course saves progress locally. Choose **Resume** to return later, or try **Practice → Coach bout** for a first-to-five bout with referee tips.
 
 The coach wears black and starts right-handed. Choose **Settings → Coach hand** to set a preferred side. **H** temporarily switches hands during partner exercises. For a high feint, threaten the mask with a partial extension, lower your point to the jacket and extend to score.
 
@@ -26,7 +26,7 @@ For beats and flicks choose **Practice → Blade work**. The drill shows the dir
 
 **Settings → Sweep sensitivity** changes how far a linked drag travels. **Sweep speed** limits its pace. In practice, the blade diagram shows where the blades met, how long they pressed together and where contact ended. Use **Tab** to toggle the readout.
 
-Tap **G** for a flèche, or tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
+Tap **G** once for a continuous flèche. Choose your lane with **A/D**, then tap **S** to brake if the attack misses. You can still use the blade while recovering. Tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 
 ## Customize Fencer
 

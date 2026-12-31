@@ -165,6 +165,32 @@ func buffered_inputs(check: Callable) -> void:
 			if room.timeline.held[0].lunge: presses.append(room.timeline.through)
 			room.timeline.held[0].consume_edges()
 	check.call(presses==[3] and room.timeline.ack[0]==4,"dropped and repeated bundles deliver a buffered lunge exactly once")
+	for seat in 2:
+		room.timeline.begin(0,[80,80])
+		room.serial = [0,0]
+		var history: Array[PackedByteArray] = []
+		var attempts := 0
+		var actor := Wire.World.Athlete.new(1. if seat==0 else -1.,1.)
+		for t in range(1,450):
+			room.clock = t
+			var stamp := t-8
+			if stamp>0:
+				var action := Command.new()
+				action.fleche = stamp==1
+				action.step_press = -1 if stamp==155 else 0
+				history.append(Wire.input(action,room.ref.sequence,stamp,stamp+Wire.BUFFER))
+				if history.size()>Wire.REDUNDANCY: history.pop_front()
+				if stamp%2==0:
+					var packet := Wire.bundle(history)
+					room.accept_bundle(seat,packet)
+					room.accept_bundle(seat,packet)
+			if room.timeline.settle(t):
+				var motor := room.timeline.held[seat]
+				if motor.fleche: attempts += 1
+				actor.step(motor,Wire.World.DT)
+				motor.consume_edges()
+			if t==157: check.call(actor.sprinting,"delayed flèche survives initial crossover")
+		check.call(attempts==1 and actor.phase=="ready","redundant launch and brake delivered once for each seat")
 	var link := Session.Link.new()
 	check.call(link.permitted("candidate:1 1 UDP 1 2001:db8::1 31000 typ host")
 			and not link.permitted("candidate:1 1 UDP 1 fe80::1 31000 typ host")

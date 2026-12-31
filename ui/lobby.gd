@@ -104,6 +104,7 @@ func options(m) -> void:
 func room(m,s: Session) -> void:
 	if s.state!="Lobby":
 		m.label(m.column,"CONNECTING…",23,m.ICE)
+		note(m,"Finding the fastest available route. A relay can connect you if direct play is unavailable." if s.internet else "Contacting the host. Keep both games open.")
 		m.spacer(20)
 		m.button(m.column,"Cancel",m.app.multiplayer_menu,54)
 		return
@@ -121,12 +122,12 @@ func room(m,s: Session) -> void:
 		DisplayServer.clipboard_set(s.code)
 		copy.text = "Copied")
 	if s.gear[1]!=255:
-		var status := note(m,s.quality_text(),s.quality_color())
+		var status := note(m,s.lobby_quality(),s.quality_color())
 		var timer := Timer.new()
 		timer.wait_time = .5
 		timer.autostart = true
 		timer.timeout.connect(func():
-			status.text = s.quality_text()
+			status.text = s.lobby_quality()
 			status.add_theme_color_override("font_color",s.quality_color()))
 		status.add_child(timer)
 	elif s.internet:
@@ -150,5 +151,5 @@ func room(m,s: Session) -> void:
 	var action: Button = m.button(m.column,"Cancel ready" if local_ready else "Ready",s.toggle_ready)
 	action.disabled = s.gear[1]==255
 	action.add_theme_stylebox_override("disabled",m.style(Color("152b4377")))
-	note(m,"The bout starts when both players are ready.")
+	note(m,"Both players must be ready. Esc leaves the clock running.")
 	m.button(m.column,"Leave lobby",m.app.multiplayer_menu,52)

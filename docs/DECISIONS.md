@@ -233,3 +233,13 @@ The menu and store covers share one vector wordmark. Render the covers with the 
 ## 2026-12-29 · Store artwork contact marks
 
 The action cover uses a staged torso touch and a mask touch. Each point stays on its mark while the poster renderer turns the guard to follow the base of the loaded blade. The renderer uses a circular bend and enlarges the polished bells by 10% for thumbnail legibility. These visual choices, the point flashes and the stylized piste are confined to the cover tool. They have no effect on weapon geometry, scoring or athlete controls in a bout.
+
+## 2026-12-30 · First launch and gameplay polish
+
+A local display name, chosen hand and grip belong to the player profile. Nicknames do not change paid jacket text, ownership or the network roster. Existing installations retain their settings. Each course stores its own marks and lesson index. The current drill always restarts from its physical setup. Keep the Basic and Advanced lesson lists in order or migrate those indices when changing the lists. Continuing from Basic is an explicit choice even with the checkbox selected.
+
+G is an edge, A/D steer future plants and the retreat command requests braking. Either plant can start a stop. Running and recovery use the shared athlete, including the same fatigue and foot placement rules for either seat and the bot. A halt or switch closure stops the forward drive without ending the referee's 45 ms scoring window early. The nominal 0.155 s running step, approximately 0.54 m travel, 0.26 s brake, subsequent balance recovery and drill tolerances are gameplay estimates, not FIE requirements. The coach bout uses the same referee with a goal of five. Count awarded doubles once and keep single touches separate from penalties.
+
+Novice can try a sideways step after conceding and perceiving a threatening blade. The decision uses delayed observations and the score margin. No interpretation of the player's inputs is involved. Beat and forte setup use a 0.020 m guide and 0.30 s dwell. Impact, pressure, deflection and scoring still come from the physical solver.
+
+Multiplayer protocol 5 carries the running phase, pending stop, confirmed contact type and quantized level. Only confirmed frames trigger sound. Rematches need two reliable votes. Keep the frame clock and advance the referee sequence across restarts so delayed poses and inputs cannot enter the new bout. End statistics are five additional bytes in the finished frame. A solo deciding-touch replay reuses the recorded exchange while the referee and recorder stay frozen. Online replays remain disabled.

@@ -12,6 +12,84 @@ func run(check: Callable) -> void:
 			fleche(check,hand,extension,false)
 		fleche(check,hand,1.,true)
 	for crossing in [false,true]: replay_attack(check,crossing)
+	for fatigue in [0.,.75]:
+		for instant in [110,149,185,222]:
+			braking(check,instant,fatigue)
+	for lane in [-1.,0.,1.]: pass_or_block(check,lane)
+	pass_or_block(check,-1.,true)
+	for counter_tick in [185,235]:
+		var w := World.new()
+		var run := Command.new()
+		var counter := Command.new()
+		run.aim = Vector2(.68,.76)
+		counter.aim = Vector2(0.,1.27)
+		for i in 360:
+			run.fleche = i==0
+			run.step_press = -1 if i==151 else 0
+			counter.extension = 1. if i>counter_tick-66 else .4
+			counter.lunge = i==counter_tick
+			w.step(run,counter)
+			if w.hits[1]>=0: break
+		check.call(w.hits[1]>=0 and w.a.phase==("brake" if counter_tick==185 else "settle"),"an open line stays vulnerable during braking and settling")
+
+func braking(check: Callable,instant: int,fatigue: float) -> void:
+	var a := Body.new(1.,1.)
+	var c := Command.new()
+	a.load_state.value = fatigue
+	for i in instant:
+		c.fleche = i==0
+		a.step(c,World.DT)
+	var leading := a.lead
+	var at := a.center.z
+	var time := 0.
+	while time<1.2 and a.phase!="ready":
+		c.step_press = -1 if time==0. else 0
+		c.lunge = time>.15 and time<.2
+		c.fleche = c.lunge
+		c.bounce = c.lunge
+		c.extension = 1.
+		c.aim = Vector2(-.26,1.14)
+		a.step(c,World.DT)
+		time += World.DT
+	var travel := at-a.center.z
+	var l := Body.new(1.,1.)
+	var action := Command.new()
+	l.load_state.value = fatigue
+	for i in 100:
+		action.lunge = i==0
+		l.step(action,World.DT)
+	var push := l.center.z
+	action.move.y = -1.
+	var recovery := 0.
+	while l.phase!="ready" and recovery<1.:
+		l.step(action,World.DT)
+		recovery += World.DT
+	print("Stop | lead ",leading," load ",fatigue," flèche s ",snappedf(time,.001)," m ",snappedf(travel,.001)," lunge s ",snappedf(recovery,.001)," m ",snappedf(l.center.z-push,.001))
+	check.call(time>recovery+.14 and time>=.64 and time<=.91 and travel>.3,"brake duration and forward commitment on either foot")
+	a.step(c,World.DT)
+	check.call(a.phase=="ready" and a.w.extension>.97 and a.w.tip().x<a.w.guard.x,"weapon stays live and extra attack taps expire")
+	c.move.y = -1.
+	a.step(c,World.DT)
+	check.call(a.phase=="step" and a.f1.z>a.front.z,"a held retreat starts when balanced")
+
+func pass_or_block(check: Callable,lane: float,score := false) -> void:
+	var w := World.new()
+	var ref := Director.new()
+	ref.enter("Fence",0.,"")
+	var c := Command.new()
+	var d := Command.new()
+	c.aim = Vector2(-.78 if lane<0 and not score else .78,.5)
+	d.aim = Vector2(-.78 if lane==0 else .78*lane,.5)
+	var start := w.b.center
+	for i in 550:
+		c.fleche = i==0
+		c.move.x = lane if i<180 else 0.
+		ref.step(w,c,d)
+		if ref.phase=="Decision": break
+	print("Runout | lane ",lane," ",ref.reason," ",ref.rules.score," offset ",w.a.center.x)
+	if score: check.call(ref.reason=="Touche" and ref.rules.score==[1,0],"point landing during a pass ends the flèche")
+	else: check.call(ref.reason==("Passage" if lane else "Corps-à-corps") and ref.rules.score==[0,0],"pass on either side or stop on body contact")
+	check.call(w.b.center==start and not w.a.sprinting,"no push or phantom continuation during halt")
 
 func bone_error(a: Body) -> float:
 	var j := a.joints
@@ -59,9 +137,12 @@ func fleche(check: Callable,hand: float,extension: float,advancing: bool) -> voi
 	var push := false
 	var passed := false
 	var rolled := false
-	for i in range(-130,200):
+	for i in range(-130,455):
 		c.move.y = 1. if advancing and i==-33 else 0.
 		c.fleche = i==0
+		if i==230: check.call(a.phase=="sprint","a missed flèche keeps running beyond two steps")
+		c.step_press = -1 if i==235 else 0
+		if i==310: check.call(a.phase!="ready","committed brake takes longer than a quick reverse")
 		var previous := a.joints
 		a.step(c,World.DT)
 		var j := a.joints
