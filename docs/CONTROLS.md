@@ -2,7 +2,7 @@
 
 ## First launch
 
-On the first **Player Settings** screen, confirm a display name, weapon hand and grip with **Continue** or Return. New players start with **Right hand** selected and **Another Unrated fencer** in the name box. Clearing the box and continuing restores that name. The preview mirrors the chosen hand. The name stays on this device and is separate from jacket lettering and multiplayer. **Settings → Edit profile** lets you change it later. **Replay introduction** reopens the first-run choices.
+On the first **Player Settings** screen, confirm a display name, weapon hand and grip with **Continue** or Return. New players start with **Right hand** selected and **Another Unrated fencer** in the name box. Clearing the box and continuing restores that name. The preview mirrors the chosen hand. The name stays on this device and is separate from jacket lettering and multiplayer. **Settings → Edit profile** lets you change it later. **Replay introduction** starts with Right hand selected again. Press Escape to leave the replay and keep your saved preferences, or choose Continue to save the selections.
 
 After setup, start either tutorial or go to the main menu. **Continue to Advanced after Basic** highlights that choice at the end of Basic. You always have time to review the course, try the coach or leave.
 

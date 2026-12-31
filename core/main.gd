@@ -54,7 +54,6 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	prefs.read()
 	career.read(prefs.file.get_basename()+".career.cfg")
-	if not prefs.introduced: prefs.data.hand = 0
 	supporter.restore(checkout.product_id)
 	add_child(checkout)
 	checkout.verified.connect(_pack_verified)

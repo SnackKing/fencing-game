@@ -59,6 +59,10 @@ func exercise() -> void:
 	game.prefs.file = "user://test-int-%d.cfg"%Time.get_ticks_usec()
 	root.add_child(game)
 	check(game.menu.page=="Welcome","fresh launch asks for profile")
+	var titles := game.menu.column.find_children("*","Label",true,false)
+	check(titles.any(func(label): return label.text=="Player Settings"),"onboarding uses the Player Settings title")
+	var actions := game.menu.column.find_children("*","Button",true,false)
+	check(not actions.any(func(button): return button.text.begins_with("Skip")),"no skip action on first launch")
 	var field := game.menu.welcome.field
 	check(field.text=="Another Unrated fencer" and field.has_focus() and field.caret_blink and field.is_editing(),"editable default name has a blinking caret")
 	check(game.prefs.data.hand==0 and game.world.b.hand>0,"right hand is selected on first launch")
@@ -77,6 +81,19 @@ func exercise() -> void:
 	saved_profile.file = game.prefs.file
 	saved_profile.read()
 	check(game.menu.page=="Path" and saved_profile.player_name=="Zoë D’Arcy" and saved_profile.introduced and saved_profile.data.hand==1,"saved profile and first course selection")
+	game.home()
+	game.menu.settings("Home")
+	for action in game.menu.column.find_children("*","Button",true,false):
+		if action.text=="Replay introduction":
+			action.pressed.emit()
+			break
+	check(game.menu.page=="Welcome" and game.prefs.data.hand==0 and game.world.b.hand>0,"Replay introduction starts right even after a left-handed save")
+	check(game.menu.welcome.field.has_focus() and game.menu.welcome.field.caret_blink,"replayed name field has a blinking cursor")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.menu.page=="Home" and game.prefs.data.hand==1 and game.world.b.hand<0,"cancel replay preserves existing hand and preview")
+	game.menu.show_page("Profile")
+	check(game.prefs.data.hand==1 and game.menu.welcome.preview_buttons.hand[1].text.begins_with("✓"),"editing the actual profile retains the preferred hand")
+	game.menu.welcome.cancel(game.menu)
 	game.prefs.data.hand = 0
 	game.prefs.data.grip = 0
 	game.home()

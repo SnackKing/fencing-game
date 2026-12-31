@@ -33,6 +33,10 @@ func refresh(m,key: String) -> void:
 
 func draw(m) -> void:
 	original = Vector2i(m.prefs.data.hand,m.prefs.data.grip)
+	# Replay starts with the same hand as first launch. Edit profile keeps the saved hand.
+	if m.page=="Welcome" and original.x!=0:
+		m.prefs.data.hand = 0
+		m.app.preview_fencer()
 	m.label(m.column,"YOUR DISPLAY NAME",19,m.ICE)
 	field = m.lobby_view.field(m,"Enter a name")
 	field.max_length = 24
