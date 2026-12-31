@@ -460,6 +460,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if not active: return
 	if mode>=0 and world.drills.halt_reason and not tutorial:
+		world.finish_drill_motion()
 		world.drills.halt_time += dt
 		if world.drills.halt_time>=World.Drills.BREAK_TIME:
 			reset_partner(world.b.hand)
@@ -470,11 +471,14 @@ func _physics_process(dt: float) -> void:
 		return
 	if tutorial:
 		if tutorial.done:
+			world.finish_drill_motion()
 			tutorial.success_time += dt
 			if tutorial.success_time>=Tutorial.SUCCESS_DELAY:
 				open_lesson(tutorial.index+1)
 			return
-		if not tutorial.takes_tick(human): return
+		if not tutorial.takes_tick(human):
+			if tutorial.failure: world.finish_drill_motion()
+			return
 	var before := Time.get_ticks_usec()
 	var c := human.sample(world.tick,world.a.w.extension)
 	var d := Command.new()

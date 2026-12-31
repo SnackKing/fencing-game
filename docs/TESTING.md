@@ -29,10 +29,10 @@ The updated native run passed 77 simulation checks and 1,329 integration asserti
 Run `./tools/check`. The native run passed 282 simulation checks and 1,332 integration assertions. The seeded B vs C bout ended 10–15 at tick 39,016. For 16/24/32 spans the weapon benchmark measured 27/37/47 μs median and 265/276/296 μs p99.
 
 - tests/pressure.gd exercises 32 mannequin trials covering both athletes' handedness, both player grips, walking, thrusting, lunging and flèche. The tests hold an advance past the first touch and measure torso clearance, span lengths, the blade root, maximum loss of reach and continued movement. Each trial scored once before withdrawal. A retracted arm could hit again, and backward footwork released the stop. A low oblique hit also cleared the hip and retained support through Halt.
-- tests/controls.gd covers modifier separation, both wheel polarities, settings migration and G during a step or bounce. tests/integration.gd sends a short G tap with W held into the game input loop, checks crossover and run-out, and measures rim spacing at a 67 mm radius.
+- tests/controls.gd covers modifier separation, both wheel polarities, settings migration and G during a step or bounce. tests/integration.gd holds G through an advance in the game input loop, checks crossover and release braking, and measures rim spacing at a 67 mm radius.
 - Native Metal previews were inspected with both hands at rest and under pressure. The 1080p render test measured 6.901 ms median, 8.229 ms p95 and 8.804 ms p99 over 360 frames in a 1920 × 918 window. This was a short run. Physical wheel direction, control comfort and fencing feel still need a player check.
 
-For a manual retest, hold W in Precision and tap G mid-step. Then extend in Mannequin, advance with the point on the jacket, hold forward, withdraw and hit again. Confirm one activation per distinct thrust. Check Shift plus mouse separately from Ctrl plus W and test both directions of the wheel.
+For a manual retest, hold W in Precision, steer clear of the pad and hold G mid-step. Release W and keep G held through several strides. Release G and check that the fencer returns to guard without pressing S. Then extend in Mannequin, advance with the point on the jacket, hold forward, withdraw and hit again. Confirm one activation per distinct thrust. Check Shift plus mouse separately from Ctrl plus W and test both directions of the wheel.
 
 ## Exchange reset, tempo and blade work
 

@@ -1,7 +1,6 @@
 extends RefCounted
 ## Counterbalance follows the planted stance and the drive of the body.
 ## Use the same landmarks for the target capsules and the displayed arm.
-const IK = preload("res://animation/ik.gd")
 
 var drive := 0.0
 var breath := 0.0
@@ -15,6 +14,8 @@ var flight := 0.
 var drop := 0.
 var turn_foot := 0.
 var turn_hips := 0.
+var running := 0.
+var trail := 0.
 var toe_down := 0.
 var heel := 0.
 
@@ -29,17 +30,39 @@ func attack(body,dt: float) -> void:
 	match body.phase:
 		"cross": phase = u
 		"run": phase = 1.+u
-		"sprint": phase = 1.93
+		"sprint": phase = 2.
 		"brake": phase = 2.+u
-	# Let the hip and foot turn through the crossover. Fade out if a
-	# mechanical stop shortens the attack and forces an early plant.
-	var drive_time := smoothstep(0.,.51,phase)*(1.-smoothstep(.71,2.45,phase))
-	# Absorb an interrupted launch through the hips as the feet plant.
-	flight = move_toward(flight,drive_time,dt*(12. if phase else 2.65))
-	turn_foot = move_toward(turn_foot,smoothstep(.08,.48,phase)*(1.-smoothstep(2.5,3.,phase)),dt*20.)
-	turn_hips = turn_foot*(1.-smoothstep(1.08,1.98,phase))
-	toe_down = move_toward(toe_down,1.16*smoothstep(.13,.52,phase)*(1.-smoothstep(.57,.95,phase)),dt*19.)
-	heel = move_toward(heel,.64*smoothstep(.61,1.1,phase)*(1.-smoothstep(1.1,1.84,phase)),dt*17.)
+	# Keep the head travelling through the catch step instead of pulling
+	# it back as soon as the rear foot overtakes the front one.
+	var drive_time := smoothstep(0.,.51,phase)*(1.-.54*smoothstep(.65,2.,phase))
+	if body.phase=="brake": drive_time *= 1.-smoothstep(0.,1.,u)
+	flight = move_toward(flight,drive_time,dt*(12. if body.phase=="cross" else 2.65))
+	if body.phase in ["brake","plant"]:
+		running = minf(running,1.-smoothstep(.20,1.,u))
+	else:
+		running = move_toward(running,float(body.phase in ["run","sprint"]),dt*4.6)
+	var turn := smoothstep(.08,.48,phase)
+	if body.phase=="brake":
+		# Turn the back shoe out while it moves, not under a planted knee.
+		turn *= 1.-(smoothstep(.64,1.,u) if body.lead else smoothstep(.02,.5,u))
+	turn_foot = move_toward(turn_foot,turn,dt*(6. if body.phase=="plant" else 20.))
+	var hips := turn_foot
+	if body.phase in ["run","sprint"]:
+		# The pelvis faces down the piste, rotating toward the advancing thigh.
+		hips = lerpf(1.,.60-.21*clampf(span/body.RUN_STEP,-1.,1.),smoothstep(1.,1.72,phase))
+	elif not body.sprinting: hips = 0.
+	turn_hips = move_toward(turn_hips,hips,dt*(9. if body.sprinting else 3.8))
+	var back_pitch := 1.16*smoothstep(.13,.52,phase)*(1.-smoothstep(.57,.95,phase))
+	var front_pitch := .64*smoothstep(.61,1.1,phase)*(1.-smoothstep(1.1,1.84,phase))
+	if body.phase in ["run","sprint"]:
+		# Peel the loaded heel off the strip, then bring the toes through
+		# beneath the knee before reaching forward to land.
+		var support := .58*smoothstep(.48,1.,u)
+		var swing := (.58+.22*sin(PI*u))*(1.-smoothstep(.24,.90,u))
+		front_pitch = swing if body.lead else support
+		back_pitch = support if body.lead else swing
+	toe_down = move_toward(toe_down,back_pitch,dt*15.)
+	heel = move_toward(heel,front_pitch,dt*15.)
 	var push := smoothstep(.11,.5,phase)*(1.-smoothstep(.51,.91,phase))
 	drop = .24*depth+.10*smoothstep(.74,1.03,depth)+.035*flight-.068*push
 
@@ -59,7 +82,9 @@ func solve(body,dt: float) -> void:
 	var push := smoothstep(.66,1.17,span)*smoothstep(.0,.115,maxf(body.lean,0.))
 	var sprint := smoothstep(1.4,3.6,body.velocity.dot(f))
 	var reach := maxf(maxf(push,sprint),maxf(flight,lunge))
-	drive = lerpf(drive,reach,1.-exp(-dt*(17. if reach>drive else 8.)))
+	# Ease the mask and shoulder back as the braking foot takes the load.
+	if body.recovering_run: reach = flight
+	drive = lerpf(drive,reach,1.-exp(-dt*(17. if reach>drive or body.recovering_run else 8.)))
 	drive = maxf(drive,maxf(flight,lunge))
 	if not stationary: cycle = fmod(cycle+dt*(1.92+body.load_state.value*.88),TAU)
 	breath = sin(cycle)+.16*sin(2.*cycle-.4)
@@ -67,25 +92,41 @@ func solve(body,dt: float) -> void:
 	# The mask projects ahead of the eyes. Keep the first-person camera
 	# at the eye landmark and the contact volume centred on the mask.
 	j.mask = j.head+f*(.015+.031*drive)+Vector3.UP*(.003*breath-.011*drive)
-	# Relax the free hand beside the trailing hip in guard. The elbow
-	# stays behind the torso until the counterarm opens on the drive.
-	var spread: float = lerpf(.105+.019*body.w.extension+.010*breath,.156,drive)
-	var running := float(body.phase=="sprint")
-	var pump := (1. if body.lead else -1.)*cos(PI*body.elapsed/maxf(.001,body.duration))*running
-	var backwards := lerpf(.115+.04*sway,.678,drive)
-	backwards -= running*.19+.13*pump
-	var lift: float = lerpf(-.443+.016*breath-.036*sway,.056+.157*flight,drive)-running*.18-.07*pump
-	# The shoulder opens as the leading arm extends. Throw the relaxed
-	# trailing arm back during a drive and fold it back in on recovery.
+	# The crossover supplies the first reach. Follow the actual extension
+	# with a short lag so a quick feint doesn't whip the free hand around.
+	# Only a running stride blends this pose into the shoulder and elbow.
+	trail = lerpf(trail,smoothstep(.30,1.,body.w.extension),1.-exp(-dt/.065))
+	var reach_back := maxf(lunge,lerpf(flight,.82*trail,smoothstep(0.,1.,running)))
+	var counter := clampf(span/body.RUN_STEP,-1.,1.)*running
 	var turn: float = .038*drive+.016*body.w.extension
 	var shoulder_axis: Vector3 = j.shoulder-j.chest
 	j.free = j.chest-shoulder_axis+(side*.48-f)*turn+Vector3.UP*(.007*breath+.032*drive-.018)
-	var length: float = body.cfg.upper_arm+body.cfg.forearm
-	var rear := -f*backwards-side*spread+Vector3.UP*lift
-	j.off = j.free+rear.limit_length(length-.004)
-	var pole := Vector3.DOWN-f*1.07+side*.25
-	j.off_elbow = IK.hinge(j.free,j.off,pole,body.cfg.upper_arm,body.cfg.forearm)
-	var direction: Vector3 = (j.off-j.off_elbow).normalized()
-	var across: Vector3 = direction.cross(Vector3.UP).normalized().rotated(direction,body.hand*lerpf(1.23,.52,drive))
-	hand_basis = Basis(across*body.hand,direction,across.cross(direction))
-	j.fingers = j.off+hand_basis*Vector3(0.,.042+.04*drive,-.046*(1.-drive))
+	j.free += f*(.015*counter)
+
+	# Rotate both segments in the same plane beside the ribs. Angles are
+	# measured back from vertical in radians. A small shoulder swing carries
+	# the bent arm as a unit instead of pumping the wrist with each foot.
+	var rest := 1.12+.028*breath-.03*sway
+	var swing := lerpf(.17,.04,reach_back)*counter
+	var upper := lerpf(lerpf(rest,.74,running),1.68+.17*flight,reach_back)-swing
+	var bend := lerpf(lerpf(1.61+.05*breath,1.69,running),.20,reach_back)
+	var outward := lerpf(.17+.03*body.w.extension,.23,reach_back)
+	var back := -f*cos(outward)-side*sin(outward)
+	var down := (Vector3.DOWN-side*outward).slide(back).normalized()
+	var arm := down*cos(upper)+back*sin(upper)
+	var fore := down*cos(upper-bend)+back*sin(upper-bend)
+	j.off_elbow = j.free+arm*body.cfg.upper_arm
+	j.off = j.off_elbow+fore*body.cfg.forearm
+
+	# The elbow plane remains well defined when the forearm points down.
+	# Using world up as the reference there would flip the palm over.
+	var across := down.cross(back).rotated(fore,body.hand*lerpf(1.39,.64,reach_back))
+	hand_basis = Basis(across*body.hand,fore,across.cross(fore))
+	var opened := hand_openness(body)
+	j.fingers = j.off+hand_basis*Vector3(0.,.042+.04*opened,-.046*(1.-opened))
+
+# Replay and remote poses carry the solved joints even when the local
+# running phase is unavailable. The fingers follow the actual arm span.
+func hand_openness(body) -> float:
+	var span: float = body.joints.off.distance_to(body.joints.free)
+	return smoothstep(.74,.98,span/(body.cfg.upper_arm+body.cfg.forearm))

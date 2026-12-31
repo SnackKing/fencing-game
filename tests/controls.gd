@@ -42,6 +42,7 @@ func run(test: Callable) -> void:
 	check_linked_motion(test)
 	check_sweep_sensitivity(test)
 	check_drags(test)
+	check_fleche_hold(test)
 	check_shift_extension(test)
 	check_arm_speed(test)
 	check_rotation(test)
@@ -267,6 +268,41 @@ func check_drags(test: Callable) -> void:
 	h.clear_keys()
 	h.event(mouse(MOUSE_BUTTON_RIGHT))
 	test.call(h.sample(110,.4).extension==1.,"pause clears a drag even if button release was missed")
+
+func check_fleche_hold(test: Callable) -> void:
+	var h := Human.new()
+	h.keys.fleche = KEY_J
+	var a := Body.new()
+	var dt := 1./240.
+	# A tap fully between samples still commits one launch, then recovers.
+	var start := a.center
+	h.event(key(KEY_J))
+	h.event(key(KEY_J,false))
+	var c := h.sample(0,a.w.extension)
+	a.step(c,dt)
+	test.call(a.phase=="cross" and a.stop_requested,"a short flèche tap commits once and immediately requests recovery")
+	c.consume_edges()
+	for i in 270: a.step(h.sample(i,a.w.extension),dt)
+	test.call(a.phase=="ready" and a.center.distance_to(start)<1.6,"short tap cannot become an automatic run")
+
+	h.event(key(KEY_W))
+	a.step(h.sample(0,a.w.extension),dt)
+	h.event(key(KEY_W,false))
+	h.event(key(KEY_J))
+	a.step(h.sample(1,a.w.extension),dt)
+	c.consume_edges()
+	h.event(key(KEY_J,false))
+	for i in 80: a.step(h.sample(i,a.w.extension),dt)
+	test.call(a.phase=="ready" and not a.queued_attack,"release before the support foot lands cancels a queued launch")
+
+	h.event(key(KEY_J))
+	for i in 190:
+		a.step(h.sample(i,a.w.extension),dt)
+		c.consume_edges()
+	test.call(a.phase=="sprint" and not a.stop_requested,"a remapped key sustains the run")
+	h.clear_keys()
+	a.step(h.sample(190,a.w.extension),dt)
+	test.call(a.stop_requested or a.recovering_run,"clearing held controls brakes on resume")
 
 func check_shift_extension(test: Callable) -> void:
 	var h := Human.new()

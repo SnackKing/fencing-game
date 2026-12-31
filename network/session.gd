@@ -25,6 +25,7 @@ var prediction := preload("res://network/prediction.gd").new()
 var host_time := 0
 var adjust_at := 0
 var recent: Array[PackedByteArray] = []
+var last_fleche_held := false
 var internet: Internet
 var attempt := 0
 var server: Room
@@ -242,6 +243,9 @@ func send_input(c: Wire.Command) -> void:
 	recent.append(Wire.input(c,ref.sequence,counter,at))
 	if recent.size()>Wire.REDUNDANCY: recent.pop_front()
 	var edge := c.initiated or c.lunge or c.fleche or c.step_press!=0 or c.bounce_press
+	# Send the release on its own tick, even between ordinary bundles.
+	edge = edge or c.fleche_held!=last_fleche_held
+	last_fleche_held = c.fleche_held
 	if counter%2 and not edge: return
 	var data := Wire.bundle(recent)
 	if not link or not link.send(data) or edge:

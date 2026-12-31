@@ -21,6 +21,30 @@ func run(test: Callable) -> void:
 		for direction in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
 			check_boundary(test,swap,direction)
 	check_close(test)
+	check_interrupted_fleche(test)
+
+func check_interrupted_fleche(test: Callable) -> void:
+	var w := World.new(2)
+	var c := Command.new()
+	c.aim = Vector2(-.76,.70)
+	# Let the blade clear the coach before launching the deliberate miss.
+	for i in range(-150,240):
+		c.fleche = i==0
+		c.fleche_held = i>=0
+		w.step(c,w.drills.step(World.DT))
+		if w.drills.halt_reason: break
+	test.call(w.drills.halt_reason=="Close quarters" and w.a.recovering_run,
+			"a blocked flèche begins a landing at the mannequin")
+	var hits := w.drills.hits.duplicate()
+	var stop := w.a.center
+	var coach := w.b.center
+	var tick := w.tick
+	c.fleche = true
+	for i in int(World.Drills.BREAK_TIME/World.DT):
+		w.step(c,c)
+	test.call(w.a.phase=="ready" and w.a.front.y==0. and w.a.rear.y==0. and w.a.center==stop
+			and w.b.center==coach and w.tick==tick and w.drills.hits==hits,
+			"both feet land before reset without more touches, travel or new commands")
 
 func check_push(test: Callable,swap: bool) -> void:
 	var w := World.new(World.Drills.SPARRING,-1.,false,-1.)

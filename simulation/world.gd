@@ -35,8 +35,25 @@ func _init(mode := -1,hand := 1.0,french := false,enemy := 0.0,grip := false) ->
 				a.step(neutral,DT)
 				b.step(pose,DT)
 
+# Practice has no referee to walk the fencers out of a halted exchange.
+# Finish only an in-flight attack, without accepting inputs or new touches.
+func finish_drill_motion() -> void:
+	for body in [a,b]:
+		if not body.sprinting and not body.recovering_run: continue
+		if drills.halt_reason:
+			if body.sprinting or body.phase=="brake": body.limit_advance(0.)
+		else: body.stop_attack()
+		var relax := Command.new()
+		relax.aim = body.w.last_aim
+		relax.extension = minf(body.w.extension,Command.GUARD_EXTENSION)
+		body.step(relax,DT)
+		if drills.mode>=2 and body.w.load_contact.part>=0:
+			target_test.sample(body,b if body==a else a,DT)
+
 func step(c: Command,d: Command,active := true) -> void:
-	if drills and drills.halt_reason: return
+	if drills and drills.halt_reason:
+		finish_drill_motion()
+		return
 	tick += 1
 	hits = [-1.0,-1.0]
 	previous = [a.center.z,b.center.z]

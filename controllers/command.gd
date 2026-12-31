@@ -18,7 +18,8 @@ var bounce_press := false
 var length := 0.36
 var lunge := false
 var depth := 0.75
-var fleche := false
+var fleche := false # Launch edge. A held key cannot restart a halted attack.
+var fleche_held := false
 var duck := false
 var lean := 0.0
 
@@ -41,6 +42,7 @@ func copy():
 	out.lunge = lunge
 	out.depth = depth
 	out.fleche = fleche
+	out.fleche_held = fleche_held
 	out.duck = duck
 	out.lean = lean
 	return out

@@ -54,6 +54,7 @@ func run(test: Callable) -> void:
 	test.call(ref.rules.period==2 and absf(w.a.load_state.value-0.30)<0.001,"skip recovery")
 	w = World.new()
 	c.fleche = true
+	c.fleche_held = true
 	var initial := w.a.center
 	var min_speed := INF
 	for i in 240:
@@ -64,11 +65,10 @@ func run(test: Callable) -> void:
 		if i==156: test.call(w.a.phase=="sprint","flèche continues past 650 ms")
 	test.call(min_speed>3.1,"no pause between flèche footfalls")
 	test.call(w.a.phase=="sprint" and w.a.center.z< -0.5,"continuous running")
-	c.step_press = -1
+	c.fleche_held = false
 	var brake_ticks := 0
 	while w.a.phase!="ready" and brake_ticks<300:
 		w.a.step(c,World.DT)
-		c.step_press = 0
 		brake_ticks += 1
 	test.call(brake_ticks>=150 and brake_ticks<245,"voluntary stop has a committed recovery")
 	var first := w.a.center
@@ -85,6 +85,7 @@ func run(test: Callable) -> void:
 	c.lunge = false
 	for i in 90: w.a.step(c,World.DT)
 	c.fleche = true
+	c.fleche_held = true
 	w.a.step(c,World.DT)
 	c.fleche = false
 	test.call(w.a.phase=="recover","G gathers the rear foot from a held lunge")

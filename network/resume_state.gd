@@ -5,11 +5,11 @@ const Athlete = preload("res://simulation/biomechanics/athlete.gd")
 const GAITS := ["ready","step","hop","lunge","lunged","recover","cross","run","brake","plant","sprint","settle"]
 const MOVES := ["","lunge","fleche"]
 const FEET := ["front","rear","velocity","start","origin","f0","r0","f1","r1","queued_stride"]
-const MOTION := ["elapsed","duration","stride_time","step_rate","entry_rate","exit_rate","launch_speed","lunge_depth","lean","crouch","weight","lift"]
-const BALANCE := ["cycle","flight","turn_foot","turn_hips","toe_down","heel"]
+const MOTION := ["elapsed","duration","stride_time","step_rate","entry_rate","exit_rate","launch_speed","lunge_depth","lean","crouch","weight","lift","brake_time"]
+const BALANCE := ["cycle","flight","turn_foot","turn_hips","toe_down","heel","running","trail"]
 const ARM := ["recoil","recoil_velocity","last_base","base_speed"]
 const WRIST := ["last_aim","last_wrist","intent_rate","offset","angle","omega","previous_rate","grip_yield","blade_load","forte_load","forte_moment"]
-const SCALARS := 3*10+12+6+3*4+2*11+2*3+3*2+8
+const SCALARS := 3*10+13+8+3*4+2*11+2*3+3*2+8
 const INTERIOR := 23
 const BYTES := 4+4+SCALARS*4+4*INTERIOR
 

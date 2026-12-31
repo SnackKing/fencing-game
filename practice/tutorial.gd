@@ -42,7 +42,7 @@ var depth := 0.
 var reply_aim := Vector2.ZERO
 var feedback := ""
 var increment := 0
-var pressed_stop := false
+var released_fleche := false
 var pressed_center := false
 var point_error := Vector2.ZERO
 var hand_error := Vector2.ZERO
@@ -119,7 +119,6 @@ func partner(w: World) -> Command:
 	return d
 
 func input(action: String) -> void:
-	if action=="back": pressed_stop = true
 	if action=="center_hand": pressed_center = true
 	if action=="more": increment = 1
 	if action=="less": increment = -1
@@ -300,22 +299,23 @@ func coach(w: World,h: Human) -> void:
 			if w.hits[0]>=0 and (step_seen or a.sprinting):
 				complete("You scored during the flèche.")
 				return
-			task = "Extend with {extend}, then tap {fleche}."
-			hint = "Keep running past the first two steps. Tap {back} to brake."
+			task = "Extend with {extend}, then hold {fleche}."
+			hint = "Keep holding through the crossover and the first running step."
 			if a.phase=="cross" and blade.extension>.65: step_seen = true
-			if a.sprinting and advance>1.35:
+			if a.sprinting and h.c.fleche_held and not a.stop_requested and advance>1.35:
 				stage = 1
-				task = "Tap {back} to stop."
-				hint = "Release the key. Let your feet return to guard."
-			if a.phase in ["brake","settle"]:
+				task = "Release {fleche} to brake."
+				hint = "Let your feet settle back into guard."
+			if (a.sprinting or a.recovering_run) and not h.c.fleche_held: released_fleche = true
+			if released_fleche or a.recovering_run:
 				task = "Regain your balance."
 				hint = "You can still defend with your blade while braking."
 				if not step_seen: failure = "Extend before the crossing step."
-				elif stage!=1 or not pressed_stop: failure = "Run through the crossover, then tap {back}."
-			if stage==1 and a.phase=="ready" and pressed_stop and step_seen:
+				elif stage!=1 or not released_fleche: failure = "Hold {fleche} until the release cue."
+			if stage==1 and a.phase=="ready" and released_fleche and step_seen:
 				complete("You carried the attack through and recovered on balance.")
 		"Running finish":
-			task = "Chase the retreating coach with {fleche}."
+			task = "Hold {fleche} to chase the retreating coach."
 			hint = "Aim at the jacket and extend, or use {left} / {right} to pass in a clear lane."
 			if a.sprinting: step_seen = true
 			if step_seen and w.hits[0]>=0: complete("Your point landed during the attack.")

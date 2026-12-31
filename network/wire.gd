@@ -7,7 +7,7 @@ const World = preload("res://simulation/world.gd")
 const Referee = preload("res://referee/director.gd")
 const Resume = preload("res://network/resume_state.gd")
 const Kit = preload("res://core/kit.gd")
-const VERSION := 7
+const VERSION := 10
 const INTRO_BYTES := 11
 const LOBBY_BYTES := 21
 enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL, REMATCH }
@@ -44,6 +44,7 @@ static func input(c: Command,seq: int,serial: int,at := 0) -> PackedByteArray:
 	buf.put_u32(serial)
 	var flags := int(c.initiated)|(int(c.lunge)<<1)|(int(c.fleche)<<2)|(int(c.explosive)<<3)
 	flags |= (int(c.bounce)<<4)|(int(c.bounce_press)<<5)|(int(c.duck)<<6)|((c.step_press+1)<<7)
+	flags |= int(c.fleche_held)<<9
 	buf.put_u16(flags)
 	for f in [c.aim.x,c.aim.y,c.hand.x,c.hand.y,c.wrist.x,c.wrist.y,c.roll,c.extension,c.speed,
 			c.move.x,c.move.y,c.length,c.depth,c.lean]:
@@ -57,7 +58,7 @@ static func read_input(data: PackedByteArray) -> Command:
 	buf.data_array = data
 	buf.seek(9)
 	var flags := buf.get_u16()
-	if (flags>>7)>2: return null
+	if flags>>10 or ((flags>>7)&3)>2: return null
 	var c := Command.new()
 	c.initiated = bool(flags&1)
 	c.lunge = bool(flags&2)
@@ -66,7 +67,8 @@ static func read_input(data: PackedByteArray) -> Command:
 	c.bounce = bool(flags&16)
 	c.bounce_press = bool(flags&32)
 	c.duck = bool(flags&64)
-	c.step_press = (flags>>7)-1
+	c.step_press = ((flags>>7)&3)-1
+	c.fleche_held = bool(flags&512)
 	c.aim = Vector2(buf.get_float(),buf.get_float())
 	c.hand = Vector2(buf.get_float(),buf.get_float())
 	c.wrist = Vector2(buf.get_float(),buf.get_float())

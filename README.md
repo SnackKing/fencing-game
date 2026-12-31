@@ -26,7 +26,7 @@ For beats and flicks choose **Practice → Blade work**. The drill shows the dir
 
 **Settings → Sweep sensitivity** changes how far a linked drag travels. **Sweep speed** limits its pace. In practice, the blade diagram shows where the blades met, how long they pressed together and where contact ended. Use **Tab** to toggle the readout.
 
-Tap **G** once for a continuous flèche. Choose your lane with **A/D**, then tap **S** to brake if the attack misses. You can still use the blade while recovering. Tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
+Hold **G** to flèche and keep running. Steer with **A/D** and release **G** to brake. You can still use the blade while recovering. Tap **W** or **S** twice while stepping to set a faster tempo. Tap the opposite direction to check a step. Hold **Space** and alternate **W/S** for low rebounds. See the [controls guide](docs/CONTROLS.md) for the flick setup and optional spring return.
 
 ## Customize Fencer
 
@@ -36,7 +36,7 @@ The desktop builds use the [Double Touch Supporter Pack](https://snackking.itch.
 
 ## Fence a friend
 
-1. Both players need the new build (network protocol 7). Your hand and grip come from **Settings**.
+1. Both players need the new build (network protocol 10). Your hand and grip come from **Settings**.
 2. Open **Multiplayer**, choose **Rated** (default) or **Friendly**, then click **Create lobby**. Click **Copy** and send the code privately to your opponent.
 3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
 4. Check the mode, both players’ rank or placement progress, and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.

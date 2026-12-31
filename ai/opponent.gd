@@ -60,6 +60,7 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 		history.append([tick,other.joints.chest,other.w.guard,other.w.tip(),other.velocity,pressure_samples,w.tip()])
 	c.tick = tick
 	c.fleche = false
+	if not body.sprinting and body.queued_attack!="fleche": c.fleche_held = false
 	c.lunge = false
 	# Release the lateral input after the plant starts. A slow decision
 	# interval can outlast the stride and would otherwise repeat the step.
@@ -77,15 +78,15 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 	var distance := body.center.distance_to(chest)+rng.randfn(0,0.135-level*0.021)
 	if body.sprinting:
 		# Decide from the same delayed sighting as an attack. Take a lane if
-		# there is room, otherwise request a plant with the retreat command.
+		# there is room, otherwise release the flèche and brake.
 		var ahead := (chest-body.center).dot(body.forward)
 		var lane := signf(body.center.x-chest.x)
 		if lane==0.: lane = body.hand
 		c.move = Vector2.ZERO
 		if ahead<1.55 and absf(body.center.x-chest.x)<.44:
-			if ahead<.9 or absf(body.center.x)>.39: c.move.y = -1.
+			if ahead<.9 or absf(body.center.x)>.39: c.fleche_held = false
 			else: c.move.x = lane*body.side
-		if ahead<=0.: c.move.y = -1.
+		if ahead<=0.: c.fleche_held = false
 		return c
 	var danger: bool = obs[3].distance_to(body.joints.chest)<0.82 or obs[4].dot(body.forward)< -1.15
 	if danger and not previous: habit = lerpf(habit,1,0.23)
@@ -125,6 +126,7 @@ func sample(tick: int,body: Athlete,other: Athlete,margin: int,seconds: float) -
 		c.extension = 1
 		c.explosive = true
 		c.fleche = level>=3 and style==0 and distance>2.3 and rng.randf()<0.15
+		c.fleche_held = c.fleche
 		c.lunge = distance>1.89 and not c.fleche
 		if level>=2 and distance>2.1 and rng.randf()<0.24: target = guard+body.forward*0.13
 		attack_until = tick+rng.randi_range(102,145)

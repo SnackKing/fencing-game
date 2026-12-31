@@ -45,12 +45,12 @@ func _init() -> void:
 
 func fit(body) -> void:
 	var j: Dictionary = body.joints
-	var drive: float = body.balance.drive
+	var opened: float = body.balance.hand_openness(body)
 	basis = body.balance.hand_basis
 	position = j.off
-	thumb.rotation = Vector3(-.69,.12,-.04-.37*drive)
+	thumb.rotation = Vector3(-.69,.12,-.04-.37*opened)
 	for i in digits.size():
-		var curl := (.72+i*.161)*(1.-.92*drive)
-		digits[i][0].rotation = Vector3(-curl*.75,0,(i-1.4)*(.039+.108*drive))
+		var curl := (.72+i*.161)*(1.-.92*opened)
+		digits[i][0].rotation = Vector3(-curl*.75,0,(i-1.4)*(.039+.108*opened))
 		digits[i][1].rotation.x = -curl*1.25
 		digits[i][2].rotation.x = -curl*.56

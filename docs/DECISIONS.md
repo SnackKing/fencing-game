@@ -255,3 +255,31 @@ Use a 1,000 starting value and the standard Elo expectation scale of 400. Derive
 Use the U, E, D, C, B, A sequence familiar from [USA Fencing](https://www.usafencing.org/news/2024/february/22/ten-essential-tips-for-navigating-usa-fencing-national-tournaments). USA Fencing uses U for unrated. Double Touch displays Unrated during placements and treats U as the lowest of six game ranks afterward. Each letter has five divisions V through I. Each step spans 40 points, with extended bands at U V and A I. The game does not confer official ratings.
 
 Each client applies the referee's winner once on the transition to Finished and carries both updated ratings into a rematch. A disconnect before receiving that result leaves the local record unchanged. A disconnect during final delivery, a modified file or an unsaved profile can leave records inconsistent. This is a deliberate tradeoff for offline storage without a central authority.
+
+## 2026-12-31 · Flèche stride and recovery
+
+Keep G as a single launch. The crossover leads into a catch step, then alternating 0.71 m steps lasting 0.20 s at low fatigue. These replace the shorter running steps described on December 30. The moving foot, hip turn and free arm follow the same stride. Keep the weapon under player control throughout. A retreat input shortens the current running step at an estimated 8 m/s², then the landing leg supports a 0.22–0.26 s brake and a longer return to guard. These are simulation estimates. The scoring window and physical limits are unchanged.
+
+A blocked run plants the raised foot first and gathers the other foot around the stopped pelvis. During a practice break only the interrupted attack can finish moving. No additional input or scoring is accepted. A switch closure, a pass and a physical obstruction remain distinct reasons for ending the run.
+
+Protocol 8 carries brake time and the running arm blend for both athletes. Both peers need the new build. Treat a motion that ends within 0.1 microsecond of the intended footfall as landed so a restored float32 clock cannot add an extra tick to the stride.
+
+## 2026-12-31 · Hold G to run
+
+This supersedes the earlier flèche stop control. A press launches one attack. Holding G sustains the run in open space. Releasing G cancels a queued launch or starts slowing an active run on the next simulation tick. Once airborne, the fencer still has to land and regain balance. S requests a retreat after recovery. A touch, pass, obstruction or halt can end the run independently. The next attack requires a fresh press.
+
+Keep the attacking crossover distinct from the running follow-through. The front shoe rolls off the piste, the trailing heel folds up and the free shoulder counterbalances the stride. The player controls the weapon arm throughout. The visual references were [Fortune Fencing’s demonstration](https://www.youtube.com/watch?v=Hgs92PakRY8&t=13s) and [Fencer’s Edge’s lesson](https://www.youtube.com/watch?v=771TCmbu2eA). The distances and timing are gameplay estimates.
+
+Protocol 9 sends the launch and hold separately. Both peers need the updated build. Send changes to the held state immediately and include that state in the redundant input history so that one dropped packet cannot leave the opponent running.
+
+## 2026-12-31 · Free arm during the flèche
+
+The attack has one rearward reach. Keep the elbow outside the ribs as the arm opens, then let the bent arm swing slightly beside the waist during the run. This interpretation follows the [slow shoulder and hand demonstration](https://www.youtube.com/watch?v=771TCmbu2eA&t=162s) and [running follow-through](https://www.youtube.com/watch?v=Hgs92PakRY8&t=13s). Individual fencers vary.
+
+Solve the free arm from shoulder rotation and elbow bend. The previous wrist target could pull the elbow inward during the fold. Using the elbow plane to orient the palm also avoids sudden rolls when the forearm passes through vertical. Derive finger curl from the recorded shoulder-to-hand span so live play, replay and remote poses agree without another network field.
+
+## 2026-12-31 · Free arm follows weapon reach
+
+Keep the opening crossover. After that, let the actual weapon extension determine when the free elbow folds or opens again. A player can retract, hold a partial reach or renew the threat during a single run. Ease only the free arm, leaving the player's weapon and footwork controls unchanged. The shorter swing during a sustained reach keeps the trailing hand from pumping with each stride.
+
+Protocol 10 includes the smoothed reach value in each athlete's rollback state so resuming in the middle of a withdrawal preserves free-arm motion and target locations. Both players need this build. Recorded replay poses already include the solved elbow, wrist, palm orientation and fingers.

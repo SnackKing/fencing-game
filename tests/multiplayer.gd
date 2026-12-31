@@ -46,13 +46,14 @@ func codec() -> void:
 	c.lunge = true
 	c.move = Vector2(1,1)
 	c.step_press = -1
+	c.fleche_held = true
 	c.roll = -1.
 	c.hand = Vector2(20,0)
 	c.speed = 80
 	c.depth = 15
 	var data := Wire.input(c,3,4)
 	var read := Wire.read_input(data)
-	check(read.lunge and read.step_press==-1 and read.roll==-1 and read.hand.x<=.32001
+	check(read.lunge and read.fleche_held and read.step_press==-1 and read.roll==-1 and read.hand.x<=.32001
 			and read.move.length()<=1.00001 and read.speed<=4.1 and read.depth<=1.03,"command limits and action edges")
 	data.encode_float(11,NAN)
 	check(not Wire.read_input(data) and not Wire.read_input(data.slice(0,5)),"reject NaN and truncated controls")
@@ -75,13 +76,18 @@ func codec() -> void:
 		var run := Command.new()
 		for tick_no in 114:
 			run.fleche = tick_no==0
-			run.step_press = -1 if tick_no==113 else 0
+			run.fleche_held = tick_no<113
+			run.extension = 1. if tick_no<80 else 0.
 			actor.step(run,Wire.World.DT)
 		var packet := Wire.frame(live,ref,114,0,seat)
 		check(Wire.apply(packet,restored,copy,seat) and other.phase=="sprint" and other.stop_requested and other.lead==actor.lead,"replicate a pending brake on either seat")
+		check(actor.balance.trail>.5 and is_equal_approx(actor.balance.trail,other.balance.trail),"restore free-arm follow-through during a withdrawal")
+		var hand_error := 0.
 		for i in 220:
 			actor.step(Command.new(),Wire.World.DT)
 			other.step(Command.new(),Wire.World.DT)
+			hand_error = maxf(hand_error,actor.joints.off.distance_to(other.joints.off))
+		check(hand_error<.005,"prediction resumes the counterarm through the same landing")
 		check(actor.phase=="ready" and other.phase=="ready" and actor.center.distance_to(other.center)<.001,"restored sprint stops with the same plant")
 	var listener := Session.new()
 	listener.state = "Playing"
@@ -133,11 +139,13 @@ func launch(server: bool,rated := true) -> bool:
 	third.join(host.code,0)
 	check(until(func(): return third.state=="Error") and guest.state=="Lobby","third fencer rejected")
 	host.toggle_ready()
-	check(until(func(): return guest.ready==1) and guest.world==null and host.world==null,"one Ready does not start the bout")
+	# The two sockets can receive the roster in either order. toggle_ready
+	# inverts the host's last confirmed vote, so wait for both views.
+	check(until(func(): return host.ready==1 and guest.ready==1) and guest.world==null and host.world==null,"one Ready does not start the bout")
 	host.toggle_ready()
-	check(until(func(): return guest.ready==0),"cancel ready")
+	check(until(func(): return host.ready==0 and guest.ready==0),"cancel ready")
 	host.toggle_ready()
-	until(func(): return guest.ready==1)
+	check(until(func(): return host.ready==1 and guest.ready==1),"ready again before the guest leaves")
 	var previous_roster := host.roster
 	guest.close()
 	if not check(until(func(): return host.gear[1]==255 and host.ready==0),"leaving clears both readiness votes"): return false

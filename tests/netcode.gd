@@ -177,10 +177,10 @@ func buffered_inputs(check: Callable) -> void:
 			if stamp>0:
 				var action := Command.new()
 				action.fleche = stamp==1
-				action.step_press = -1 if stamp==155 else 0
+				action.fleche_held = stamp<155
 				history.append(Wire.input(action,room.ref.sequence,stamp,stamp+Wire.BUFFER))
 				if history.size()>Wire.REDUNDANCY: history.pop_front()
-				if stamp%2==0:
+				if stamp%2==0 and stamp!=156:
 					var packet := Wire.bundle(history)
 					room.accept_bundle(seat,packet)
 					room.accept_bundle(seat,packet)
@@ -189,7 +189,8 @@ func buffered_inputs(check: Callable) -> void:
 				if motor.fleche: attempts += 1
 				actor.step(motor,Wire.World.DT)
 				motor.consume_edges()
-			if t==157: check.call(actor.sprinting,"delayed flèche survives initial crossover")
+			if t==157: check.call(actor.sprinting and not actor.stop_requested,"delayed flèche survives initial crossover")
+			if t==175: check.call(actor.stop_requested,"a redundant G release brakes after a lost bundle")
 		check.call(attempts==1 and actor.phase=="ready","redundant launch and brake delivered once for each seat")
 	var link := Session.Link.new()
 	check.call(link.permitted("candidate:1 1 UDP 1 2001:db8::1 31000 typ host")

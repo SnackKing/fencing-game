@@ -68,6 +68,8 @@ func begin_exchange() -> void:
 
 func clear_keys() -> void:
 	down.clear()
+	c.fleche = false
+	c.fleche_held = false
 	drag_buttons.clear()
 	extend_wait = 0.
 	click_motion = Vector2.ZERO
@@ -245,6 +247,7 @@ func sample(tick: int, current: float) -> Command:
 	c.bounce_press = pending_bounce
 	c.bounce = pending_bounce or down.has("bounce")
 	pending_bounce = false
+	c.fleche_held = down.has("fleche")
 	c.duck = down.has("duck")
 	c.lean = axis("lean","away")
 	return c

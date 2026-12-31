@@ -108,16 +108,17 @@ func basic(title: String) -> void:
 		"Flèche":
 			event(Controls.mouse(1))
 			run_frames(95)
-			tap(KEY_G)
+			event(Controls.key(KEY_G))
 			run_frames(180)
-			tap(KEY_S)
+			event(Controls.key(KEY_G,false))
 			run_frames(35)
 		"Running finish":
 			event(Controls.key(KEY_D))
-			tap(KEY_G)
+			event(Controls.key(KEY_G))
 			run_frames(155)
 			event(Controls.key(KEY_D,false))
 			run_frames(260)
+			event(Controls.key(KEY_G,false))
 	run_frames(240)
 
 func blade_lesson(title: String,slow := false) -> void:

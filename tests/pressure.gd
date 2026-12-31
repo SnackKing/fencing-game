@@ -27,6 +27,7 @@ func press(test: Callable,world: World,attack: String) -> void:
 		if i==120 and attack not in ["walk","bounce"]: c.extension = 1
 		c.lunge = i==140 and attack=="lunge"
 		c.fleche = i==140 and attack=="fleche"
+		c.fleche_held = i>=140 and attack=="fleche"
 		if i==250:
 			c.move.y = 1
 			c.bounce = attack=="bounce"

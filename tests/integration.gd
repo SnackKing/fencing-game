@@ -133,21 +133,20 @@ func exercise() -> void:
 	check(game.world.tick==0,"reset")
 	# Move the pad outside the running lane. A pad hit correctly brakes the run.
 	game.world.drills.target.center.x += 2.
-	# Exercise a short key tap inside a held advance through the real input loop.
+	# Hold across the leading footfall and release from the run.
 	game.human.keys = Human.new().keys
 	game._input(Controls.key(KEY_W))
 	for i in 20: game._physics_process(World.DT)
 	game._input(Controls.key(KEY_G))
-	game._input(Controls.key(KEY_G,false))
 	for i in 50: game._physics_process(World.DT)
 	check(game.world.a.phase=="cross","G during advance reaches flèche crossover")
 	game._input(Controls.key(KEY_W,false))
 	for i in 200: game._physics_process(World.DT)
-	check(game.world.a.phase=="sprint","flèche runs until stopped")
-	game._input(Controls.key(KEY_S))
-	game._input(Controls.key(KEY_S,false))
+	check(game.world.a.phase=="sprint","held flèche runs after W is released")
+	game._input(Controls.key(KEY_G,false))
 	for i in 260: game._physics_process(World.DT)
 	check(game.world.a.phase=="ready" and game.world.a.center.z< -1.1,"flèche run and brake")
+	check_held_fleche(game)
 	game.start(-1,0,0.,null,true)
 	check(game.arena.gym.visible and game.ref.rules.goal==5,"short practice in the gym")
 	game.ref.rules.score = [4,4]
@@ -209,6 +208,32 @@ func exercise() -> void:
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_held_fleche(game: Main) -> void:
+	game.start(0,0)
+	game.world.drills.target.center.x += 2.
+	var a := game.world.a
+	var start := a.center
+	var launches := 0
+	var min_speed := INF
+	var key := Controls.key(KEY_G)
+	game._input(key)
+	key.echo = true
+	for tick in 600:
+		if tick%12==0: game._input(key)
+		if tick==330:
+			check(a.phase=="sprint" and start.z-a.center.z>4. and min_speed>1.6,
+					"held G keeps the head moving through the catch and repeated strides")
+			game._input(Controls.key(KEY_G,false))
+		var phase := a.phase
+		var head: Vector3 = a.joints.head
+		game._physics_process(World.DT)
+		if tick==330: check(a.stop_requested or a.recovering_run,"releasing G requests braking on the next physics tick")
+		if phase!="cross" and a.phase=="cross": launches += 1
+		if tick<330 and tick>40:
+			min_speed = minf(min_speed,(head.z-a.joints.head.z)/World.DT)
+	check(not game.human.down.has("fleche") and launches==1 and a.phase=="ready",
+			"G release finishes the attack without S and key repeat cannot relaunch")
 
 func check_career(game: Main) -> void:
 	var c := game.career
@@ -590,13 +615,21 @@ func check_tutorial(game: Main) -> void:
 	game.open_lesson(game.tutorial.lessons.size()-1)
 	game._input(Controls.key(KEY_RIGHT))
 	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.is_empty(),"review after final skip")
+	game.start_tutorial(false,game.Tutorial.BASIC.find("Flèche"))
+	game._input(Controls.mouse(MOUSE_BUTTON_LEFT))
+	for i in 95: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_G))
+	for i in 50: game._physics_process(World.DT)
+	game._input(Controls.key(KEY_G,false))
+	for i in 10: game._physics_process(World.DT)
+	check(game.tutorial.failure!="" and not game.tutorial.done,"early G release cannot satisfy the guided hold")
 	game.start_tutorial(false,game.Tutorial.BASIC.size()-1)
 	game._input(Controls.mouse(MOUSE_BUTTON_LEFT))
 	for i in 95: game._physics_process(World.DT)
 	game._input(Controls.key(KEY_D))
 	game._input(Controls.key(KEY_G))
-	game._input(Controls.key(KEY_G,false))
 	for i in 800:
+		if i==480: game._input(Controls.key(KEY_G,false))
 		if i==154: game._input(Controls.key(KEY_D,false))
 		game._physics_process(World.DT)
 	check(game.menu.page=="Summary" and not game.active and game.tutorial.passed.has(game.tutorial.index),

@@ -2,6 +2,11 @@ extends RefCounted
 const Command = preload("res://controllers/command.gd")
 const Weapon = preload("res://simulation/weapons/epee.gd")
 const IK = preload("res://animation/ik.gd")
+# Estimated run-out after the explosive crossover and catch step.
+const RUN_STEP := .71
+const RUN_TIME := .2
+const TOE_CLEARANCE := .045
+const RUN_DECELERATION := 8. # m/s² while checking a running stride
 var cfg = preload("res://simulation/default.tres")
 var load_state := preload("res://simulation/fatigue/load.gd").new()
 var balance := preload("res://animation/balance.gd").new()
@@ -33,8 +38,11 @@ var step_rate := 1.0
 var entry_rate := 0.
 var exit_rate := 0.
 var stop_requested := false
+var brake_time := 0.
 var sprinting: bool:
 	get: return phase in ["cross","run","sprint"]
+var recovering_run: bool:
+	get: return phase in ["brake","settle"] or (phase=="plant" and stop_requested)
 var launch_speed := 0.0
 var lunge_depth := 0.0
 var lean := 0.0
@@ -67,6 +75,7 @@ func _init(facing := 1.0, handed := 1.0, french := false) -> void:
 
 func begin(kind: String,f: Vector3,r: Vector3,seconds: float,first := true) -> void:
 	phase = kind
+	brake_time = 0.
 	checking = false
 	step_rate = 1.0
 	entry_rate = 0.
@@ -107,22 +116,26 @@ func stop_attack() -> void:
 	if sprinting: stop_requested = true
 
 func next_plant(c: Command) -> void:
-	var shift := Vector3.RIGHT*side*clampf(c.move.x,-1.,1.)*.145
+	var shift := Vector3.RIGHT*side*clampf(c.move.x,-1.,1.) * (.145 if phase=="cross" else .20)
 	if phase=="cross" and not stop_requested:
 		begin("run",rear+stride+shift,rear,.146)
 	elif stop_requested:
 		# The rear foot can plant first. Gather the weapon-side leg on
 		# the braking step rather than waiting for another full stride.
-		var speed := clampf(velocity.dot(forward),2.6,3.8)
-		var travel := forward*(.13*speed)
+		var speed := clampf(velocity.dot(forward),1.7,3.8)
+		var seconds := lerpf(.22,.26,smoothstep(2.,3.5,speed))
+		var travel := forward*(.5*seconds*speed)
 		var stop := center+travel
 		launch_speed = speed
-		begin("brake",stop+stride*.5,stop-stride*.5,.26)
+		# Keep the last landing down. The trailing foot takes the first
+		# braking step, whichever leg led at the stop request.
+		begin("brake",stop+stride*.5,stop-stride*.5,seconds,not lead)
 		stop_requested = false
-	elif lead:
-		begin("sprint",front,front+forward*.54-lateral*.17+shift,.155,false)
 	else:
-		begin("sprint",rear+stride+shift,rear,.155,true)
+		var support := front if lead else rear
+		var landing := support+forward*RUN_STEP+lateral*(-.17 if lead else .17)+shift
+		if lead: begin("sprint",front,landing,RUN_TIME,false)
+		else: begin("sprint",landing,rear,RUN_TIME,true)
 
 func travel_fraction(u: float,goal: Vector3) -> float:
 	# Cubic Hermite travel with continuous velocity through both footfalls.
@@ -200,7 +213,8 @@ func push_off(delta: Vector3,seconds: float,bounce: bool,explosive: bool) -> voi
 
 func walk(c: Command,dt: float) -> void:
 	footfall = false
-	if sprinting and (c.move.y<0 or c.step_press<0): stop_attack()
+	# A queued launch can be cancelled before the support foot lands.
+	if queued_attack=="fleche" and not c.fleche_held: queued_attack = ""
 	if phase=="lunged":
 		if c.move.y<0: begin("recover",rear+stride,rear,0.45)
 		elif (c.move.y>0 or c.fleche) and not stopped:
@@ -233,6 +247,9 @@ func walk(c: Command,dt: float) -> void:
 		if phase=="step" and not checking:
 			if queued_attack=="fleche" and (f1-f0).dot(forward)>0 and elapsed>=duration*0.5:
 				cross_over()
+	# Sample after launch so even a press and release between ticks gives
+	# one committed crossover and a recovery, never an unattended run.
+	if sprinting and not c.fleche_held: stop_attack()
 	if phase in ["ready","lunged"]: return
 	if phase=="step":
 		step_rate = move_toward(step_rate,-1. if checking else 1.,dt*30.)
@@ -242,12 +259,15 @@ func walk(c: Command,dt: float) -> void:
 			var next := queued_stride if queued_stride else forward*c.move.y+Vector3.RIGHT*side*c.move.x
 			exit_rate = .75 if not queued_attack and next.dot(f1-f0)>0 else 0.
 	elapsed += dt*step_rate
-	var u := clampf((elapsed+1e-9)/duration,0,1)
+	# A restored float32 time can undershoot a whole-tick landing by a
+	# few nanoseconds. Never add a stationary tick before the next plant.
+	var u := 1. if absf(elapsed-duration)<1e-7 else clampf((elapsed+1e-9)/duration,0,1)
 	if phase=="lunge":
 		if u<.45: lunge_depth = c.depth
 		# An adjustment during takeoff changes the landing gradually.
 		f1 = f1.move_toward(f0+forward*lunge_depth,dt*3.65)
-	lift = 0
+	var planting := recovering_run and phase!="settle"
+	if not recovering_run: lift = 0.
 	if phase=="hop":
 		# Short load and landing windows surround a low, ballistic flight.
 		var flight := clampf((u-.1)/.8,0.,1.)
@@ -255,23 +275,43 @@ func walk(c: Command,dt: float) -> void:
 		front = f0.lerp(f1,flight)+Vector3.UP*lift
 		rear = r0.lerp(r1,flight)+Vector3.UP*lift
 	else:
-		var separate := phase in ["step","brake"]
-		var a := u*2 if separate else u
-		front = foot(f0,f1,a-1 if separate and not lead else a)
-		rear = foot(r0,r1,a-1 if separate and lead else a)
+		var first := u
+		var second := u
+		if phase=="step" or planting:
+			# A crossover needs more time to bring the weapon leg through
+			# than a short gathering step from a front-foot landing.
+			var split := .64 if phase=="brake" and lead else .5
+			first = u/split
+			second = (u-split)/(1.-split)
+		front = foot(f0,f1,first if lead else second)
+		rear = foot(r0,r1,second if lead else first)
 		if phase=="cross":
 			# Push off behind the pelvis before swinging through. Give the
 			# heel clearance while the back foot turns into a running step.
 			rear = r0.lerp(r1,smoothstep(.402,1.,u))
 			rear -= forward*.147*smoothstep(.11,.45,u)*(1.-smoothstep(.47,.83,u))
-			rear.y += .207*smoothstep(.09,.55,u)*(1.-smoothstep(.55,1.,u))
-		elif phase=="sprint":
+			rear.y += .225*smoothstep(.09,.55,u)*(1.-smoothstep(.67,1.,u))
+			# The lead shoe rolls off the strip just before the rear foot
+			# lands. Carry that height into the catch rather than replanting.
+			front.y += TOE_CLEARANCE*smoothstep(.71,1.,u)
+		elif phase in ["run","sprint"]:
 			var swing := sin(PI*u)
-			if lead: front.y += .074*swing
-			else: rear.y += .074*swing
-			lift = .032*swing
+			# Fold the heel behind the knee before swinging the shin forward.
+			# Release reduces the swing as the fencer loads the braking leg.
+			var fold := swing*(1.+.64*cos(PI*u))*(1.-.5*smoothstep(0.,.13,brake_time))
+			var recovery := (Vector3.UP*.108-forward*.060)*fold
+			var takeoff := Vector3.UP*TOE_CLEARANCE*smoothstep(.78,1.,u)
+			front += recovery if lead else takeoff
+			rear += takeoff if lead else recovery
+			# Rise over the support leg, compress on landing. The catch
+			# step eases out of the low attack into the running rhythm.
+			lift = .057+.021*cos(TAU*(u+.09))
+			if phase=="run": lift *= smoothstep(.0,.96,u)
+		elif planting:
+			var sink := -.058*smoothstep(.0,.84,u)
+			lift = move_toward(lift,sink,dt*.84)
 		elif phase=="settle":
-			lift = -.046*sin(PI*u)
+			lift = move_toward(lift,-.058*(1.-smoothstep(.0,.94,u)),dt*.48)
 		elif phase=="lunge":
 			# Lead with the heel. The rear foot stays fixed throughout.
 			front = f0.lerp(f1,smoothstep(.02,.97,u))
@@ -289,7 +329,18 @@ func walk(c: Command,dt: float) -> void:
 		weight += shift/(f1-r1).dot(forward)*smoothstep(0.,1.,u)
 	elif phase=="cross":
 		goal += forward*.14
+	elif phase=="sprint":
+		# Keep the pelvis the same distance behind each arriving foot.
+		goal += forward*(RUN_STEP-cfg.stance)*.5
 	center = start.lerp(goal,travel_fraction(u,goal))
+	if stop_requested and (phase in ["run","sprint"] or (phase=="cross" and u>.5)):
+		# Check the stride immediately under load. Shorten the swing and
+		# the pelvis travel together, keeping the supporting shoe planted.
+		brake_time += dt
+		var shortening := forward*(.5*RUN_DECELERATION*brake_time*brake_time)
+		center -= shortening
+		if lead: front -= shortening
+		else: rear -= shortening
 	if checking and elapsed<=0.:
 		front = f0
 		rear = r0
@@ -299,8 +350,15 @@ func walk(c: Command,dt: float) -> void:
 		phase = "ready"
 	elif u>=1:
 		footfall = true
-		front = f1
-		rear = r1
+		if phase in ["run","sprint"]:
+			# Keep the shortened landing and carry the released toe into the next swing.
+			front.y = 0. if lead else TOE_CLEARANCE
+			rear.y = TOE_CLEARANCE if lead else 0.
+		elif phase=="cross":
+			rear.y = 0.
+		else:
+			front = f1
+			rear = r1
 		match phase:
 			"lunge": phase = "lunged"
 			"cross","run","sprint": next_plant(c)
@@ -343,10 +401,14 @@ func limit_advance(amount: float) -> void:
 	if phase=="lunge":
 		phase = "lunged"
 		front.y = 0
-	elif phase not in ["ready","lunged","plant"] and (f1+r1-2*center).dot(forward)>0:
-		var committed := sprinting or phase=="brake"
-		begin("plant",center+stride*0.5,center-stride*0.5,0.16)
-		stop_requested = committed
+	elif sprinting or phase=="brake":
+		# At a hard stop the torso cannot advance. Land the airborne shoe
+		# first and collect the other foot under the stationary pelvis.
+		begin("plant",center+stride*.5,center-stride*.5,.27,front.y>=rear.y)
+		stop_requested = true
+	elif phase not in ["ready","lunged","plant","settle"] and (f1+r1-2*center).dot(forward)>0:
+		begin("plant",center+stride*.5,center-stride*.5,.16)
+		stop_requested = false
 
 func step(c: Command,dt: float) -> void:
 	var before := center
@@ -355,7 +417,8 @@ func step(c: Command,dt: float) -> void:
 	balance.attack(self,dt)
 	var natural_lean := .226*balance.lunge+.445*balance.flight
 	var inclination := clampf(c.lean*.25+natural_lean,-.25,.482)
-	lean = move_toward(lean,inclination,dt*(4.1 if phase=="cross" else 1.9))
+	var lean_rate := 4.1 if phase=="cross" else (1.24 if phase in ["run","sprint"] else 1.9)
+	lean = move_toward(lean,inclination,dt*lean_rate)
 	crouch = move_toward(crouch,0.31 if c.duck else 0.0,dt*1.8)
 	var hips := balance.hip_axis(self)
 	var pelvis := center+Vector3.UP*(.855+lift-crouch-balance.drop)
@@ -405,7 +468,7 @@ func step(c: Command,dt: float) -> void:
 		var heading := forward if i==1 else (-lateral).lerp(forward,balance.turn_foot).normalized()
 		var roll: float = balance.heel if i==1 else balance.toe_down
 		# Roll over the ball of the supporting foot before leaving the ground.
-		if i==1 and roll>0.:
+		if roll>0. and (i==1 or balance.running>0.):
 			var pivot := forward*.20-Vector3.UP*.08
 			ankle += pivot-pivot.rotated(Vector3.UP.cross(forward),roll)
 		var knee := IK.hinge(hip,ankle,heading,cfg.thigh,cfg.shin)
