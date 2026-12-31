@@ -82,6 +82,10 @@ func until(condition: Callable) -> bool:
 func run(check: Callable,blocked: bool) -> void:
 	block_direct = blocked
 	if not check.call(open(),"local rendezvous fixture"): return
+	host.career.rating = 1300
+	host.career.wins = 5
+	guest.career.rating = 1100
+	guest.career.losses = 4 if blocked else 5
 	host.start_internet(1)
 	if not check.call(until(func(): return host.state=="Lobby"),"register host before publishing an invitation"): return
 	var code := host.code
@@ -89,6 +93,8 @@ func run(check: Callable,blocked: bool) -> void:
 			"share only public ID, room token and check digit")
 	guest.join(" "+code+"\n",2)
 	if not check.call(until(func(): return guest.state=="Lobby" and host.gear[1]==2),"join internet game by code"): return
+	check.call(host.ratings==[1300,1100] and guest.ratings==host.ratings and guest.rated,"starting ratings travel through the join code lobby")
+	check.call(host.placements==[5,4 if blocked else 5] and guest.placements==host.placements,"lobby agrees on placement counts")
 	check.call(guest.code==code and guest.internet.relayed==blocked and host.internet.relayed==blocked
 			and attempts==(3 if blocked else 1),"retry an unanswered direct connection before the relay")
 	check.call(until(func(): return guest.ping_ms>0 and host.ping_ms==guest.ping_ms),
@@ -104,6 +110,16 @@ func run(check: Callable,blocked: bool) -> void:
 	host.toggle_ready()
 	if not check.call(until(func(): return host.frame>0 and guest.frame>0),"both Ready start a synchronized internet bout"): return
 	if upgrade: interrupt_direct(check)
+	# The official decision also applies when priority breaks a tie.
+	host.server.ref.rules.score = [11,11]
+	host.server.ref.rules.priority = 1
+	host.server.ref.rules.winner = 1
+	host.server.ref.enter("Final salute",.01,"Salut")
+	check.call(until(func(): return host.state=="Finished" and guest.state=="Finished")
+			and host.ratings==[1270,1161 if blocked else 1130] and guest.ratings==host.ratings
+			and guest.placements==[5,5] and host.placements==guest.placements
+			and guest.career.wins==1 and host.career.losses==1,
+			"both seats use the referee’s priority winner on the active route")
 
 func interrupt_direct(check: Callable) -> void:
 	if not check.call(until(func(): return host.ref.phase=="Fence" and guest.ref.phase=="Fence"),

@@ -2,7 +2,7 @@
 
 A first-person fencing simulator for Godot 4.8 stable, Mobile renderer. Run `./tools/godot` here or import project.godot in Godot and press F5. The launcher checks the project-local Apple Silicon editor, GODOT (absolute executable path), then godot on PATH. On Windows use the standard Godot executable with --path . from this directory.
 
-On first launch, choose a local name, hand and grip. Start with **Basic tutorial** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. Solo bouts, practice and tutorials work offline. No account is required.
+On first launch, confirm a local name, hand and grip in **Player Settings**. Revisit those choices with **Settings → Replay introduction**. Start with **Basic tutorial** and see the [controls guide](docs/CONTROLS.md). See [progress](docs/PROGRESS.md) for the tested scope, [testing](docs/TESTING.md) for reproducible checks and [requirements](docs/REQUIREMENTS.md) for all acceptance criteria. Solo bouts, practice and tutorials work offline. No account is required.
 
 ## Play the local build
 
@@ -36,10 +36,16 @@ The desktop builds use the [Double Touch Supporter Pack](https://snackking.itch.
 
 ## Fence a friend
 
-1. Both players need the new build (network protocol 4). Your hand and grip come from **Settings**.
-2. Open **Multiplayer → Create lobby**. Click **Copy** and send the code privately to your opponent.
+1. Both players need the new build (network protocol 7). Your hand and grip come from **Settings**.
+2. Open **Multiplayer**, choose **Rated** (default) or **Friendly**, then click **Create lobby**. Click **Copy** and send the code privately to your opponent.
 3. The other fencer copies the code and chooses **Multiplayer → Join lobby → Paste and join**. They can also enter the case-sensitive code and press Return.
-4. Check the fencers and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
+4. Check the mode, both players’ rank or placement progress, and the live ping, then click **Ready** on each computer. You can cancel your vote until both are ready. Wait for **Allez !** before moving.
+
+**Career** tracks rated multiplayer on this device. Complete five rated bouts to reveal your starting rank. Wins and losses count. Rematches continue the same record. Friendly bouts, practice, solo and unfinished bouts leave it unchanged.
+
+Double Touch uses the letters **U → E → D → C → B → A**. Climb from division **V** to **I** in each letter. For example, E I advances to D V. These are game ranks inspired by [USA Fencing classifications](https://www.usafencing.org/rating-chart). The five placements and divisions are specific to this game.
+
+Each player starts with a hidden 1,000 Elo. Against an equally rated opponent, a win during placement earns 40 points and a later win earns 20. Upsets earn more. The lobby exchanges the underlying rating and placement count. Your display name and history stay local. No rating server, global leaderboard or account recovery is involved.
 
 Internet is the default. Neither player enters an IP address, forwards ports, creates an account or installs a separate networking tool.
 

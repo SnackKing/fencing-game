@@ -2,9 +2,30 @@
 
 ## First launch
 
-Choose a display name, weapon hand and grip. A blank name becomes **Fencer**. The preview mirrors the chosen hand. The name stays on this device and is separate from jacket lettering and multiplayer. **Settings → Edit profile** lets you change it later. **Replay introduction** reopens the first-run choices.
+On the first **Player Settings** screen, confirm a display name, weapon hand and grip with **Continue** or Return. New players start with **Right hand** selected and **Another Unrated fencer** in the name box. Clearing the box and continuing restores that name. The preview mirrors the chosen hand. The name stays on this device and is separate from jacket lettering and multiplayer. **Settings → Edit profile** lets you change it later. **Replay introduction** reopens the first-run choices.
 
-Go straight to either tutorial, or skip to the main menu. **Continue to Advanced after Basic** highlights that choice at the end of Basic. You always have time to review the course, try the coach or leave.
+After setup, start either tutorial or go to the main menu. **Continue to Advanced after Basic** highlights that choice at the end of Basic. You always have time to review the course, try the coach or leave.
+
+## Career
+
+Before creating a lobby in **Multiplayer**, the host selects **Rated** or **Friendly**. Check the mode and both players’ rank or placement progress before clicking **Ready**. Rematches keep the same mode.
+
+Complete **five rated bouts** to reveal your first letter and division. The five bars on **Career** fill after each result, win or loss. Your results screen reveals your rank after the fifth bout. From the sixth bout onward, it shows the points gained or lost and announces promotions. Progress carries over when you quit or edit your profile.
+
+| Game rank | Rating |
+| --- | --- |
+| U | Below 900 |
+| E | 900–1,099 |
+| D | 1,100–1,299 |
+| C | 1,300–1,499 |
+| B | 1,500–1,699 |
+| A | 1,700 and above |
+
+Every letter has five divisions, from V up to I. A division normally spans 40 points. U V includes all ratings below 740 and A I includes all ratings from 1,860 up. For example, a fencer at 1,156 is D IV and needs 24 more points for D III. These are in-game ranks only.
+
+**Career** shows wins, losses, win rate, touches scored and conceded, peak rating and the last five results on this device. Friendly bouts, unfinished matches, tutorial drills and solo play leave your record alone. Rated LAN bouts count even without an internet connection.
+
+## Bouts
 
 **Practice → Coach bout** is first to five. **Solo bout** and multiplayer are first to 15. A double at 4–4 or 14–14 leaves the score tied. In a coach bout and your first solo bout, tips explain the referee calls. Disable these under **Settings → First bout tips**. A completed bout lists awarded singles and doubles separately from penalties. If a solo bout ended on a recorded touch, **Watch final touch** replays it again. Skip to return to the same results.
 

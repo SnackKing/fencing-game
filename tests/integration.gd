@@ -1,6 +1,7 @@
 extends SceneTree
 const Controls = preload("res://tests/controls.gd")
 const Main = preload("res://core/main.gd")
+const Career = preload("res://core/career.gd")
 const Prefs = preload("res://core/preferences.gd")
 const Human = preload("res://input/human.gd")
 const World = preload("res://simulation/world.gd")
@@ -58,6 +59,15 @@ func exercise() -> void:
 	game.prefs.file = "user://test-int-%d.cfg"%Time.get_ticks_usec()
 	root.add_child(game)
 	check(game.menu.page=="Welcome","fresh launch asks for profile")
+	var field := game.menu.welcome.field
+	check(field.text=="Another Unrated fencer" and field.has_focus() and field.caret_blink and field.is_editing(),"editable default name has a blinking caret")
+	check(game.prefs.data.hand==0 and game.world.b.hand>0,"right hand is selected on first launch")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.menu.page=="Welcome" and not game.prefs.introduced,"Escape cannot skip initial setup")
+	field.text = "  "
+	game.menu.welcome.submit(game.menu)
+	check(game.menu.page=="Path" and game.prefs.player_name==Prefs.DEFAULT_NAME,"blank input uses the default name")
+	game.menu.show_page("Welcome")
 	game.menu.welcome.field.text = "  Zoë D’Arcy  "
 	game.menu.welcome.preview_buttons.hand[1].pressed.emit()
 	game.menu.welcome.preview_buttons.grip[1].pressed.emit()
@@ -175,12 +185,60 @@ func exercise() -> void:
 	check_polish(game)
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
+	check_career(game)
 	check_masks(game,false,false,"home clears the last touch")
 	print(checks," integration assertions, ",errors," failures")
 	DirAccess.remove_absolute(game.prefs.file)
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_career(game: Main) -> void:
+	var c := game.career
+	check(c.rating==0 and c.recent.is_empty() and not FileAccess.file_exists(c.file),"solo, coach and tutorials leave the career untouched")
+	menu_button(game,"Career")
+	check(game.menu.page=="Career" and Career.title(c.public_rating())=="Unrated" and c.placements()==0,"fresh career starts with five placements left")
+	menu_button(game,"Multiplayer")
+	check(game.menu.lobby_view.rated,"rated lobby is the default")
+	for mode in ["Friendly","Rated"]:
+		for b in game.menu.column.find_children("*","Button",true,false):
+			if b.text==mode:
+				b.pressed.emit()
+				break
+		check(game.menu.lobby_view.rated==(mode=="Rated"),"host selects "+mode)
+	check(Career.delta(1000,1000,true,5)==20 and Career.delta(1000,1400,true,5)==36 and Career.delta(1400,1000,true,5)==4,"normal equal, upset and expected wins")
+	check(Career.delta(Career.MAX_RATING,1200,true,5)==0 and Career.delta(1,2000,false,5)==0,"ratings stop at the two endpoints")
+	check(Career.delta(1000,1000,true,4)==40 and Career.delta(1000,1000,false,4)==-40,"fifth bout still uses accelerated Elo")
+	var index := 0
+	for letter in ["U","E","D","C","B","A"]:
+		for suffix in ["V","IV","III","II","I"]:
+			var start := Career.floor_for(index)
+			check(Career.title(start)==letter+" "+suffix and Career.division(start-1)==index-1,"division boundary "+letter+" "+suffix)
+			index += 1
+	check(Career.title(Career.MAX_RATING)=="A I" and Career.title(899)=="U I" and Career.title(900)=="E V","open end and letter transition")
+	for i in 5:
+		c.record(1000,true,15,9)
+		var saved := Career.new()
+		saved.read(c.file)
+		check(saved.placements()==i+1 and saved.rating==c.rating and saved.recent==c.recent,"placement and history survive restart "+str(i+1))
+		if i<4:
+			check(saved.public_rating()==0 and saved.peak==0 and not Career.progress(saved.rating,i+1).contains(str(c.rating)),"no early Elo or peak reveal")
+		else:
+			check(saved.public_rating()==c.rating and saved.peak==c.rating,"rank revealed at the end of the fifth bout")
+	var placed := c.rating
+	var change := c.record(1000,false,8,15)
+	check(change==Career.delta(placed,1000,false,5) and c.placements()==5,"normal adjustment starts on bout six")
+	game.menu.show_page("Career")
+	check(c.recent.size()==5 and c.peak>c.rating and c.recent[0][4]<0 and not c.unsaved,"history rolls over and peak survives a loss")
+	menu_button(game,"Back")
+	game.menu.show_page("Profile")
+	game.menu.welcome.field.text = "Changed name"
+	game.menu.welcome.submit(game.menu)
+	var restored := Career.new()
+	restored.read(c.file)
+	check(restored.rating==c.rating and restored.peak==c.peak and restored.recent==c.recent,"editing the profile preserves rank and history on disk")
+	check(restored.scored==83 and restored.conceded==60 and restored.wins==5 and restored.losses==1,"career totals survive beyond the recent five")
+	DirAccess.remove_absolute(c.file)
 
 func check_polish(game: Main) -> void:
 	var prefs := game.prefs

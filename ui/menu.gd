@@ -5,6 +5,7 @@ const Drills = preload("res://practice/drills.gd")
 const Tutorial = preload("res://practice/tutorial.gd")
 const Human = preload("res://input/human.gd")
 const ACTION_NAMES := {"more":"Extend increment","less":"Retract increment","hand":"Hand position","center_hand":"Center hand","quick":"Explosive steps","fleche":"Flèche","skip":"Skip replay or break","switch_hand":"Switch opponent hand"}
+const CareerView = preload("res://ui/career.gd")
 const ICE := Color("a6c7ef")
 const INK := Color("081321")
 var app
@@ -119,8 +120,8 @@ func show_page(name: String) -> void:
 	column.add_child(logo)
 	spacer(16)
 	var title := {"Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
-	title.merge({"Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
-	title.merge({"Welcome":"Meet your fencer","Profile":"Edit profile","Path":"Choose your path","ResetCourse":"Restart course?"})
+	title.merge({"Career":"Career","Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
+	title.merge({"Welcome":"Player Settings","Profile":"Edit profile","Path":"Choose your path","ResetCourse":"Restart course?"})
 	title.merge({"Swap":"Swap controls?","Defaults":"Reset controls?"})
 	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
 	if name!="Home":
@@ -138,9 +139,12 @@ func show_page(name: String) -> void:
 			button(column,"Multiplayer",show_page.bind("Multiplayer"))
 			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
+			CareerView.home(self)
 			button(column,"Customize Fencer",show_page.bind("Customize"))
 			button(column,"Settings",settings.bind("Home"))
 			button(column,"Quit",app.shutdown)
+		"Career":
+			CareerView.page(self)
 		"Multiplayer","Lobby","Join":
 			lobby_view.draw(self,name)
 		"ResetCourse":
@@ -247,7 +251,7 @@ func show_page(name: String) -> void:
 		"Results":
 			results()
 	var caption := "PISTE  01       /       INDIVIDUAL ÉPÉE"
-	if name=="Home": caption = (prefs.player_name if prefs.player_name else "Fencer")+"     /     "+("Left" if prefs.data.hand else "Right")+" hand     /     "+("French" if prefs.data.grip else "Pistol")+" grip"
+	if name=="Home": caption = (prefs.player_name)+"     /     "+("Left" if prefs.data.hand else "Right")+" hand     /     "+("French" if prefs.data.grip else "Pistol")+" grip"
 	var foot := label(root,caption,20,ICE)
 	foot.position = Vector2(114,1000)
 
@@ -255,7 +259,7 @@ func results() -> void:
 	var ref = app.ref
 	var me: int = app.seat
 	var other := 1-me
-	var name_text: String = prefs.player_name if prefs.player_name else "Fencer"
+	var name_text: String = prefs.player_name
 	var rival := "Rival" if app.online else ("Coach" if ref.rules.goal==5 else str(AI.LEVELS[app.level]).substr(4))
 	label(column,name_text+"    /    "+rival,25,ICE).clip_text = true
 	label(column,"%02d   —   %02d"%[ref.rules.score[me],ref.rules.score[other]],64)
@@ -271,6 +275,7 @@ func results() -> void:
 	spacer(15)
 	if app.online:
 		var s = app.online
+		CareerView.result(self,s)
 		if s.opponent_left: label(column,"Your opponent has left.",24,ICE)
 		else:
 			var votes: int = s.rematch

@@ -16,6 +16,7 @@ var network_revision := -1
 var supporter := preload("res://core/supporter.gd").new()
 var checkout := preload("res://core/itch_checkout.gd").new()
 var prefs := preload("res://core/preferences.gd").new()
+var career := preload("res://core/career.gd").new()
 var arena := preload("res://rendering/arena.gd").new()
 var sound := preload("res://audio/mixer.gd").new()
 var overlay := preload("res://ui/overlay.gd").new()
@@ -52,6 +53,8 @@ var headless := DisplayServer.get_name()=="headless"
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	prefs.read()
+	career.read(prefs.file.get_basename()+".career.cfg")
+	if not prefs.introduced: prefs.data.hand = 0
 	supporter.restore(checkout.product_id)
 	add_child(checkout)
 	checkout.verified.connect(_pack_verified)
@@ -82,7 +85,6 @@ func _ready() -> void:
 	add_child(menu)
 	configure()
 	home()
-	if not prefs.introduced: menu.show_page("Welcome")
 
 func configure() -> void:
 	var p := prefs.data
@@ -134,7 +136,7 @@ func home() -> void:
 	target.visible = false
 	ref = null
 	preview_fencer()
-	menu.show_page("Home")
+	menu.show_page("Home" if prefs.introduced else "Welcome")
 
 func preview_fencer() -> void:
 	world = World.new(-1,1.,false,1. if prefs.data.hand==0 else -1.,prefs.data.grip==1)
@@ -159,6 +161,8 @@ func multiplayer_menu(message := "") -> void:
 func connect_lobby(create: bool,value: String,dedicated := false,via_internet := false) -> void:
 	if online: return
 	online = Session.new()
+	online.career = career
+	online.rated = create and menu.lobby_view.rated
 	online.local_outfit = supporter.equipped.duplicate()
 	network_revision = -1
 	var kit := int(prefs.data.hand)+2*int(prefs.data.grip)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## One two-seat authoritative room. The local host also joins as a regular
 ## client. A separate headless server can run this same room on the internet.
+const Career = preload("res://core/career.gd")
 const Wire = preload("res://network/wire.gd")
 const Invite = preload("res://network/invite.gd")
 const Command = Wire.Command
@@ -18,6 +19,9 @@ var pending := {}
 var players: Array[ENetPacketPeer] = [null,null]
 var outfits := [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 var gear := [255,255]
+var rated := true
+var ratings := [0,0]
+var placements := [0,0]
 var token := 0
 var ready := 0
 var rematch := 0
@@ -69,9 +73,11 @@ func reject(peer: ENetPacketPeer,message: String) -> void:
 func lobby() -> void:
 	for index in 2:
 		if not players[index] or players[index].get_state()!=ENetPacketPeer.STATE_CONNECTED: continue
-		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0,int(remote_host)])
+		var packet := PackedByteArray([Wire.LOBBY,index,gear[0],gear[1],ready,0,0,0,0,0,0,0,0,int(remote_host),int(rated),0,0,0,0,placements[0],placements[1]])
 		packet.encode_u32(5,token)
 		packet.encode_u32(9,roster)
+		packet.encode_u16(15,ratings[0])
+		packet.encode_u16(17,ratings[1])
 		for kit in outfits: packet.append_array(Wire.Kit.encode(kit))
 		players[index].send(0,packet,Wire.RELIABLE)
 
@@ -83,6 +89,8 @@ func remove(peer: ENetPacketPeer) -> void:
 	stop_link()
 	latency.reset()
 	gear[i] = 255
+	ratings[i] = 0
+	placements[i] = 0
 	outfits[i] = Wire.Kit.EMPTY
 	ready = 0
 	if i==1 and not world:
@@ -93,6 +101,8 @@ func remove(peer: ENetPacketPeer) -> void:
 	players = [null,null]
 	outfits = [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 	gear = [255,255]
+	ratings = [0,0]
+	placements = [0,0]
 	token = 0
 	loaded = 0
 	skipping = 0
@@ -102,10 +112,13 @@ func remove(peer: ENetPacketPeer) -> void:
 
 func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	if not pending.has(peer): return
-	if data.size()!=7+Wire.Kit.BYTES or data[1]!=Wire.VERSION or data[2]>3:
+	if data.size()!=Wire.INTRO_BYTES+Wire.Kit.BYTES or data[1]!=Wire.VERSION or data[2]>3:
 		reject(peer,"Check that both players have the same game version.")
 		return
-	var outfit := Wire.Kit.decode(data.slice(7))
+	if data[7]>1 or data.decode_u16(8)>Career.MAX_RATING or data[10]>Career.PLACEMENTS:
+		reject(peer,"Invalid lobby settings.")
+		return
+	var outfit := Wire.Kit.decode(data.slice(Wire.INTRO_BYTES))
 	if outfit.is_empty():
 		reject(peer,"Invalid fencer appearance.")
 		return
@@ -125,6 +138,9 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		return
 	pending.erase(peer)
 	players[seat] = peer
+	if seat==0: rated = bool(data[7])
+	ratings[seat] = data.decode_u16(8)
+	placements[seat] = data[10]
 	outfits[seat] = outfit
 	gear[seat] = data[2]
 	roster += 1

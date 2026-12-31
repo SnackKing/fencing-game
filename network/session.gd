@@ -5,6 +5,12 @@ const Wire = preload("res://network/wire.gd")
 const Internet = preload("res://network/internet.gd")
 const Nearby = preload("res://network/nearby.gd")
 const Link = Room.Link
+const Career = preload("res://core/career.gd")
+var career := Career.new()
+var rated := true
+var ratings := [0,0]
+var placements := [0,0]
+var rating_change := 0
 var link: Link
 var local_test := false
 var upgrade := true
@@ -283,12 +289,19 @@ func receive(data: PackedByteArray) -> void:
 			if state!="Finished": fail(data.slice(1,161).get_string_from_utf8())
 			else: ended()
 		Wire.LOBBY:
-			if state not in ["Connecting","Lobby"] or data.size()!=14+2*Wire.Kit.BYTES or data[1]!=seat: return
+			if state not in ["Connecting","Lobby"] or data.size()!=Wire.LOBBY_BYTES+2*Wire.Kit.BYTES or data[1]!=seat: return
 			if data[2]>3 or (data[3]>3 and data[3]!=255): return
-			var split := 14+Wire.Kit.BYTES
-			var first := Wire.Kit.decode(data.slice(14,split))
+			var split := Wire.LOBBY_BYTES+Wire.Kit.BYTES
+			var first := Wire.Kit.decode(data.slice(Wire.LOBBY_BYTES,split))
 			var second := Wire.Kit.decode(data.slice(split))
 			if first.is_empty() or second.is_empty(): return
+			var pair := [data.decode_u16(15),data.decode_u16(17)]
+			if data[14]>1 or pair.max()>Career.MAX_RATING or pair[seat]!=career.rating: return
+			var counts := [data[19],data[20]]
+			if counts.max()>Career.PLACEMENTS or counts[seat]!=career.placements(): return
+			placements = counts
+			rated = bool(data[14])
+			ratings = pair
 			outfits = [first,second]
 			gear = [data[2],data[3]]
 			if gear[1]==255: ping_ms = -1
@@ -318,6 +331,7 @@ func receive(data: PackedByteArray) -> void:
 			if state not in ["Lobby","Finished"] or ready!=3 or gear[1]==255: return
 			if state=="Finished" and rematch!=3: return
 			# Keep the frame watermark across bouts to discard late poses.
+			rating_change = 0
 			rematch = 0
 			events = 0
 			recent.clear()
@@ -358,7 +372,21 @@ func receive(data: PackedByteArray) -> void:
 			if ref.phase!="Break": skip_requested = false
 			if ref.phase=="Finished":
 				state = "Finished"
+				if rated and ref.rules.winner in [0,1]: record_result()
 				revision += 1
+
+# Rematches skip the lobby. Advance both ratings from the same pre-bout pair
+# exactly once, on the first confirmed Finished frame.
+func record_result() -> void:
+	var other := 1-seat
+	var faced: int = ratings[other]
+	var won: bool = ref.rules.winner==seat
+	var rival_delta := Career.delta(faced,ratings[seat],not won,placements[other])
+	rating_change = career.record(faced,won,ref.rules.score[seat],ref.rules.score[other],placements[other])
+	ratings[seat] = career.rating
+	ratings[other] = Career.effective(faced)+rival_delta
+	placements[seat] = career.placements()
+	placements[other] = mini(Career.PLACEMENTS,placements[other]+1)
 
 func tick() -> void:
 	host_time += 1
@@ -383,7 +411,7 @@ func tick() -> void:
 				if internet:
 					internet.fallback_at = 0
 					internet.retry_at = 0
-				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token,local_outfit),Wire.RELIABLE)
+				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token,local_outfit,career.rating,rated,career.placements()),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
 				if state=="Finished":

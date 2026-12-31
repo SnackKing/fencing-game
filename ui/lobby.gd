@@ -5,6 +5,7 @@ const MINT := Color("56efbc")
 const MUTED := Color("adbed1")
 enum { INTERNET, LAN, SERVER }
 var route := INTERNET
+var rated := true
 var addresses := ["","",""]
 
 func field(m,placeholder: String) -> LineEdit:
@@ -57,27 +58,37 @@ func draw(m,page: String) -> void:
 			m.button(m.column,"Back",m.show_page.bind("Multiplayer"),55)
 		"Lobby": room(m,m.app.online)
 
-func options(m) -> void:
-	m.label(m.column,"1 V 1     /     FIRST TO 15",20,m.ICE)
-	if m.network_error: note(m,m.network_error,Color("ffb89c"))
-	m.spacer(8)
-	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==SERVER,route==INTERNET))
-	m.button(m.column,"Join lobby",m.show_page.bind("Join"))
-	m.spacer(20)
-	m.label(m.column,"HOST CONNECTION",18,m.ICE)
+func picker_row(m,options: Array,selected: int,choose: Callable) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",6)
+	row.add_theme_constant_override("separation",8)
 	m.column.add_child(row)
-	for i in 3:
-		var option: Button = m.button(row,["Internet","LAN","Server"][i],func():
-			route = i
+	for i in options.size():
+		var option: Button = m.button(row,options[i],func():
+			choose.call(i)
 			m.network_error = ""
 			m.show_page("Multiplayer"),50)
 		option.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if route==i:
+		if selected==i:
 			option.add_theme_stylebox_override("normal",m.style(Color("21496e"),true))
 			option.add_theme_color_override("font_color",MINT)
+
+func options(m) -> void:
+	if m.network_error:
+		note(m,m.network_error,Color("ffb89c"))
+	else:
+		m.label(m.column,"1 V 1     /     FIRST TO 15",20,m.ICE)
+	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==SERVER,route==INTERNET))
+	m.button(m.column,"Join lobby",m.show_page.bind("Join"))
+	m.spacer(6)
+	m.label(m.column,"WHEN YOU HOST",18,m.ICE)
+	picker_row(m,["Rated","Friendly"],int(not rated),func(i): rated = i==0)
+	if not rated: note(m,"Practice together without affecting either record.")
+	elif m.app.career.placements()<Session.Career.PLACEMENTS: note(m,"Your first five rated bouts decide your starting rank.")
+	else: note(m,"Finished bouts count toward both local ratings.")
+	m.spacer(4)
+	m.label(m.column,"HOST CONNECTION",18,m.ICE)
+	picker_row(m,["Internet","LAN","Server"],route,func(i): route = i)
 	if route==INTERNET:
 		note(m,"Create a lobby and share the code. The game tries a direct connection, then uses a relay if needed.")
 	elif route==LAN:
@@ -92,12 +103,12 @@ func options(m) -> void:
 			picker.item_selected.connect(func(i): addresses[LAN] = ips[i])
 			m.column.add_child(picker)
 		if addresses[LAN]=="127.0.0.1": note(m,"No LAN address found. Only this computer can join.",Color("ffb89c"))
-		else: note(m,"Host on your local network. Your opponent only needs the lobby code.")
+		else: note(m,"Share your code on the same local network.")
 	else:
 		var input := field(m,"Game server IPv4 address")
 		input.text = addresses[route]
 		input.text_changed.connect(func(value): addresses[route] = value.strip_edges())
-		note(m,"Optional dedicated server. For a regular bout with a friend, choose Internet.")
+		note(m,"For clubs with a dedicated server.")
 	m.spacer(12)
 	m.button(m.column,"Back",m.app.home,52)
 
@@ -108,7 +119,7 @@ func room(m,s: Session) -> void:
 		m.spacer(20)
 		m.button(m.column,"Cancel",m.app.multiplayer_menu,54)
 		return
-	m.label(m.column,"LOBBY CODE     /     1 V 1",19,m.ICE)
+	m.label(m.column,"LOBBY CODE     /     "+("RATED" if s.rated else "FRIENDLY"),19,MINT)
 	var strip := HBoxContainer.new()
 	m.column.add_child(strip)
 	var size := 24 if s.internet else 32
@@ -145,11 +156,11 @@ func room(m,s: Session) -> void:
 		m.label(line,"READY" if ready else ("OPEN" if s.gear[i]==255 else "NOT READY"),20,MINT if ready else MUTED)
 		var kit: int = s.gear[i]
 		if kit==255: note(m,"Waiting for your opponent to join…")
-		else: note(m,("Left-handed" if kit&1 else "Right-handed")+"   ·   "+("French" if kit&2 else "Pistol")+" grip")
+		else: note(m,("Left-handed" if kit&1 else "Right-handed")+"   ·   "+("French" if kit&2 else "Pistol")+" grip   ·   "+Session.Career.progress(s.ratings[i],s.placements[i]))
 		m.spacer(12)
 	var local_ready := s.ready&(1<<s.seat)
 	var action: Button = m.button(m.column,"Cancel ready" if local_ready else "Ready",s.toggle_ready)
 	action.disabled = s.gear[1]==255
 	action.add_theme_stylebox_override("disabled",m.style(Color("152b4377")))
-	note(m,"Both players must be ready. Esc leaves the clock running.")
+	note(m,"Both players must be ready. "+("This bout affects your rating." if s.rated else "Your rating won’t change."))
 	m.button(m.column,"Leave lobby",m.app.multiplayer_menu,52)

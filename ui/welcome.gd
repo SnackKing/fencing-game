@@ -3,6 +3,7 @@ extends RefCounted
 const MINT = Color("5cf0c9")
 var field: LineEdit
 var message: Label
+var session_button: Button
 var preview_buttons := {}
 var original := Vector2i.ZERO
 
@@ -33,10 +34,18 @@ func refresh(m,key: String) -> void:
 func draw(m) -> void:
 	original = Vector2i(m.prefs.data.hand,m.prefs.data.grip)
 	m.label(m.column,"YOUR DISPLAY NAME",19,m.ICE)
-	field = m.lobby_view.field(m,"Fencer")
+	field = m.lobby_view.field(m,"Enter a name")
 	field.max_length = 24
 	field.text = m.prefs.player_name
+	field.caret_blink = true
+	field.caret_blink_interval = .5
+	field.add_theme_color_override("caret_color",MINT)
+	field.add_theme_color_override("selection_color",Color("225574"))
+	field.add_theme_constant_override("caret_width",3)
+	field.caret_column = field.text.length()
 	field.grab_focus()
+	field.edit()
+	if not m.prefs.introduced: field.select_all()
 	field.text_submitted.connect(func(_value): submit(m))
 	m.label(m.column,"Stored on this device. Use a name or nickname.",21,m.ICE)
 	m.spacer(12)
@@ -45,20 +54,30 @@ func draw(m) -> void:
 	choice(m,"grip","GRIP",["Pistol","French"])
 	m.spacer(14)
 	message = m.label(m.column,"",20,Color("ffcf80"))
+	message.hide()
 	m.button(m.column,"Save profile" if m.page=="Profile" else "Continue   →",submit.bind(m)).add_theme_color_override("font_color",MINT)
-	m.button(m.column,"Cancel" if m.page=="Profile" else "Skip for now",cancel.bind(m),50)
+	if m.page=="Profile": m.button(m.column,"Cancel",cancel.bind(m),50)
+	session_button = m.button(m.column,"Use these settings for this session",submit.bind(m,false),50)
+	session_button.hide()
 
-func submit(m) -> void:
+func submit(m,persist := true) -> void:
+	var previous_name: String = m.prefs.player_name
+	var completed: bool = m.prefs.introduced
 	m.prefs.player_name = field.text.strip_edges().left(24)
-	if m.prefs.player_name.is_empty(): m.prefs.player_name = "Fencer"
+	if m.prefs.player_name.is_empty(): m.prefs.player_name = m.prefs.DEFAULT_NAME
 	m.prefs.introduced = true
-	if not m.prefs.save():
-		message.text = "Couldn’t save. Retry or press Esc to play offline."
+	if persist and not m.prefs.save():
+		m.prefs.introduced = completed
+		m.prefs.player_name = previous_name
+		message.show()
+		message.text = "Couldn’t save. Retry or use these settings until you quit."
+		session_button.show()
 		return
 	if m.page=="Profile": m.app.home()
 	else: m.show_page("Path")
 
 func cancel(m) -> void:
+	if not m.prefs.introduced: return
 	m.prefs.data.hand = original.x
 	m.prefs.data.grip = original.y
 	m.app.home()

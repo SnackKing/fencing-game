@@ -101,12 +101,16 @@ func codec() -> void:
 		listener.receive(frame)
 		check(listener.events==0,"duplicate frame cannot repeat "+key)
 
-func launch(server: bool) -> bool:
+func launch(server: bool,rated := true) -> bool:
 	host = Session.new()
+	host.rated = rated
 	guest = Session.new()
 	third = Session.new()
 	host.port = Invite.PORT+30
 	host.local_outfit = {"mask":4,"guard":2,"shoe":5,"glove":8,"surname":"MARTIN","nation":"USA"}
+	guest.career.rating = 1222
+	guest.career.wins = 3
+	guest.rated = not rated
 	guest.local_outfit = {"mask":6,"guard":3,"shoe":7,"glove":2,"surname":"ROSSI","nation":"ITA"}
 	if server:
 		dedicated = Room.new()
@@ -123,6 +127,7 @@ func launch(server: bool) -> bool:
 	third = Session.new()
 	guest.join(host.code,2)
 	if not check(until(func(): return guest.state=="Lobby" and host.gear==[1,2]),"guest joins by code"): return false
+	check(host.rated==rated and guest.rated==rated and guest.ratings==[0,1222] and host.ratings==guest.ratings and host.placements==[0,3],"the host selects the mode and both see the same ratings before Ready")
 	check(guest.gear==host.gear and guest.seat==1 and host.seat==0,"roles and kit")
 	check(host.outfits==[host.local_outfit,guest.local_outfit] and guest.outfits==host.outfits,"each seat sees both outfits")
 	third.join(host.code,0)
@@ -136,6 +141,7 @@ func launch(server: bool) -> bool:
 	var previous_roster := host.roster
 	guest.close()
 	if not check(until(func(): return host.gear[1]==255 and host.ready==0),"leaving clears both readiness votes"): return false
+	check(host.ratings==[0,0] and host.placements==[0,0],"clear departing rating and placements")
 	check(host.outfits==[host.local_outfit,Wire.Kit.EMPTY],"clear the departing guest's equipment")
 	guest = Session.new()
 	guest.join(host.code,2)
@@ -194,6 +200,9 @@ func play(server: bool) -> void:
 		check(until(func(): return host.state=="Finished" and guest.state=="Finished")
 				and host.ref.rules.winner==1 and guest.ref.rules.score==[12,15],"final result reaches both peers")
 		var previous := Wire.frame(room.world,room.ref,room.clock,0)
+		guest.receive(previous)
+		check(host.ratings==[960,1040] and host.ratings==guest.ratings and host.rating_change==-40 and guest.rating_change==40,"both seats agree on first rating transfer")
+		check(guest.career.wins==1 and host.career.losses==1 and guest.career.scored==15 and host.career.scored==12 and guest.career.conceded==12,"a duplicate result cannot count twice")
 		host.toggle_rematch()
 		check(until(func(): return guest.rematch==1 and host.rematch==1) and room.ref.phase=="Finished","one vote leaves the result intact")
 		host.toggle_rematch()
@@ -204,6 +213,24 @@ func play(server: bool) -> void:
 		guest.receive(previous)
 		check(guest.state=="Playing" and guest.ref.rules.score==[0,0] and host.rematch==0,"stale final frame cannot finish a new game")
 		check(until(func(): return host.ref.phase=="Fence" and guest.ref.phase=="Fence",1300),"rematch reaches Allez")
+		check(guest.rating_change==0 and guest.career.wins==1 and host.career.losses==1,"rematch votes and stale frames preserve the record")
+		room.ref.rules.score = [15,9]
+		room.ref.rules.winner = 0
+		room.ref.enter("Final salute",.01,"Salut")
+		check(until(func(): return host.state=="Finished" and guest.state=="Finished") and host.ratings==[1009,991] and guest.ratings==host.ratings and guest.career.losses==1 and host.career.wins==1,"rematch uses new ratings and awards an upset bonus")
+		for bout in range(3,7):
+			guest.toggle_rematch()
+			host.toggle_rematch()
+			if not check(until(func(): return host.state=="Playing" and guest.state=="Playing" and room.loaded==3),"load rematch "+str(bout)): return
+			var before := host.ratings.duplicate()
+			room.ref.rules.score = [15,8]
+			room.ref.rules.winner = 0
+			room.ref.enter("Final salute",.01,"Salut")
+			if not check(until(func(): return host.state=="Finished" and guest.state=="Finished"),"finish rematch "+str(bout)): return
+			var count := mini(bout,5)
+			check(host.placements==[count,count] and guest.placements==host.placements and host.ratings==guest.ratings,"placement synchronization through bout "+str(bout))
+			check((host.career.public_rating()>0)==(bout>=5) and (guest.career.public_rating()>0)==(bout>=5),"both ranks revealed at five")
+			check(host.rating_change==Session.Career.delta(before[0],before[1],true,bout-1) and guest.rating_change==-host.rating_change,"matching adjustments across placement boundary")
 		guest.close()
 		host.close()
 		check(until(func(): return not room.world and room.players==[null,null]),"both clients can leave together")
@@ -215,6 +242,7 @@ func play(server: bool) -> void:
 	else:
 		guest.close()
 		check(until(func(): return host.state=="Error"),"disconnect ends the live bout")
+		check(host.career.rating==0 and guest.career.rating==0 and host.placements==[0,0],"unfinished bouts leave no record")
 
 func _initialize() -> void:
 	codec()
@@ -223,6 +251,14 @@ func _initialize() -> void:
 		var directory := preload("res://tests/rendezvous.gd").new()
 		directory.run(check,blocked)
 		directory.close()
+	if launch(false,false):
+		host.server.ref.rules.score = [15,7]
+		host.server.ref.rules.winner = 0
+		host.server.ref.enter("Final salute",.01,"Salut")
+		check(until(func(): return host.state=="Finished" and guest.state=="Finished") and host.career.wins==0 and guest.career.losses==0 and host.ratings==[0,0] and guest.ratings==[0,0] and host.placements==[0,0] and guest.placements==[0,0],"a completed friendly affects neither record")
+	host.close()
+	guest.close()
+	third.close()
 	for remote in [false,true]:
 		if launch(remote): play(remote)
 		host.close()
