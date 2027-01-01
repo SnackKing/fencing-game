@@ -116,18 +116,97 @@ var tick: int:
 	get: return floori(cursor)
 var progress: float:
 	get:
-		if format==Format.VERTICAL_CUT:
-			var act1 := maxf(1.,float(last_tick-first_tick))+POV_HOLD/World.DT
-			var rewind := cut_rewind_start()
-			var act2 := maxf(1.,float(last_tick-rewind))/SLOW_RATE
-			var elapsed := (cursor-first_tick)+pov_hold/World.DT if cut_stage==0 else act1+(cursor-rewind)/SLOW_RATE
-			return clampf(elapsed/maxf(1.,act1+act2),0.,1.)
-		return (cursor-first_tick)/maxf(1.,last_tick-first_tick)
+		return clampf(elapsed_time()/total_duration(),0.,1.)
 var speed: float:
 	get:
 		if format==Format.VERTICAL_CUT:
 			return 1. if cut_stage==0 else SLOW_RATE
 		return SLOW_RATE if cursor>=slow_tick else 1.
+
+func total_duration() -> float:
+	if first_tick<0 or last_tick<first_tick: return 1.
+	if format==Format.VERTICAL_CUT:
+		var act1 := float(last_tick-first_tick)*World.DT+POV_HOLD
+		var rewind := cut_rewind_start()
+		var act2 := float(last_tick-rewind)*World.DT/SLOW_RATE+HOLD_SECONDS
+		return maxf(0.1,act1+act2)
+	var split_t := clampi(slow_tick,first_tick,last_tick)
+	var fast_s := float(split_t-first_tick)*World.DT
+	var slow_s := float(last_tick-split_t)*World.DT/SLOW_RATE
+	return maxf(0.1,fast_s+slow_s+HOLD_SECONDS)
+
+func elapsed_time() -> float:
+	if first_tick<0 or last_tick<first_tick: return 0.
+	if format==Format.VERTICAL_CUT:
+		var act1_move := float(last_tick-first_tick)*World.DT
+		if cut_stage==0:
+			return clampf(cursor-first_tick,0.,float(last_tick-first_tick))*World.DT+pov_hold
+		var rewind := cut_rewind_start()
+		return act1_move+POV_HOLD+clampf(cursor-rewind,0.,float(last_tick-rewind))*World.DT/SLOW_RATE+hold
+	var split_t := clampi(slow_tick,first_tick,last_tick)
+	if cursor<=split_t:
+		return maxf(0.,cursor-first_tick)*World.DT
+	return float(split_t-first_tick)*World.DT+clampf(cursor-split_t,0.,float(last_tick-split_t))*World.DT/SLOW_RATE+hold
+
+func hit_progress_marks() -> PackedFloat32Array:
+	var marks := PackedFloat32Array()
+	var total := total_duration()
+	if first_tick<0 or last_tick<first_tick or total<=0.: return marks
+	if format==Format.VERTICAL_CUT:
+		var act1_hit := float(last_tick-first_tick)*World.DT
+		var rewind := cut_rewind_start()
+		var act2_hit := act1_hit+POV_HOLD+float(last_tick-rewind)*World.DT/SLOW_RATE
+		marks.append(clampf(act1_hit/total,0.,1.))
+		marks.append(clampf(act2_hit/total,0.,1.))
+	else:
+		var split_t := clampi(slow_tick,first_tick,last_tick)
+		var hit_s := float(split_t-first_tick)*World.DT+float(last_tick-split_t)*World.DT/SLOW_RATE
+		marks.append(clampf(hit_s/total,0.,1.))
+	return marks
+
+func seek_normalized(ratio: float) -> void:
+	if first_tick<0 or last_tick<first_tick: return
+	var sec := clampf(ratio,0.,1.)*total_duration()
+	if format==Format.VERTICAL_CUT:
+		var act1_move := float(last_tick-first_tick)*World.DT
+		var rewind := cut_rewind_start()
+		var act2_move := float(last_tick-rewind)*World.DT/SLOW_RATE
+		if sec<act1_move:
+			cut_stage = 0
+			cursor = clampf(first_tick+sec/World.DT,first_tick,last_tick)
+			pov_hold = 0.
+			hold = 0.
+		elif sec<act1_move+POV_HOLD:
+			cut_stage = 0
+			cursor = last_tick
+			pov_hold = sec-act1_move
+			hold = 0.
+		elif sec<act1_move+POV_HOLD+act2_move:
+			cut_stage = 1
+			pov_hold = 0.
+			hold = 0.
+			cursor = clampf(rewind+((sec-act1_move-POV_HOLD)*SLOW_RATE)/World.DT,rewind,last_tick)
+		else:
+			cut_stage = 1
+			pov_hold = 0.
+			cursor = last_tick
+			hold = clampf(sec-act1_move-POV_HOLD-act2_move,0.,HOLD_SECONDS)
+	else:
+		var split_t := clampi(slow_tick,first_tick,last_tick)
+		var fast_s := float(split_t-first_tick)*World.DT
+		var slow_s := float(last_tick-split_t)*World.DT/SLOW_RATE
+		cut_stage = 0
+		pov_hold = 0.
+		if sec<fast_s:
+			cursor = clampf(first_tick+sec/World.DT,first_tick,split_t)
+			hold = 0.
+		elif sec<fast_s+slow_s:
+			cursor = clampf(split_t+((sec-fast_s)*SLOW_RATE)/World.DT,split_t,last_tick)
+			hold = 0.
+		else:
+			cursor = last_tick
+			hold = clampf(sec-fast_s-slow_s,0.,HOLD_SECONDS)
+	pose()
 
 func _init() -> void:
 	frames.resize(CAPACITY)
@@ -375,25 +454,28 @@ func place_diagonal_camera(camera: Camera3D,reduced: bool) -> void:
 	var height := maxf(2.95,maxf(req_h,req_w/VERTICAL_ASPECT))
 	camera.fov = rad_to_deg(2.*atan(height/(2.*camera.position.distance_to(mid))))
 
-func place_camera(camera: Camera3D,reduced: bool) -> void:
+func place_camera(camera: Camera3D,reduced: bool,stage_height_ratio := 1.0) -> void:
 	if format==Format.VERTICAL_CUT:
 		if cut_stage==0: place_pov_camera(camera,pov_side,true)
 		else: place_diagonal_camera(camera,reduced)
+		_scale_camera_fov(camera,stage_height_ratio)
 		return
 	if format==Format.VERTICAL_SPLIT:
 		place_diagonal_camera(camera,reduced)
+		_scale_camera_fov(camera,stage_height_ratio)
 		return
 	# Player on screen left, opponent on screen right. Establish the strip
 	# first, then bring the action closer as the last quarter second begins.
+	var frame_progress := (cursor-first_tick)/maxf(1.,float(last_tick-first_tick))
 	var opening := frames[first_tick%CAPACITY]
 	var finish := frames[last_tick%CAPACITY]
 	var start_mid: Vector3 = (opening.a.joints.hip+opening.b.joints.hip)*.5
 	var end_mid: Vector3 = (finish.a.joints.hip+finish.b.joints.hip)*.5
 	var span: float = absf(opening.a.joints.hip.z-opening.b.joints.hip.z)
 	var width := maxf(5.2,span+2.0)
-	var follow := smoothstep(.0,.87,progress)
+	var follow := smoothstep(.0,.87,frame_progress)
 	var mid := start_mid.lerp(end_mid,follow)
-	var zoom := smoothstep(.43,1.,progress)
+	var zoom := smoothstep(.43,1.,frame_progress)
 	if reduced:
 		mid = (start_mid+end_mid)*.5
 		width += absf(start_mid.z-end_mid.z)
@@ -404,3 +486,8 @@ func place_camera(camera: Camera3D,reduced: bool) -> void:
 	camera.look_at(mid)
 	var height := lerpf(width/1.77778,2.69,zoom)
 	camera.fov = rad_to_deg(2.*atan(height/(2.*camera.position.distance_to(mid))))
+	_scale_camera_fov(camera,stage_height_ratio)
+
+static func _scale_camera_fov(camera: Camera3D,ratio: float) -> void:
+	if ratio>0.1 and ratio<0.999:
+		camera.fov = rad_to_deg(2.*atan(tan(deg_to_rad(camera.fov)*.5)/ratio))

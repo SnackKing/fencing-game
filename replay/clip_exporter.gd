@@ -6,9 +6,11 @@ const World = preload("res://simulation/world.gd")
 const TouchReplay = preload("res://replay/touch_replay.gd")
 const Steel = preload("res://audio/steel.gd")
 
-enum Target { SAVE_ONLY, TIKTOK, INSTAGRAM }
+enum Target { SAVE_ONLY, TIKTOK, INSTAGRAM, YOUTUBE }
 const TIKTOK_UPLOAD_URL := "https://www.tiktok.com/tiktokstudio/upload"
 const INSTAGRAM_URL := "https://www.instagram.com/"
+const YOUTUBE_UPLOAD_URL := "https://www.youtube.com/upload"
+const GAME_SHARE_URL := "https://snackking.itch.io/double-touch"
 const FPS := 60
 const AUDIO_RATE := 48000
 const MAX_EXPORT_FRAMES := 540 # 9.0 s ceiling
@@ -17,6 +19,7 @@ var exporting := false
 var progress := 0.0
 var status_text := ""
 var last_export_path := ""
+var last_copied_caption := ""
 var custom_output_dir := ""
 var _fallback_bank := {}
 
@@ -39,6 +42,25 @@ static func crop_rect_for_9_16(img_size: Vector2i) -> Rect2i:
 	var w := maxi(2,mini(img_size.x-x,roundi(608.*scale)) & ~1)
 	var h := maxi(2,mini(img_size.y-y,roundi(1080.*scale)) & ~1)
 	return Rect2i(x,y,w,h)
+
+static func crop_rect_for_16_9(img_size: Vector2i) -> Rect2i:
+	var scale := minf(float(img_size.x)/1920.,float(img_size.y)/1080.)
+	var ox := (float(img_size.x)-1920.*scale)*.5
+	var oy := (float(img_size.y)-1080.*scale)*.5
+	var x := clampi(roundi(ox),0,maxi(0,img_size.x-2))
+	var y := clampi(roundi(oy),0,maxi(0,img_size.y-2))
+	var w := maxi(2,mini(img_size.x-x,roundi(1920.*scale)) & ~1)
+	var h := maxi(2,mini(img_size.y-y,roundi(1080.*scale)) & ~1)
+	return Rect2i(x,y,w,h)
+
+static func build_share_caption(clip,seat: int,target: int,is_vertical: bool) -> String:
+	var action := "Double touch" if (clip.touches[0] and clip.touches[1]) else ("Touch scored" if clip.touches[seat] else "Exchange")
+	if clip.touches[seat] and not clip.touches[1-seat]:
+		action = clip.touches[seat].region+" touch"
+	var tags := "#DoubleTouch #Fencing #Epee #IndieGame"
+	if target==Target.YOUTUBE and is_vertical:
+		tags += " #Shorts"
+	return "%s in Double Touch — realistic 1st-person épée fencing sim. Play free: %s %s"%[action,GAME_SHARE_URL,tags]
 
 static func _mac_encoder_path() -> String:
 	var bundled := OS.get_executable_path().get_base_dir().path_join("epee-encode")
@@ -410,14 +432,18 @@ static func _audio_trak(samples: int,movie_dur: int,offset: int) -> PackedByteAr
 	trak.append_array(_atom("mdia",mdia))
 	return _atom("trak",trak)
 
-func _start_web_capture(stem: String) -> bool:
+func _start_web_capture(stem: String,is_vertical := true) -> bool:
 	if not OS.has_feature("web"): return false
+	var out_w := 720 if is_vertical else 1280
+	var out_h := 1280 if is_vertical else 720
+	var src_ox := 656 if is_vertical else 0
+	var src_w := 608 if is_vertical else 1920
 	var js := """
 	(function() {
 		const src = document.getElementById('canvas') || document.querySelector('canvas');
 		if (!src || typeof MediaRecorder === 'undefined') return false;
 		const out = document.createElement('canvas');
-		out.width = 720; out.height = 1280;
+		out.width = %d; out.height = %d;
 		const ctx = out.getContext('2d');
 		const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 		let mime = '';
@@ -439,36 +465,44 @@ func _start_web_capture(stem: String) -> bool:
 		window.__dtRec = {
 			snap: () => {
 				const sc = Math.min(src.width / 1920, src.height / 1080);
-				const ox = (src.width - 1920 * sc) * 0.5 + 656 * sc;
+				const ox = (src.width - 1920 * sc) * 0.5 + %d * sc;
 				const oy = (src.height - 1080 * sc) * 0.5;
-				ctx.drawImage(src, ox, oy, 608 * sc, 1080 * sc, 0, 0, 720, 1280);
+				ctx.drawImage(src, ox, oy, %d * sc, 1080 * sc, 0, 0, %d, %d);
 			},
 			stop: () => { if (rec.state !== 'inactive') rec.stop(); window.__dtRec = null; }
 		};
 		return true;
 	})();
-	""" % stem
+	""" % [out_w,out_h,stem,src_ox,src_w,out_w,out_h]
 	return JavaScriptBridge.eval(js,true)==true
 
 func export_and_share(app,target: int,force_mov := false) -> String:
 	if exporting or not app or not app.review: return ""
 	exporting = true
 	progress = 0.0
-	status_text = "Preparing 9:16 video…"
+	status_text = "Preparing video…"
 	var clip = app.review
+	var saved_format: int = clip.format
 	var saved_loop: bool = clip.loop_playback
 	var saved_guides: bool = app.review_ui.show_safe_guides
-	# Social export always uses a 9:16 vertical format (defaulting to Sequential Cut if in 16:9).
-	var export_format: int = clip.format if clip.format!=TouchReplay.Format.WIDE else TouchReplay.Format.VERTICAL_CUT
+	# TikTok & Instagram always export vertical 9:16; YouTube & Save Video respect 16:9 or 9:16.
+	var export_format: int = clip.format
+	if target in [Target.TIKTOK,Target.INSTAGRAM] and export_format==TouchReplay.Format.WIDE:
+		export_format = TouchReplay.Format.VERTICAL_CUT
+	var is_vertical := export_format!=TouchReplay.Format.WIDE
+	var out_w := 720 if is_vertical else 1280
+	var out_h := 1280 if is_vertical else 720
 	app.review_ui.show_safe_guides = false
+	app.review_ui.set_export_mode(true)
 	clip.loop_playback = false
 	clip.restart_playback(export_format)
 	app._sync_review_visibility()
 	app.resume()
 
 	var stamp := Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")
-	var stem := "Double-Touch-9x16-%s-%02d"%[stamp,maxi(1,clip.touch_number)]
-	var use_web := OS.has_feature("web") and _start_web_capture(stem)
+	var ratio_tag := "9x16" if is_vertical else "16x9"
+	var stem := "Double-Touch-%s-%s-%02d"%[ratio_tag,stamp,maxi(1,clip.touch_number)]
+	var use_web := OS.has_feature("web") and _start_web_capture(stem,is_vertical)
 	var tmp_dir := ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
 	if not use_web:
 		DirAccess.make_dir_recursive_absolute(tmp_dir)
@@ -477,7 +511,7 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	var events: Array = []
 	var prev_landed := [false,false]
 	var prev_stage := -1
-	var crop_size := Vector2i(608,1080)
+	var crop_size := Vector2i(608,1080) if is_vertical else Vector2i(1280,720)
 	var tree: SceneTree = app.get_tree()
 	var frame_idx := 0
 
@@ -506,7 +540,7 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 
 		app._process(1./float(FPS))
 		progress = clampf(clip.progress*0.85,0.02,0.85)
-		status_text = "Rendering 9:16 video… %d%%"%roundi(progress*100.)
+		status_text = "Rendering video… %d%%"%roundi(progress*100.)
 		app.review_ui.export_status = status_text
 		app.review_ui.queue_redraw()
 
@@ -517,7 +551,7 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 				JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.snap();",true)
 			else:
 				var full_img := tree.root.get_texture().get_image()
-				var rect := crop_rect_for_9_16(full_img.get_size())
+				var rect := crop_rect_for_9_16(full_img.get_size()) if is_vertical else crop_rect_for_16_9(full_img.get_size())
 				var cropped := full_img.get_region(rect)
 				crop_size = cropped.get_size()
 				var jpg := cropped.save_jpg_to_buffer(0.95)
@@ -527,10 +561,12 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 					f.store_buffer(jpg)
 					f.close()
 		else:
-			# Headless verification generates a lightweight synthetic 9:16 frame per step.
-			var synth_img := Image.create(360,640,false,Image.FORMAT_RGB8)
+			# Headless verification generates a lightweight synthetic frame per step.
+			var synth_w := 360 if is_vertical else 640
+			var synth_h := 640 if is_vertical else 360
+			var synth_img := Image.create(synth_w,synth_h,false,Image.FORMAT_RGB8)
 			synth_img.fill(Color("081628") if clip.cut_stage==0 else Color("0d2238"))
-			crop_size = Vector2i(360,640)
+			crop_size = Vector2i(synth_w,synth_h)
 			var jpg := synth_img.save_jpg_to_buffer(0.90)
 			jpegs.append(jpg)
 			var f := FileAccess.open(tmp_dir.path_join("f_%04d.jpg"%frame_idx),FileAccess.WRITE)
@@ -568,11 +604,12 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 			var helper := _mac_encoder_path()
 			if not helper.is_empty():
 				var out_logs := []
-				var code := OS.execute(helper,[tmp_dir,str(frame_idx),str(FPS),"720","1280",wav_path,mp4_path],out_logs,true)
+				var code := OS.execute(helper,[tmp_dir,str(frame_idx),str(FPS),str(out_w),str(out_h),wav_path,mp4_path],out_logs,true)
 				encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
 		elif not force_mov and OS.get_name()=="Windows":
 			var out_logs := []
-			var code := OS.execute("ffmpeg",["-y","-loglevel","error","-framerate",str(FPS),"-i",tmp_dir.path_join("f_%04d.jpg"),"-i",wav_path,"-vf","scale=720:1280:flags=lanczos,format=yuv420p","-c:v","libx264","-preset","fast","-crf","18","-c:a","aac","-shortest","-movflags","+faststart",mp4_path],out_logs,true)
+			var scale_arg := "scale=%d:%d:flags=lanczos,format=yuv420p"%[out_w,out_h]
+			var code := OS.execute("ffmpeg",["-y","-loglevel","error","-framerate",str(FPS),"-i",tmp_dir.path_join("f_%04d.jpg"),"-i",wav_path,"-vf",scale_arg,"-c:v","libx264","-preset","fast","-crf","18","-c:a","aac","-shortest","-movflags","+faststart",mp4_path],out_logs,true)
 			encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
 
 		if encoded_mp4:
@@ -584,14 +621,16 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 
 		_cleanup_dir(tmp_dir)
 
-	# Restore director playback in place so the player stays inside the director.
+	# Restore Export Studio preview in place.
+	app.review_ui.set_export_mode(false)
 	app.review_ui.show_safe_guides = saved_guides
 	clip.loop_playback = saved_loop
-	clip.restart_playback(export_format)
+	clip.restart_playback(saved_format)
 	clip.cursor = clip.last_tick
-	if export_format==TouchReplay.Format.VERTICAL_CUT:
+	if saved_format==TouchReplay.Format.VERTICAL_CUT:
 		clip.cut_stage = 1
 	clip.pose()
+	app._sync_review_visibility()
 	app._process(1./float(FPS))
 
 	last_export_path = out_path
@@ -599,14 +638,22 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	if out_path.is_empty():
 		status_text = "Could not save video. Check disk space and retry."
 	else:
+		var paste_hint := "⌘V" if OS.get_name()=="macOS" else "Ctrl+V"
+		if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
+			last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
+			if not app.suppress_external_open and not app.headless:
+				DisplayServer.clipboard_set(last_copied_caption)
 		if not OS.has_feature("web") and not app.suppress_external_open and not app.headless:
 			OS.shell_show_in_file_manager(out_path)
 		if target==Target.TIKTOK:
 			app.open_external(TIKTOK_UPLOAD_URL)
-			status_text = "Saved "+out_path.get_file()+"  ·  Drag highlighted file into TikTok Studio"
+			status_text = "Saved clip + copied caption!\nDrag file into TikTok & press "+paste_hint
 		elif target==Target.INSTAGRAM:
 			app.open_external(INSTAGRAM_URL)
-			status_text = "Saved "+out_path.get_file()+"  ·  Drag highlighted file into Instagram → Create"
+			status_text = "Saved clip + copied caption!\nDrag file into Instagram & press "+paste_hint
+		elif target==Target.YOUTUBE:
+			app.open_external(YOUTUBE_UPLOAD_URL)
+			status_text = "Saved clip + copied caption!\nDrag file into YouTube & press "+paste_hint
 		else:
 			status_text = "Saved "+out_path.get_file()+" to "+out_path.get_base_dir().get_file()
 	app.review_ui.export_status = status_text

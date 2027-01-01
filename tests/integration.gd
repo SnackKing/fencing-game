@@ -707,15 +707,31 @@ func check_director_and_web(game: Main) -> void:
 	game._process(1./60.)
 	check(game.review.in_first_person() and not game.opponent.hood.visible and game.player.hood.visible,
 			"Act 1 hides scoring opponent hood for scorer POV while keeping target fencer visible")
-	# Verify safe zones and pillarbox isolation of interactive buttons in 9:16 mode.
-	var frame_rect: Rect2 = ui.FRAME_9_16
-	check(ui.SAFE_BADGE.position.y>=86. and ui.SAFE_BAR.end.y<=842. and ui.SAFE_BAR.end.x<=frame_rect.end.x-79.,
-			"9:16 HUD stays inside TikTok and Reels safe zones")
+	# Verify bottom-aligned score strip and zero button overlap/collision across all 3 Studio formats.
+	check(ui.SAFE_BADGE.position.y>=86. and ui.SAFE_BAR.position.y>=990. and ui.SAFE_BAR.end.y<=1080.,
+			"9:16 score box sits at bottom edge below action")
 	var clean_stage := true
-	for child in ui.get_children():
-		if child is Button and child.visible and frame_rect.intersects(Rect2(child.position,child.size)):
-			clean_stage = false
-	check(clean_stage,"all interactive director buttons sit outside the 9:16 capture frame")
+	var zero_collision := true
+	for fmt_i in [0,1,2]:
+		game.set_replay_format(fmt_i)
+		var st_rect: Rect2 = ui.active_stage_rect()
+		var rects: Array[Rect2] = []
+		for child in ui.get_children():
+			if (child is Button or child==ui.scrubber) and child.visible:
+				var r := Rect2(child.position,child.size)
+				if st_rect.intersects(r): clean_stage = false
+				for prev_r in rects:
+					if prev_r.intersects(r): zero_collision = false
+				rects.append(r)
+	game.set_replay_format(1)
+	check(clean_stage and zero_collision,"unified Export Studio controls never overlap video stage or collide in 16:9, 9:16 Cut, or 9:16 Split")
+	# Verify YouTube-style timeline scrubbing and export_mode control hiding.
+	game.review.seek_normalized(0.82)
+	check(game.review.cut_stage==1 and absf(game.review.progress-0.82)<0.03,"YouTube timeline scrubber seeks smoothly across 9:16 cut stages")
+	ui.set_export_mode(true)
+	check(not ui.scrubber.visible and not ui.play_btn.visible and not ui.tiktok_btn.visible,"export_mode hides all player seek and sidebar controls")
+	ui.set_export_mode(false)
+	game.review.restart_playback(1)
 	for step_i in (game.review.last_tick-game.review.first_tick)+ceili(game.TouchReplay.POV_HOLD/World.DT)+4:
 		game._physics_process(World.DT)
 	game._process(1./60.)
@@ -730,20 +746,27 @@ func check_director_and_web(game: Main) -> void:
 	check(game.browse_index==1 and game.review==game.bout_replays[1] and game.review.format==2,
 			"step directly to next touch in post-bout browser preserving 9:16 format")
 
-	# Direct 9:16 social video + audio export (TikTok MP4 + universal QuickTime MOV fallback).
+	# Direct social video + audio export (TikTok MP4, Instagram MOV fallback, YouTube + auto-copied caption).
 	var export_dir := ProjectSettings.globalize_path("user://test_social_exports")
 	game.exporter.custom_output_dir = export_dir
 	game.suppress_external_open = true
 	game.last_opened_url = ""
 	var mp4_out := await game.export_social_clip(game.ClipExporter.Target.TIKTOK,false)
 	check(not mp4_out.is_empty() and FileAccess.file_exists(mp4_out) and FileAccess.get_file_as_bytes(mp4_out).size()>8192
-			and game.last_opened_url==game.ClipExporter.TIKTOK_UPLOAD_URL and ui.export_status.contains("TikTok"),
-			"one-click TikTok export writes 9:16 video with audio and launches TikTok Studio upload")
+			and game.last_opened_url==game.ClipExporter.TIKTOK_UPLOAD_URL and ui.export_status.contains("TikTok")
+			and game.exporter.last_copied_caption.contains("snackking.itch.io/double-touch"),
+			"one-click TikTok export writes 9:16 video with audio, copies share caption, and opens TikTok Studio")
 	game.last_opened_url = ""
 	var mov_out := await game.export_social_clip(game.ClipExporter.Target.INSTAGRAM,true)
 	check(mov_out.ends_with(".mov") and FileAccess.file_exists(mov_out) and FileAccess.get_file_as_bytes(mov_out).size()>8192
 			and game.last_opened_url==game.ClipExporter.INSTAGRAM_URL and ui.export_status.contains("Instagram"),
 			"fallback QuickTime MOV muxer writes valid 9:16 video+PCM audio and opens Instagram")
+	game.last_opened_url = ""
+	var yt_out := await game.export_social_clip(game.ClipExporter.Target.YOUTUBE,false)
+	check(not yt_out.is_empty() and FileAccess.file_exists(yt_out)
+			and game.last_opened_url==game.ClipExporter.YOUTUBE_UPLOAD_URL and ui.export_status.contains("YouTube")
+			and game.exporter.last_copied_caption.contains("#Shorts"),
+			"Upload to YouTube exports clip, appends #Shorts caption for vertical clips, and opens YouTube upload")
 	game.ClipExporter._cleanup_dir(export_dir)
 	game.exporter.custom_output_dir = ""
 

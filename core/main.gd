@@ -111,6 +111,7 @@ func _ready() -> void:
 	review_ui.restart_requested.connect(restart_replay)
 	review_ui.export_requested.connect(export_social_clip)
 	review_ui.studio_requested.connect(open_replay_studio.bind("Bout"))
+	review_ui.scrubbed.connect(render_review_frame)
 	menu = Menu.new(self)
 	add_child(menu)
 	configure()
@@ -830,7 +831,7 @@ func render_review_frame() -> void:
 	set_score_lights(review.landed(0),review.landed(1))
 	player.update(review.a if seat==0 else review.b)
 	opponent.update(review.b if seat==0 else review.a)
-	review.place_camera(camera,bool(prefs.data.reduced))
+	review.place_camera(camera,bool(prefs.data.reduced),review_ui.stage_height_ratio())
 	review_ui.update_split_cameras()
 	review_ui.queue_redraw()
 
