@@ -10,6 +10,7 @@ var jacket := G.put(self,Uniform.jacket(rims),Cut.textile(Cut.TORSO))
 var hood := preload("res://rendering/fencing_mask.gd").new()
 
 var belt := Uniform.belt(self)
+var croissard := Uniform.croissard(self)
 var arms := []
 var legs := []
 var shoes := []
@@ -34,6 +35,7 @@ func _init(first_person := false) -> void:
 func set_first_person(enabled: bool) -> void:
 	hood.visible = not enabled
 	jacket.visible = not enabled
+	croissard.visible = not enabled
 
 func set_head_layer(layer_mask: int) -> void:
 	jacket.layers = layer_mask
@@ -41,20 +43,25 @@ func set_head_layer(layer_mask: int) -> void:
 		if child is VisualInstance3D: child.layers = layer_mask
 	for child in belt.get_children():
 		if child is VisualInstance3D: child.layers = layer_mask
+	for child in croissard.get_children():
+		if child is VisualInstance3D: child.layers = layer_mask
 
 # Presentation only. Both outfits fit the same reach and scoring geometry.
 func set_coach(enabled: bool) -> void:
 	for item in [jacket]+arms+legs:
 		item.material_override.set_shader_parameter("coach",enabled)
 	hood.bib_material.set_shader_parameter("coach",enabled)
+	var strap_web := croissard.get_node_or_null("Webbing") as MeshInstance3D
+	if strap_web and strap_web.material_override is StandardMaterial3D:
+		(strap_web.material_override as StandardMaterial3D).albedo_color = Color("181b21") if enabled else Color("cfd5dc")
 	belt.visible = not enabled
 
 func update(body: Body) -> void:
 	var j := body.joints
 	weapon.update(body.w,j.elbow)
 	hand.fit(body)
-	Cut.fit(arms[0],j.shoulder,j.elbow,j.hand.lerp(j.elbow,.34),j.chest)
-	Cut.fit(arms[1],j.free,j.off_elbow,j.off.lerp(j.off_elbow,.19),j.chest)
+	Cut.fit(arms[0],j.shoulder.lerp(j.chest,.145),j.elbow,j.hand.lerp(j.elbow,.34),j.chest)
+	Cut.fit(arms[1],j.free.lerp(j.chest,.155),j.off_elbow,j.off.lerp(j.off_elbow,.19),j.chest)
 	Cut.fit(legs[0],j.fhip,j.fknee,j.fankle,j.hip)
 	Cut.fit(legs[1],j.bhip,j.bknee,j.bankle,j.hip)
 	Cut.plant(shoes[0],j.fankle,j.ftoe)
@@ -74,7 +81,13 @@ func update(body: Body) -> void:
 	jacket.material_override.set_shader_parameter("hand",body.hand)
 	var pelvis := Transform3D(Basis(Vector3.UP,yaw+body.hand*hip_turn),j.hip)
 	belt.transform = pelvis.scaled_local(Vector3(body.hand,1,1))
+	croissard.transform = pelvis
+	var inv_pelvis := pelvis.affine_inverse()
 	jacket.material_override.set_shader_parameter("pelvis",jacket.transform.affine_inverse()*pelvis)
+	jacket.material_override.set_shader_parameter("upper",inv_pelvis*j.fhip)
+	jacket.material_override.set_shader_parameter("join",inv_pelvis*j.fknee)
+	jacket.material_override.set_shader_parameter("lower",inv_pelvis*j.bhip)
+	jacket.material_override.set_shader_parameter("off_dir",inv_pelvis*j.bknee)
 	for i in 2:
 		var arm: MeshInstance3D = arms[i]
 		var side := -body.hand if i==0 else body.hand
@@ -90,16 +103,12 @@ func update(body: Body) -> void:
 	if hood.visible:
 		hood.fit(body)
 		var inv_jacket := jacket.transform.affine_inverse()
+		var hood_to_jacket := inv_jacket*hood.transform
+		jacket.material_override.set_shader_parameter("bib_drape",true)
+		jacket.material_override.set_shader_parameter("collar",hood_to_jacket)
 		hood.bib_material.set_shader_parameter("bib_drape",true)
-		hood.bib_material.set_shader_parameter("yoke",inv_jacket*hood.transform)
-		hood.bib_material.set_shader_parameter("pelvis",hood.transform.affine_inverse()*jacket.transform)
-		hood.bib_material.set_shader_parameter("twist",body.hand*(hip_turn-turn))
-		hood.bib_material.set_shader_parameter("breath",body.balance.breath)
-		hood.bib_material.set_shader_parameter("hand",body.hand)
-		hood.bib_material.set_shader_parameter("upper",inv_jacket*j.shoulder)
-		hood.bib_material.set_shader_parameter("join",inv_jacket*j.elbow)
-		hood.bib_material.set_shader_parameter("lower",inv_jacket*j.free)
-		hood.bib_material.set_shader_parameter("off_dir",inv_jacket*j.off_elbow)
+		hood.bib_material.set_shader_parameter("yoke",hood_to_jacket)
+		hood.bib_material.set_shader_parameter("pelvis",hood_to_jacket.affine_inverse())
 
 const Kit = preload("res://core/kit.gd")
 var outfit := Kit.EMPTY.duplicate()

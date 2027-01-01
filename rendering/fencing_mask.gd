@@ -10,16 +10,27 @@ var signal_color := Color.BLACK:
 		signal_color = value
 		grille.set_shader_parameter("signal_color",value)
 
-# Modeled after a modular contour-fit épée mask: deep convex front mesh dome,
-# sleek vertical central rib, open-backed side cage with a 34-degree diagonal
-# lower bib channel, removable padded U-bib, internal brow/cheek liner and
-# curved occipital retention disc.
+# Visual dimensions estimated from the supplied front and profile photos, in m.
+# One set of stations joins the mesh, lower rail and padded apron on both sides.
+const SECTION := 80
+const HALF_RAIL := 28
+const RAIL_DOWN := Vector3(0.,-.84932,-.52787)
+const TRACK_DEPTH := .0075
+
+# A full mask page creates twelve previews. Reuse the immutable geometry
+# while each instance keeps its own cloth pose, flag and light materials.
+static var visor: ArrayMesh
+static var cheek_mesh: ArrayMesh
+static var rail: ArrayMesh
+static var apron: ArrayMesh
+
 func _init() -> void:
 	var trim := G.material("14171c",.18)
 	trim.roughness = .34
 	var channel_mat := G.material("101318",.28)
 	channel_mat.roughness = .28
 	var metal_bead := G.material("2c3138",.55)
+	var rivet := G.material("93989c",.62)
 	var disc_mat := G.material("161a20",.05)
 	disc_mat.roughness = .76
 	var strap_mat := G.material("1c2027",.0)
@@ -32,94 +43,108 @@ func _init() -> void:
 	grille.shader = preload("res://rendering/mesh.gdshader")
 	grille.set_shader_parameter("flags",preload("res://assets/flags.png"))
 
-	G.put(self,build_face(),grille)
-	G.put(self,build_side(),grille)
-	G.put(self,build_center_band(.0066,.0038),trim)
-	G.put(self,build_center_band(.0018,.0045),metal_bead)
-	G.put(self,build_rear_and_channel_trim(),channel_mat)
+	if not visor:
+		visor = build_face()
+		cheek_mesh = build_side()
+		rail = build_rear_and_channel_trim()
+		apron = build_bib()
+	G.put(self,visor,grille)
+	G.put(self,cheek_mesh,grille)
+	G.put(self,build_center_band(.0082,.0040),trim)
+	G.put(self,build_center_band(.0012,.0042),metal_bead)
+	G.put(self,rail,channel_mat)
 	G.put(self,build_inner_liner(),liner_mat)
 	G.put(self,build_contour_disc(),disc_mat)
-	build_contour_straps(strap_mat,trim,metal_bead)
+	build_contour_straps(strap_mat,rivet)
 	head_cap = G.put(self,build_head_cap(),skull_mat)
 	head_cap.visible = false
-	G.put(self,build_bib(),bib_material)
+	G.put(self,apron,bib_material)
 
-# Front oval cross-section at the central structural band (v = 0).
+# Cross-section at the rubber binding between the visor and side screen.
+static func spread(cx: float, sy: float, v: float) -> float:
+	var taper := 1.+.089*sy-.025*(1.-sy*sy)
+	return .100*taper*signf(cx)*pow(absf(cx),.94+.03*v)
+
 static func band_point(a: float) -> Vector3:
 	var cx := cos(a)
 	var sy := sin(a)
-	var taper := 1.+.042*sy-.088*pow(maxf(0.,-sy),1.55)
-	var square := 1.+.038*cx*cx*sy*sy
-	var rx := .1045*taper*square
-	var ry := .139
-	return Vector3(rx*cx,ry*sy,.048+.008*sy)
+	return Vector3(spread(cx,sy,0.),.140*sy,.038+.004*sy)
 
-# Point on the side cage: v in [0, 1] runs from central band to rear arch;
-# s in [-1, 1] runs from right lower diagonal channel over the crown to left channel.
 static func side_point(s: float,v: float) -> Vector3:
-	var y_top := lerpf(.139,.120,pow(v,1.35))+.003*sin(PI*v)
-	var y_cut := lerpf(-.139,-.054,v)
+	var y_top := lerpf(.140,.132,pow(v,1.25))
+	var y_cut := lerpf(-.140,-.062,v)
 	var ratio := clampf(-y_cut/y_top,-1.,1.)
 	var half_span := PI*.5+asin(ratio)
 	var a := PI*.5-s*half_span
 	var cx := cos(a)
 	var sy := sin(a)
 	var y := y_top*sy
-	var jaw_taper := 1.+.042*sy-.088*pow(maxf(0.,-sy),1.55)
-	var occiput_taper := 1.+.016*sin(PI*v)-.080*pow(v,1.45)
-	var square := 1.+.038*cx*cx*sy*sy*(1.-.55*v)
-	var rx := .1045*jaw_taper*occiput_taper*square
-	var z_front := .048+.008*sy
-	var crown_round := .012*pow(maxf(0.,sy),2.2)
-	var z_rear := -.086+crown_round-.003*(1.-absf(sy))
-	return Vector3(rx*cx,y,lerpf(z_front,z_rear,v))
+	var x := spread(cx,sy,v)*(1.+.014*sin(PI*v)-.046*pow(v,1.4))
+	var z_front := .038+.004*sy
+	var z_rear := -.0915-.0035*maxf(0.,sy)+.008*pow(maxf(0.,sy),6.)
+	var z := lerpf(z_front,z_rear,v)
+	# Keep the cut coplanar all the way around the chin.
+	z -= .004*(1.+sy)*(1.-v)*smoothstep(.75,1.,absf(s))
+	return Vector3(x,y,z)
+
+static func rail_point(s: float) -> Vector3:
+	return side_point(-1. if s<0. else 1.,s*s)
 
 static func build_face() -> ArrayMesh:
-	const RINGS := 16
-	const SEGMENTS := 56
+	const RINGS := 24
+	const SEGMENTS := SECTION
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var wire := PackedVector2Array()
 	for r in RINGS+1:
-		var u := float(r)/RINGS
-		var dome := pow(maxf(0.,1.-u*u),.58)
+		var angle := .5*PI*float(r)/RINGS
+		var u := sin(angle)
+		var dome := cos(angle)
 		for j in SEGMENTS:
 			var a := TAU*float(j)/SEGMENTS
 			var edge := band_point(a)
 			var sy := sin(a)
-			var chin_fullness := -.0045*u*u*(1.-u)*4.*maxf(0.,-sy)
+			var chin_fullness := -.0030*u*u*(1.-u)*4.*maxf(0.,-sy)
 			var pos := Vector3(
 				edge.x*u,
-				lerpf(.008,edge.y,u)+chin_fullness,
-				lerpf(.048,edge.z,u)+.105*dome)
+				lerpf(.004,edge.y,u)+chin_fullness,
+				lerpf(.038,edge.z,u)+.1062*dome)
 			vertices.append(pos)
+			# Unroll the dome by arc length. A flat projection would merge
+			# the wires at the brow and pull them wide at the temples.
+			wire.append(Vector2(edge.x,edge.y)*angle)
 			if r>0:
 				var i := r*SEGMENTS+j
 				var n := r*SEGMENTS+(j+1)%SEGMENTS
 				indices.append_array(PackedInt32Array([i-SEGMENTS,n-SEGMENTS,i,i,n-SEGMENTS,n]))
 	compute_grid_normals(vertices,normals,RINGS+1,SEGMENTS,true,true)
-	return make_mesh(vertices,normals,indices)
+	return make_mesh(vertices,normals,indices,wire)
 
 static func build_side() -> ArrayMesh:
-	const COLS := 52
-	const ROWS := 18
+	const COLS := SECTION
+	const ROWS := HALF_RAIL
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
+	var wire := PackedVector2Array()
 	for r in ROWS+1:
-		var v := float(r)/ROWS
+		var v := pow(float(r)/ROWS,2.)
 		for j in COLS+1:
 			var s := -1.+2.*float(j)/COLS
-			vertices.append(side_point(s,v))
+			var pt := side_point(s,v)
+			vertices.append(pt)
+			var around := acos(clampf(pt.y/lerpf(.140,.132,pow(v,1.25)),-1.,1.))
+			wire.append(Vector2(pt.z,.118*signf(s)*around))
 			if r>0 and j>0:
 				var stride := COLS+1
 				var i := r*stride+j
 				indices.append_array(PackedInt32Array([i-stride-1,i-1,i-stride,i-1,i,i-stride]))
 	compute_grid_normals(vertices,normals,ROWS+1,COLS+1,false,false)
-	return make_mesh(vertices,normals,indices)
+	return make_mesh(vertices,normals,indices,wire)
 
 static func build_center_band(half_z: float,radial_h: float) -> ArrayMesh:
-	const SEGMENTS := 56
+	const SEGMENTS := SECTION
 	const PROF := 10
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -146,24 +171,42 @@ static func build_center_band(half_z: float,radial_h: float) -> ArrayMesh:
 			indices.append_array(PackedInt32Array([cur,nxt_p,nxt_j,nxt_p,nxt_both,nxt_j]))
 	return make_mesh(vertices,normals,indices)
 
-# Continuous split-tube rear arch + 34-degree diagonal X-Change lower bib channel.
+# A rounded rubber rear edge and a flanged slide channel under the steel.
+# The base of the channel is flat so the sewn edge seats without a gap.
 static func build_rear_and_channel_trim() -> ArrayMesh:
 	var path := PackedVector3Array()
-	const N_REAR := 34
-	const N_DIAG := 18
-	# Walk up right rear arch, over top-rear crown, down left rear arch:
-	for i in N_REAR+1:
-		var s := -1.+2.*float(i)/N_REAR
-		path.append(side_point(s,1.))
-	# Walk forward-down left 34-deg diagonal bib channel to chin:
-	for i in range(1,N_DIAG+1):
-		var v := 1.-float(i)/N_DIAG
-		path.append(side_point(1.,v)+Vector3(0.,-.0015,0.))
-	# Walk back-up right 34-deg diagonal bib channel to right rear corner:
-	for i in range(1,N_DIAG):
-		var v := float(i)/N_DIAG
-		path.append(side_point(-1.,v)+Vector3(0.,-.0015,0.))
-	return sweep_closed_tube(path,.0052,10)
+	for i in SECTION+1:
+		path.append(side_point(-1.+2.*float(i)/SECTION,1.))
+	for i in range(HALF_RAIL-1,-HALF_RAIL,-1):
+		path.append(rail_point(float(i)/HALF_RAIL))
+	var mesh := sweep_closed_tube(path,.0045,12)
+	var profile := [Vector2(.004,.001),Vector2(.005,.0025),Vector2(.005,.0058),
+		Vector2(.004,TRACK_DEPTH),Vector2(-.004,TRACK_DEPTH),Vector2(-.005,.0058),
+		Vector2(-.005,.0025),Vector2(-.004,.001)]
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in range(-HALF_RAIL,HALF_RAIL+1):
+		var s := float(i)/HALF_RAIL
+		var center := rail_point(s)
+		var axis := (rail_point(s+.001)-rail_point(s-.001)).normalized()
+		var out := RAIL_DOWN.cross(axis)
+		for k in profile.size():
+			var a: Vector2 = profile[k]
+			var edge: Vector2 = (profile[(k+1)%profile.size()]-profile[k-1]).normalized()
+			var j := vertices.size()
+			vertices.append(center+out*a.x+RAIL_DOWN*a.y)
+			normals.append(out*edge.y-RAIL_DOWN*edge.x)
+			if i>-HALF_RAIL and k>0:
+				var prev := j-profile.size()
+				indices.append_array([prev-1,j-1,prev,prev,j-1,j])
+	# Cap each exposed end of the slot.
+	for end in [0,2*HALF_RAIL*profile.size()]:
+		for k in range(1,profile.size()-1):
+			if end==0: indices.append_array([end,end+k,end+k+1])
+			else: indices.append_array([end,end+k+1,end+k])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,make_mesh(vertices,normals,indices).surface_get_arrays(0))
+	return mesh
 
 static func sweep_closed_tube(path: PackedVector3Array,radius: float,sides: int) -> ArrayMesh:
 	var n_pts := path.size()
@@ -197,30 +240,35 @@ static func sweep_closed_tube(path: PackedVector3Array,radius: float,sides: int)
 			indices.append_array(PackedInt32Array([cur,nxt_i,nxt_k,nxt_k,nxt_i,nxt_both]))
 	return make_mesh(vertices,normals,indices)
 
-# Removable internal brow and cheek cushion liner visible subtly behind the side mesh.
+# Removable internal brow, cheek and chin-cup cushion liner inside the central band
+# (blocks any white inner bib/collar peek-through behind the lower front chin mesh).
 static func build_inner_liner() -> ArrayMesh:
-	const COLS := 32
+	const SEG := 48
 	const ROWS := 10
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
 	for r in ROWS+1:
-		var v := .08+.64*float(r)/ROWS
-		for j in COLS+1:
-			var s := -.92+1.84*float(j)/COLS
-			var outer := side_point(s,v)
-			var inward := Vector3(outer.x,outer.y*.7,0.).normalized()
-			vertices.append(outer-inward*.013)
-			if r>0 and j>0:
-				var stride := COLS+1
-				var i := r*stride+j
-				# Double-sided thin cushion strip so inner & outer views are solid.
-				indices.append_array(PackedInt32Array([i-stride-1,i-1,i-stride,i-1,i,i-stride]))
-				indices.append_array(PackedInt32Array([i-stride-1,i-stride,i-1,i-1,i-stride,i]))
-	compute_grid_normals(vertices,normals,ROWS+1,COLS+1,false,false)
+		var u := float(r)/ROWS
+		for j in SEG:
+			var a := TAU*float(j)/SEG
+			var sy := sin(a)
+			# Full 360-deg ring around central band (brow, cheeks & chin cup), tapering back on temples/crown.
+			var v_max := lerpf(.26,.68,smoothstep(-.55,.15,sy))
+			var v := .02+v_max*u
+			var outer := cap_loop_point(a,v)
+			var inward := Vector3(outer.x,outer.y-.008,0.).normalized()
+			var depth_in := lerpf(.002,.009,smoothstep(.0,.35,u))
+			vertices.append(outer-inward*depth_in)
+			if r>0:
+				var i := r*SEG+j
+				var n := r*SEG+(j+1)%SEG
+				indices.append_array(PackedInt32Array([i-SEG,n-SEG,i,i,n-SEG,n]))
+				indices.append_array(PackedInt32Array([i-SEG,i,n-SEG,i,n,n-SEG]))
+	compute_grid_normals(vertices,normals,ROWS+1,SEG,true,true)
 	return make_mesh(vertices,normals,indices)
 
-# Ergonomic curved occipital Contour-Fit disc cupping the back of the head.
+# Ergonomic curved occipital Contour-Fit disc recessed flush inside the vertical rear arch.
 static func build_contour_disc() -> ArrayMesh:
 	const AROUND := 36
 	const RINGS := 6
@@ -233,13 +281,13 @@ static func build_contour_disc() -> ArrayMesh:
 			var u := float(r)/RINGS
 			for j in AROUND:
 				var a := TAU*float(j)/AROUND
-				var x := .062*u*cos(a)
-				var y := .034+.052*u*sin(a)
-				var cup := .018*(x/.062)*(x/.062)+.012*((y-.034)/.052)*((y-.034)/.052)
-				var thick := .0048*sqrt(maxf(.04,1.-u*u))
-				var z := -.097+cup-side_f*thick
+				var x := .058*u*cos(a)
+				var y := .026+.050*u*sin(a)
+				var cup := .015*(x/.058)*(x/.058)+.010*((y-.026)/.050)*((y-.026)/.050)
+				var thick := .0042*sqrt(maxf(.04,1.-u*u))
+				var z := -.083+cup-side_f*thick
 				vertices.append(Vector3(x,y,z))
-				var n := Vector3(x*5.2,(y-.034)*4.2,-side_f).normalized()
+				var n := Vector3(x*5.2,(y-.026)*4.2,-side_f).normalized()
 				normals.append(n)
 				if r>0:
 					var i := base+r*AROUND+j
@@ -250,9 +298,9 @@ static func build_contour_disc() -> ArrayMesh:
 						indices.append_array(PackedInt32Array([i-AROUND,nxt-AROUND,i,i,nxt-AROUND,nxt]))
 	return make_mesh(vertices,normals,indices)
 
-func build_contour_straps(strap_mat: Material,trim_mat: Material,stud_mat: Material) -> void:
-	# Sleek curved black elastic upper & lower retention bands + low-profile frame clips.
-	for band in [[.034,.0115,-.102],[-.018,.0065,-.092]]:
+func build_contour_straps(strap_mat: Material,stud_mat: Material) -> void:
+	# Recessed black elastic retention bands inside rear_arch + flush stainless side liner rivets.
+	for band in [[.028,.011,-.088],[-.022,.0065,-.084]]:
 		var y_c: float = band[0]
 		var half_h: float = band[1]
 		var z_apex: float = band[2]
@@ -264,9 +312,9 @@ func build_contour_straps(strap_mat: Material,trim_mat: Material,stud_mat: Mater
 			var base := vertices.size()
 			for i in STEPS+1:
 				var s := -1.+2.*float(i)/STEPS
-				var mount := side_point(.62 if y_c>0. else .88,1.)
-				var x := s*absf(mount.x)
-				var z := lerpf(z_apex,mount.z+.002,s*s)-side_f*.0015
+				var mount := side_point(.60 if y_c>0. else .86,.92)
+				var x := s*absf(mount.x)*.96
+				var z := lerpf(z_apex,mount.z,s*s)-side_f*.0014
 				var y_mid := lerpf(y_c,mount.y,pow(absf(s),1.6))
 				for row in 2:
 					var y := y_mid+(-half_h if row==0 else half_h)
@@ -279,16 +327,18 @@ func build_contour_straps(strap_mat: Material,trim_mat: Material,stud_mat: Mater
 					else:
 						indices.append_array(PackedInt32Array([c-2,c-1,c,c-1,c+1,c]))
 		G.put(self,make_mesh(vertices,normals,indices),strap_mat)
-	for s in [-1.,1.]:
-		var m := side_point(s*.62,1.)
-		var clip := G.box(self,Vector3(m.x,m.y,m.z+.006),Vector3(.007,.028,.020),trim_mat)
-		clip.rotation.y = -s*.14
-		var stud := G.oval(self,Vector3(.005,.007,.007),stud_mat)
-		stud.position = Vector3(m.x+s*.0035,m.y,m.z+.009)
+	for s_side: float in [-1.,1.]:
+		for rv in [[.42,.38],[.49,.38],[.56,.38],[.65,.78],[.82,.78]]:
+			var p_rv := side_point(s_side*float(rv[0]),float(rv[1]))
+			var stud := G.oval(self,Vector3(.0017,.00165,.00165),stud_mat)
+			stud.position = Vector3(p_rv.x+s_side*.00015,p_rv.y,p_rv.z)
+	# Central vertical Contour-Fit T-strap anchor visible through the front grille.
+	var v_strap := G.box(self,Vector3(0.,-.030,-.085),Vector3(.013,.076,.003),strap_mat)
+	v_strap.rotation.x = .08
 
 static func cap_loop_point(a: float,v: float) -> Vector3:
-	var y_top := lerpf(.139,.120,pow(v,1.35))+.003*sin(PI*v)
-	var y_cut := lerpf(-.139,-.054,v)
+	var y_top := lerpf(.140,.132,pow(v,1.25))
+	var y_cut := lerpf(-.140,-.062,v)
 	var ratio := clampf(-y_cut/y_top,-1.,1.)
 	var half_span := PI*.5+asin(ratio)
 	var da := wrapf(a-PI*.5,-PI,PI)
@@ -301,13 +351,13 @@ static func cap_loop_point(a: float,v: float) -> Vector3:
 		var rem := (absf(da)-half_span)/maxf(.01,PI-half_span)
 		var c1 := side_point(sgn,v)
 		var k := 1.-cos(rem*PI*.5)
-		p = Vector3(c1.x*cos(rem*PI*.5),c1.y-.018*k,c1.z+.006*k)
-	var dxy := Vector2(p.x,p.y-.010)
+		p = Vector3(c1.x*cos(rem*PI*.5),c1.y-.004*k,c1.z+.003*k)
+	var dxy := Vector2(p.x,p.y-.008)
 	var dl := maxf(.001,dxy.length())
-	var inset := .0065
+	var inset := .0055
 	return Vector3(p.x-dxy.x/dl*inset,p.y-dxy.y/dl*inset,p.z)
 
-# Matte fabric cranial lining fitting 6.5 mm inside the side cage and flush with rear_arch.
+# Matte fabric cranial lining fitting 5.5 mm inside the side cage and flush with rear_arch.
 static func build_head_cap() -> ArrayMesh:
 	const SEG := 44
 	const RINGS := 13
@@ -319,13 +369,13 @@ static func build_head_cap() -> ArrayMesh:
 			var a := TAU*float(j)/SEG
 			var pos: Vector3
 			if r==0:
-				pos = Vector3(0.,.012,.024)
+				pos = Vector3(0.,-.005,.064)
 			elif r<=8:
-				var u := float(r)/8.
 				if r==1:
-					pos = Vector3(0.,.012,.024).lerp(cap_loop_point(a,.22),.55)
+					var rim0 := cap_loop_point(a,.02)
+					pos = Vector3(rim0.x*.56,lerpf(-.005,rim0.y,.58),.056)
 				else:
-					var v := lerpf(.22,1.,float(r-1)/7.)
+					var v := lerpf(.02,1.,float(r-2)/6.)
 					pos = cap_loop_point(a,v)
 			else:
 				var w := float(r-8)/float(RINGS-8)
@@ -342,120 +392,77 @@ static func build_head_cap() -> ArrayMesh:
 	for c in SEG:
 		normals[RINGS*SEG+c] = Vector3(0.,0.,-1.)
 	var mesh := make_mesh(vertices,normals,indices)
-	var neck := Cut.loft([[-.122,.052,.050,-.028],[-.072,.057,.055,-.028],[-.024,.054,.052,-.026]])
+	var neck := Cut.loft([[-.096,.044,.041,-.046],[-.064,.047,.044,-.046],[-.024,.047,.044,-.042]])
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,neck.surface_get_arrays(0))
 	return mesh
 
-# X-Change padded bib: top edge (t = 0) slides directly out of the 34-degree
-# diagonal lower channel from rear-jaw corner to chin, hanging downward in the
-# full rounded vertical teardrop profile of the X-Change apron.
+# The loose bib in the equipment picker hangs back under the chin. When
+# worn, the same quilted section is fitted from the rail to the jacket.
 static func bib_mid(s: float,t: float) -> Vector3:
-	var u := absf(s)
-	var sgn := -1. if s<0. else 1.
-	# Quadratic v_chan removes the asin(1-v) square-root cusp across the chin (s = 0).
-	var v_chan := .94*u*u
-	var chan := side_point(sgn,v_chan)
-	var p0 := Vector3(chan.x*.976,chan.y-.0015,chan.z-.001)
-	var phi1 := s*1.56
-	var rx1 := lerpf(.108,.098,u*u)
-	var y1 := -.240+.078*pow(u,1.95)
-	var z1 := -.086+.082*cos(phi1)
-	var p1 := Vector3(rx1*sin(phi1),y1,z1)
-	var tx := smoothstep(.0,1.,t)*.32+t*.68
-	var ty := t+.024*sin(PI*t)*(1.-.35*u*u)
-	var tz := pow(t,1.04)
-	var z_arch := (.009*(1.-u*u)-.007*u*u)*sin(PI*t)
-	var puff := .0045*sin(PI*t)*(1.-.25*u*u)
-	var phi_mid := s*lerpf(1.46,1.56,t)
-	return Vector3(
-		lerpf(p0.x,p1.x,tx)+puff*sin(phi_mid),
-		lerpf(p0.y,p1.y,ty),
-		lerpf(p0.z,p1.z,tz)+z_arch+puff*cos(phi_mid))
-
-static func bib_relief(s: float,t: float,layer: float) -> Array:
-	var u := absf(s)
-	var apron_h := bib_mid(s,0.).distance_to(bib_mid(s,1.))
-	var apron_w := lerpf(.128,.154,t)
-	var d_bot := (1.-t)*apron_h
-	var d_side := (1.-u)*apron_w
-	var k := .010
-	var h := maxf(k-absf(d_bot-d_side),0.)/k
-	var border_d := minf(d_bot,d_side)-.25*k*h*h
-	var inner_band := smoothstep(.014,.023,border_d)*(1.-smoothstep(.78,.94,1.-t))
-	var qt := clampf((border_d-.015)/.088,0.,1.)
-	var outer_mask := maxf(layer,0.)
-	var quilt := .0011*inner_band*outer_mask*pow(absf(sin(qt*PI*3.)),.78)
-	var piping := .0007*outer_mask*exp(-pow((border_d-.0075)/.0055,2.))
-	var top_taper := .26+.74*smoothstep(.0,.16,t)
-	var thick := .0055*top_taper+quilt+piping
-	return [thick,maxf(border_d,0.)]
+	var anchor := rail_point(s)+RAIL_DOWN*TRACK_DEPTH
+	var tip := Vector3(.089*sin(1.52*s),-.241+.114*s*s,-.037-.067*pow(absf(sin(1.57*s)),1.24))
+	var curve := Vector3(.007*s,-.012*s*s,-.005*s*s)*sin(PI*t)
+	return anchor.lerp(tip,t)+curve
 
 static func build_bib() -> ArrayMesh:
-	const AROUND := 56
-	const BODY_ROWS := 16
-	const RIM_ROWS := 4
-	const ROWS := BODY_ROWS+RIM_ROWS
+	const AROUND := HALF_RAIL*4
+	const ROWS := 24
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var uv2s := PackedVector2Array()
-	var colors := PackedColorArray()
+	var anchors := PackedFloat32Array()
+	var slopes := PackedFloat32Array()
 	var indices := PackedInt32Array()
-	for k in ROWS+1:
-		var t := .935*float(k)/BODY_ROWS if k<=BODY_ROWS else .935+.065*sin((PI*.5)*float(k-BODY_ROWS)/RIM_ROWS)
-		var b_cos := 1. if k<=BODY_ROWS else cos((PI*.5)*float(k-BODY_ROWS)/RIM_ROWS)
-		var b_sin := 0. if k<=BODY_ROWS else sin((PI*.5)*float(k-BODY_ROWS)/RIM_ROWS)
-		for j in AROUND:
-			var alpha := TAU*float(j)/AROUND
-			var s := sin(alpha)
-			var c_alpha := cos(alpha)
-			var layer := c_alpha*b_cos
-			var mid := bib_mid(s,t)
-			var ds := .004
-			var dt := .004
-			var s_hi := minf(1.,s+ds)
-			var s_lo := maxf(-1.,s-ds)
-			var t_hi := minf(1.,t+dt)
-			var t_lo := maxf(0.,t-dt)
-			var ts := (bib_mid(s_hi,t)-bib_mid(s_lo,t)).normalized()
-			var tt := (bib_mid(s,t_hi)-bib_mid(s,t_lo)).normalized()
-			var n_out := tt.cross(ts).normalized()
-			var rel := bib_relief(s,t,layer)
-			var thick: float = rel[0]
-			var border_d: float = rel[1]
-			var thick_hi: float = bib_relief(s,t_hi,layer)[0]
-			var thick_lo: float = bib_relief(s,t_lo,layer)[0]
-			var slope_t := (thick_hi-thick_lo)/maxf((t_hi-t_lo)*bib_mid(s,0.).distance_to(bib_mid(s,1.)),.0005)
-			var offset := n_out*(layer*thick)
-			var rim_s := signf(s)*pow(maxf(0.,absf(s)-.965)/.035,2.)*.45*b_cos
-			var n_vert := (n_out*layer - tt*(slope_t*maxf(layer,0.)*.65) + ts*rim_s + tt*b_sin).normalized()
-			if n_vert.length_squared()<.01: n_vert = tt
-			vertices.append(mid+offset)
-			normals.append(n_vert)
+	for j in AROUND:
+		# Walk the outside from left to right and return along the lining.
+		var col := 1.-absf(float(j)/HALF_RAIL-2.)
+		for k in ROWS+1:
+			var row := float(k)/ROWS
+			# Round the two back corners. Keep the binding coordinates on
+			# the original perimeter so the stitches follow the entire curve.
+			var x := maxf(0.,(absf(col)-.72)/.28)
+			var y := maxf(0.,(row-.68)/.32)
+			var s := col-signf(col)*.28*x*(1.-sqrt(1.-.5*y*y))
+			var t := row-.32*y*(1.-sqrt(1.-.5*x*x))
+			var anchor := bib_mid(s,0.)
+			var slope := (rail_point(s+.001)-rail_point(s-.001))/.002
+			var ds := (bib_mid(s+.001,t)-bib_mid(s-.001,t)).normalized()
+			var dt := (bib_mid(s,t+.001)-bib_mid(s,t-.001)).normalized()
+			var n := dt.cross(ds).normalized()
+			var side := (1.-absf(col))*.137
+			var hem := (1.-row)*.110
+			var border := minf(side,hem)
+			var roll := clampf(1.-border/.006,0.,1.)
+			var facing := 1. if j<=2*HALF_RAIL else -1.
+			var layer := facing*sqrt(maxf(0.,1.-roll*roll))
+			var radius := .0017+.002*smoothstep(0.,.16,t)
+			radius += .0006*exp(-pow((border-.006)/.003,2.))
+			var lip := RAIL_DOWN.cross(slope).normalized()
+			var offset := layer*radius
+			var rim := (dt if hem<side else signf(s)*ds)*roll
+			vertices.append(bib_mid(s,t)+lip.lerp(n,smoothstep(0.,.18,t))*offset)
+			normals.append((n*layer+rim).normalized())
 			uvs.append(Vector2(s,t))
-			uv2s.append(Vector2(border_d,layer))
-			var enc := offset*50.+Vector3(.5,.5,.5)
-			colors.append(Color(clampf(enc.x,0.,1.),clampf(enc.y,0.,1.),clampf(enc.z,0.,1.),1.))
+			uv2s.append(Vector2(border,layer))
+			anchors.append_array([anchor.x,anchor.y,anchor.z,offset])
+			slopes.append_array([slope.x,slope.y,slope.z,roll])
 			if k>0:
-				var i := k*AROUND+j
-				var n := k*AROUND+(j+1)%AROUND
-				indices.append_array(PackedInt32Array([i-AROUND,n-AROUND,i,i,n-AROUND,n]))
-	for j in range(1,AROUND/2):
-		var a0 := j-1
-		var a1 := j
-		var b0 := (AROUND-a0)%AROUND
-		var b1 := AROUND-a1
-		indices.append_array(PackedInt32Array([a0,b0,a1,a1,b0,b1]))
+				var a := j*(ROWS+1)+k
+				var b := ((j+1)%AROUND)*(ROWS+1)+k
+				indices.append_array([a-1,b-1,a,a,b-1,b])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
-	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_CUSTOM0] = anchors
+	arrays[Mesh.ARRAY_CUSTOM1] = slopes
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var fmt := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},fmt)
 	return mesh
 
 static func compute_grid_normals(vertices: PackedVector3Array,normals: PackedVector3Array,rows: int,cols: int,wrap_cols: bool,polar_center: bool) -> void:
@@ -471,19 +478,16 @@ static func compute_grid_normals(vertices: PackedVector3Array,normals: PackedVec
 			var r_prev := maxi(r-1,0)
 			var d_col := vertices[r*cols+c_next]-vertices[r*cols+c_prev]
 			var d_row := vertices[r_next*cols+c]-vertices[r_prev*cols+c]
-			var n := d_col.cross(d_row).normalized()
-			if polar_center:
-				n = d_row.cross(d_col).normalized()
-			else:
-				n = d_col.cross(d_row).normalized()
+			var n := (d_row.cross(d_col) if polar_center else d_col.cross(d_row)).normalized()
 			normals[r*cols+c] = n
 
-static func make_mesh(vertices: PackedVector3Array,normals: PackedVector3Array,indices: PackedInt32Array) -> ArrayMesh:
+static func make_mesh(vertices: PackedVector3Array,normals: PackedVector3Array,indices: PackedInt32Array,wire := PackedVector2Array()) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if not wire.is_empty(): arrays[Mesh.ARRAY_TEX_UV] = wire
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh

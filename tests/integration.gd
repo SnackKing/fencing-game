@@ -110,6 +110,7 @@ func exercise() -> void:
 		spacing_error = maxf(spacing_error,absf(rim[i].distance_to(rim[i-1])-0.134*sin(PI/rim.size())))
 	check(rim.size()>=64 and spacing_error<0.000001,"circular 134 mm rolled rim")
 	check_glove(game.player.weapon)
+	check_mask_fit(game)
 	check_mask_lights(game)
 	check_partner_switch(game)
 	check_sparring(game)
@@ -457,6 +458,36 @@ func check_masks(game: Main,red: bool,green: bool,label: String) -> void:
 	check(game.player.hood.signal_color==player_color and game.opponent.hood.signal_color==opponent_color
 			and game.arena.lamps[0].material_override.emission_enabled==red
 			and game.arena.lamps[1].material_override.emission_enabled==green,label)
+
+func check_mask_fit(game: Main) -> void:
+	const Hood = preload("res://rendering/fencing_mask.gd")
+	var fabric := Hood.apron.surface_get_arrays(0)
+	var points: PackedVector3Array = fabric[Mesh.ARRAY_VERTEX]
+	var anchors: PackedFloat32Array = fabric[Mesh.ARRAY_CUSTOM0]
+	var uv: PackedVector2Array = fabric[Mesh.ARRAY_TEX_UV]
+	var track: PackedVector3Array = Hood.rail.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+	var error := 0.
+	var sewn := 0
+	var gap := INF
+	for i in points.size():
+		var socket := Vector3(anchors[4*i],anchors[4*i+1],anchors[4*i+2])
+		gap = minf(gap,(points[i]-socket).dot(Hood.RAIL_DOWN))
+		if uv[i].y!=0.: continue
+		# Measure the centre of the flat underside of the moulded rail.
+		var station := roundi((1.+uv[i].x)*Hood.HALF_RAIL)
+		var stride := track.size()/(2*Hood.HALF_RAIL+1)
+		var lip := (track[station*stride+3]+track[station*stride+4])*.5
+		error = maxf(error,socket.distance_to(lip))
+		sewn += 1
+	check(sewn==4*Hood.HALF_RAIL and error<.00001,"both bib layers attach continuously to the lower rail")
+	check(gap>-.00001,"loose bib stays entirely below the cage")
+	var view := game.opponent
+	var relative: Transform3D = view.hood.bib_material.get_shader_parameter("yoke")
+	var jacket: Transform3D = view.jacket.material_override.get_shader_parameter("collar")
+	check(relative.is_equal_approx(jacket) and (view.jacket.transform*relative).is_equal_approx(view.hood.transform),
+			"collar and bib use the same head-to-jacket transform")
+	check(view.hood.bib_material!=game.player.hood.bib_material and view.hood.grille!=game.player.hood.grille,
+			"shared mask meshes keep independent kit and pose materials")
 
 func check_mask_lights(game: Main) -> void:
 	game.start(-1,0)

@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode cull_disabled;
 uniform vec3 signal_color : source_color = vec3(0.0);
 uniform sampler2D flags : source_color, filter_linear, repeat_disable;
 uniform int design = 0;
@@ -12,7 +13,7 @@ vec3 paint(float angle) {
 	if (design>=4) {
 		int index = design-4;
 		vec2 cell = vec2(float(index%16),float(index/16));
-		vec2 face = vec2(.5+angle*.658,.5-p.y*3.68);
+		vec2 face = vec2(.5+angle*.658,.5-(p.y-.005)*3.42);
 		face.x = 1.-abs(mod(face.x,2.)-1.);
 		return texture(flags,(cell+clamp(face,.005,.995))/16.).rgb;
 	}
@@ -30,18 +31,19 @@ vec3 paint(float angle) {
 
 void vertex() {
 	p = VERTEX;
-	float ang = atan(p.x,p.z+.012);
-	vec3 tu = vec3(cos(ang),0.,-sin(ang));
-	tu = normalize(tu-NORMAL*dot(NORMAL,tu));
+	vec3 tu = p.z>.038+.004*p.y/.14 ? vec3(1.,0.,0.) : vec3(0.,0.,1.);
+	tu = tu-NORMAL*dot(NORMAL,tu);
+	float tl = length(tu);
+	tu = tl>.001 ? tu/tl : vec3(1.,0.,0.);
 	vec3 tv = normalize(cross(NORMAL,tu));
 	v_tan_u = normalize(mat3(MODELVIEW_MATRIX)*tu);
 	v_tan_v = normalize(mat3(MODELVIEW_MATRIX)*tv);
 }
 
 // One brow panel on the front dome and a split bank at each temple on the side cage.
-vec3 score_panel(vec3 position, float wires) {
-	bool brow = position.z > .056;
-	vec2 local = brow ? position.xy - vec2(0.,.082) : position.zy - vec2(-.012,.064);
+vec4 score_panel(vec3 position, float wires) {
+	bool brow = position.z > .050;
+	vec2 local = brow ? position.xy - vec2(0.,.088) : position.zy - vec2(-.012,.068);
 	vec2 grid = local / .0075;
 	vec2 half_size = brow ? vec2(4.,3.) : vec2(4.,4.);
 	vec3 footprint = fwidth(position) / .0075;
@@ -58,54 +60,62 @@ vec3 score_panel(vec3 position, float wires) {
 	float spill = exp(-1.15*max(outside,0.));
 	vec3 tint = signal_color*signal_color;
 	vec3 leds = tint*(.23+5.5*diode) + vec3(1.0,.64,.91)*tint.r*core;
-	return tint*.17*spill + panel*leds*(1.-.70*wires);
+	float active = panel*step(.05,length(signal_color));
+	return vec4(tint*.17*spill + panel*leds*(1.-.65*wires), active);
 }
 
 void fragment() {
-	// Woven stainless-steel grille with 3D cylindrical wire strand normals,
-	// volumetric grazing-angle wire occlusion and zero specular inside perforations.
-	float angle = atan(p.x,p.z+.012);
-	vec2 uv = vec2(angle*.138,p.y);
-	vec2 cell = vec2(uv.x+uv.y,uv.x-uv.y)*132.;
+	vec3 base_n = FRONT_FACING ? NORMAL : -NORMAL;
+	// The dome and cheeks have separate wire coordinates. The paint
+	// still wraps over the entire cage independently of the weave.
+	float paint_ang = atan(p.x,p.z+.082)*1.24;
+	vec2 cell = UV*355.;
 	vec2 f_cell = fract(cell)-.5;
 	vec2 q = abs(f_cell);
 	float footprint = max(fwidth(cell.x),fwidth(cell.y));
-	float detail = 1.-smoothstep(.42,1.28,footprint);
-	float ndv = clamp(abs(dot(NORMAL,VIEW)),0.,1.);
-	float grazing = pow(1.-ndv,2.1);
-	// Volumetric wire thickness blocks sight through holes at oblique silhouette angles.
-	float hole_half = mix(.295,.11,grazing);
-	float strand_a = smoothstep(hole_half,hole_half+.11,q.x);
-	float strand_b = smoothstep(hole_half,hole_half+.11,q.y);
+	float ndv = clamp(abs(dot(base_n,VIEW)),0.,1.);
+	float grazing = pow(1.-ndv,2.0);
+	float detail = (1.-smoothstep(.32,.73,footprint))*smoothstep(.15,.38,ndv);
+	float bevel = detail*(1.-.85*smoothstep(.21,.46,footprint));
+	// Volumetric wire thickness narrows apparent hole width at oblique silhouette angles.
+	float hole_half = mix(.244,.064,grazing);
+	float aa = clamp(.38*footprint,.048,.18);
+	vec2 strands = smoothstep(vec2(hole_half+.048-aa),vec2(hole_half+.048+aa),q);
+	float strand_a = strands.x;
+	float strand_b = strands.y;
 	float wire_near = max(strand_a,strand_b);
-	float wire_far = mix(.48,.82,grazing);
+	// Alternate which wire passes over each crossing. Fade the relief
+	// along with the holes once they fall below the size of a pixel.
+	float crossing = .5+.5*cos(cell.x*3.14159)*cos(cell.y*3.14159);
+	float over = mix(1.-strand_b,strand_a,crossing);
+	float wire_far = design>0 ? mix(.80,.96,grazing) : mix(.62,.90,grazing);
 	float wires = mix(wire_far,wire_near,detail);
 
-	// 3D half-round wire bevel normals so individual steel strands catch crisp highlights.
-	float slope_a = -sign(f_cell.x)*smoothstep(hole_half-.02,hole_half+.14,q.x)*(1.-smoothstep(.45,.50,q.x));
-	float slope_b = -sign(f_cell.y)*smoothstep(hole_half-.02,hole_half+.14,q.y)*(1.-smoothstep(.45,.50,q.y));
-	float du = (slope_a+slope_b)*.42*detail*wire_near;
-	float dv = (slope_a-slope_b)*.42*detail*wire_near;
-	// Weave over/under shading depth at strand crossings.
-	float weave_depth = .86+.14*mix(.5,strand_a>=strand_b ? 1. : .68,detail);
+	// 3D half-round wire bevel normals along horizontal & vertical steel strands.
+	float slope_a = -sign(f_cell.x)*smoothstep(hole_half-.02,hole_half+.12,q.x)*(1.-smoothstep(.45,.50,q.x));
+	float slope_b = -sign(f_cell.y)*smoothstep(hole_half-.02,hole_half+.12,q.y)*(1.-smoothstep(.45,.50,q.y));
+	float face_sign = FRONT_FACING ? 1. : -1.;
+	float du = slope_a*(.32+.38*over)*bevel*wire_near*face_sign;
+	float dv = slope_b*(.70-.38*over)*bevel*wire_near*face_sign;
+	float weave_depth = (.86+.14*mix(.5,strand_a>=strand_b ? 1. : .68,detail))*(FRONT_FACING ? 1. : .55);
 
-	float front = smoothstep(.045,.105,p.z);
-	vec3 hole_dark = vec3(.001,.0012,.0018);
-	vec3 metal = mix(vec3(.048,.055,.064),vec3(.034,.040,.048),front)*weave_depth;
+	float front = smoothstep(.040,.095,p.z);
+	vec3 metal = mix(vec3(.027,.030,.036),vec3(.022,.024,.029),front)*weave_depth;
 	if (design>0) {
-		vec3 enamel = paint(angle);
+		vec3 enamel = paint(paint_ang);
 		metal = (enamel*.96+.008)*weave_depth;
-		hole_dark += enamel*.018*grazing;
 	}
-	ALBEDO = mix(hole_dark,metal,wires);
-	// Perforations have zero specular/metallic shine so the grille never looks like solid plastic.
-	METALLIC = (design>0 ? .26 : .62)*wires;
-	ROUGHNESS = mix(1.0,design>0 ? .34 : .28,wires);
-	SPECULAR = (design>0 ? .52 : .68)*wires;
-	NORMAL = normalize(NORMAL + v_tan_u*du + v_tan_v*dv);
+	vec4 led = score_panel(p,wires);
+	ALBEDO = metal*mix(1.,.48+.68*wire_near,detail);
+	ALPHA = max(wires,led.a);
+	ALPHA_SCISSOR_THRESHOLD = .28;
+	METALLIC = (design>0 ? .26 : .62);
+	ROUGHNESS = (design>0 ? .34 : .44)+.18*(1.-bevel);
+	SPECULAR = design>0 ? .52 : .68;
+	NORMAL = normalize(base_n + v_tan_u*du + v_tan_v*dv);
 	if (design>0 && length(signal_color)>.1) {
-		vec2 d = p.z>.056 ? abs(p.xy-vec2(0.,.082)) : abs(p.zy-vec2(-.012,.064));
+		vec2 d = p.z>.050 ? abs(p.xy-vec2(0.,.088)) : abs(p.zy-vec2(-.012,.068));
 		ALBEDO *= .13+.87*smoothstep(.035,.044,max(d.x,d.y));
 	}
-	EMISSION = score_panel(p,wires);
+	EMISSION = led.rgb;
 }
