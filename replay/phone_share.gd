@@ -1,9 +1,11 @@
 extends Node
-## Local Wi-Fi HTTP server for zero-account "Send to Phone (QR)" sharing.
-## Serves a mobile companion page with inline video preview (HTTP 206 byte-range
-## streaming for iOS Safari), 1-tap MP4 download, non-HTTPS clipboard copy, and
-## app-choice shortcuts for TikTok, Instagram, YouTube, or native Share Sheet.
+## Local Wi-Fi HTTP server for zero-account "Send to Phone" sharing.
+## Starts listening immediately when Export Studio opens so the inline QR code
+## is visible at 0 ms, renders on-demand with live progress if scanned before
+## a desktop export, and serves HTTP 206 byte-range video for iOS Safari.
 const Invite = preload("res://network/invite.gd")
+
+signal clip_requested
 
 const CHUNK_BYTES := 65536
 
@@ -20,18 +22,28 @@ var clients: Array[ClientConn] = []
 var clip_bytes := PackedByteArray()
 var clip_filename := "Double-Touch-Highlight.mp4"
 var caption_text := ""
+var clip_ready := false
+var generating := false
+var gen_progress := 0
+var gen_error := ""
 var token := ""
 var port := 0
 var active_ip := ""
 
+func is_session_open() -> bool:
+	return server.is_listening() and port>0 and not token.is_empty()
+
 func is_active() -> bool:
-	return server.is_listening() and port>0 and not clip_bytes.is_empty()
+	return is_session_open()
+
+func has_ready_clip() -> bool:
+	return clip_ready and not clip_bytes.is_empty()
 
 func available_ips() -> PackedStringArray:
 	return Invite.addresses()
 
 func current_url() -> String:
-	if not is_active(): return ""
+	if not is_session_open(): return ""
 	return "http://%s:%d/%s"%[active_ip,port,token]
 
 func select_ip(ip: String) -> String:
@@ -39,20 +51,13 @@ func select_ip(ip: String) -> String:
 	active_ip = ip.strip_edges()
 	return current_url()
 
-func serve_clip(file_path: String,caption: String,preferred_ip := "") -> String:
-	var bytes := FileAccess.get_file_as_bytes(file_path)
-	if bytes.is_empty(): return ""
-	clip_bytes = bytes
-	clip_filename = file_path.get_file()
-	if not clip_filename.ends_with(".mp4") and not clip_filename.ends_with(".mov"):
-		clip_filename += ".mp4"
-	caption_text = caption
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var alphabet := "abcdefghjkmnpqrstuvwxyz23456789"
-	token = ""
-	for _i in 6:
-		token += alphabet[rng.randi_range(0,alphabet.length()-1)]
+func ensure_session(preferred_ip := "") -> String:
+	if token.is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var alphabet := "abcdefghjkmnpqrstuvwxyz23456789"
+		for _i in 6:
+			token += alphabet[rng.randi_range(0,alphabet.length()-1)]
 
 	if not server.is_listening():
 		var bound := false
@@ -71,9 +76,49 @@ func serve_clip(file_path: String,caption: String,preferred_ip := "") -> String:
 	var ips := available_ips()
 	if not preferred_ip.is_empty() and ips.has(preferred_ip):
 		active_ip = preferred_ip
-	else:
+	elif active_ip.is_empty() or not ips.has(active_ip):
 		active_ip = ips[0]
 	return current_url()
+
+func set_pending_clip(caption: String) -> void:
+	clip_bytes = PackedByteArray()
+	clip_ready = false
+	generating = false
+	gen_progress = 0
+	gen_error = ""
+	caption_text = caption
+
+func set_generating_progress(pct: int) -> void:
+	generating = true
+	gen_error = ""
+	gen_progress = clampi(pct,1,99)
+
+func set_generation_failed(msg: String) -> void:
+	generating = false
+	clip_ready = false
+	gen_error = msg
+
+func set_ready_clip(file_path: String,caption: String) -> bool:
+	var bytes := FileAccess.get_file_as_bytes(file_path)
+	if bytes.is_empty():
+		set_generation_failed("Could not encode video.")
+		return false
+	clip_bytes = bytes
+	clip_filename = file_path.get_file()
+	if not clip_filename.ends_with(".mp4") and not clip_filename.ends_with(".mov"):
+		clip_filename += ".mp4"
+	caption_text = caption
+	clip_ready = true
+	generating = false
+	gen_progress = 100
+	gen_error = ""
+	return true
+
+func serve_clip(file_path: String,caption: String,preferred_ip := "") -> String:
+	var url := ensure_session(preferred_ip)
+	if url.is_empty() or not set_ready_clip(file_path,caption):
+		return ""
+	return url
 
 func stop() -> void:
 	for c in clients:
@@ -84,6 +129,10 @@ func stop() -> void:
 	port = 0
 	token = ""
 	clip_bytes = PackedByteArray()
+	clip_ready = false
+	generating = false
+	gen_progress = 0
+	gen_error = ""
 
 func _exit_tree() -> void:
 	stop()
@@ -123,7 +172,6 @@ func _process(_dt: float) -> void:
 				c.send_offset = 0
 				c.sending = true
 		if c.sending:
-			# Pump up to 512 KB per frame across non-blocking chunks.
 			for _chunk_i in 8:
 				var rem := c.send_buf.size()-c.send_offset
 				if rem<=0:
@@ -141,6 +189,13 @@ func _process(_dt: float) -> void:
 				if sent<slice.size():
 					break
 
+func _trigger_render_if_needed() -> void:
+	if not clip_ready and not generating:
+		generating = true
+		gen_progress = 2
+		gen_error = ""
+		call_deferred("emit_signal","clip_requested")
+
 func _build_http_response(raw_headers: String) -> PackedByteArray:
 	var lines := raw_headers.split("\r\n")
 	if lines.is_empty(): return _simple_resp("400 Bad Request","text/plain","Bad request")
@@ -154,8 +209,22 @@ func _build_http_response(raw_headers: String) -> PackedByteArray:
 
 	var mime := "video/quicktime" if clip_filename.ends_with(".mov") else "video/mp4"
 	if path==base:
+		_trigger_render_if_needed()
 		var html := _mobile_page_html(base)
 		return _raw_resp("200 OK",["Content-Type: text/html; charset=utf-8","Cache-Control: no-store"],html.to_utf8_buffer(),method=="HEAD")
+
+	if path==base+"/status":
+		var payload := JSON.stringify({
+			"ready": has_ready_clip(),
+			"progress": 100 if has_ready_clip() else gen_progress,
+			"filename": clip_filename,
+			"error": gen_error
+		})
+		return _raw_resp("200 OK",["Content-Type: application/json; charset=utf-8","Cache-Control: no-store"],payload.to_utf8_buffer(),method=="HEAD")
+
+	if not has_ready_clip():
+		_trigger_render_if_needed()
+		return _raw_resp("503 Service Unavailable",["Content-Type: text/plain; charset=utf-8","Retry-After: 1","Cache-Control: no-store"],"Preparing clip...".to_utf8_buffer(),method=="HEAD")
 
 	if path==base+"/download":
 		var hdrs := [
@@ -214,7 +283,15 @@ static func _html_escape(s: String) -> String:
 	return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
 
 func _mobile_page_html(base: String) -> String:
+	var ready_now := has_ready_clip()
 	var esc_cap := _html_escape(caption_text)
+	var esc_file := _html_escape(clip_filename)
+	var title_txt := "Double Touch  ·  Highlight Ready" if ready_now else "Double Touch  ·  Preparing Clip…"
+	var prep_disp := "none" if ready_now else "block"
+	var ready_disp := "block" if ready_now else "none"
+	var vid_src := (base+"/video") if ready_now else ""
+	var init_pct := 100 if ready_now else maxi(2,gen_progress)
+	var ready_js := "true" if ready_now else "false"
 	return """<!doctype html>
 <html lang="en">
 <head>
@@ -224,7 +301,12 @@ func _mobile_page_html(base: String) -> String:
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 body{background:#050d18;color:#fff;padding:18px 16px 36px;max-width:460px;margin:0 auto}
-.brand{color:#ffce74;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;text-align:center;margin-bottom:12px}
+.brand{color:#ffce74;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;text-align:center;margin-bottom:14px}
+.prep{background:#091728;border:1px solid #243b54;border-radius:12px;padding:24px 18px;text-align:center;margin-bottom:14px}
+.prep-title{font-size:15px;font-weight:600;color:#fff;margin-bottom:12px}
+.bar{width:100%%;height:8px;background:#13263b;border-radius:4px;overflow:hidden;margin-bottom:8px}
+.fill{height:100%%;background:#56efbc;transition:width .2s ease}
+.prep-sub{font-size:12.5px;color:#9fb5cc}
 video{width:100%%;max-height:54vh;background:#000;border-radius:12px;border:1px solid #1f354d;display:block;margin-bottom:14px}
 .btn{display:flex;align-items:center;justify-content:center;width:100%%;padding:14px 16px;border-radius:10px;font-size:16px;font-weight:600;text-decoration:none;border:1px solid #3e5772;background:#0d2138;color:#fff;margin-bottom:10px;cursor:pointer}
 .btn.primary{background:#183b59;border:2px solid #56efbc;color:#56efbc}
@@ -236,9 +318,16 @@ video{width:100%%;max-height:54vh;background:#000;border-radius:12px;border:1px 
 </style>
 </head>
 <body>
-<div class="brand">Double Touch  ·  Highlight Ready</div>
-<video controls playsinline autoplay muted loop src="%s/video"></video>
-<a class="btn primary" id="dlBtn" href="%s/download" download="%s">Save / Share Video (.mp4)</a>
+<div class="brand" id="hdr">%s</div>
+<div class="prep" id="prepBox" style="display:%s">
+  <div class="prep-title" id="prepMsg">Rendering 60 fps HD clip… %d%%</div>
+  <div class="bar"><div class="fill" id="pFill" style="width:%d%%"></div></div>
+  <div class="prep-sub">Video appears automatically in ~2 seconds</div>
+</div>
+<div id="readyBox" style="display:%s">
+  <video id="vidEl" controls playsinline autoplay muted loop src="%s"></video>
+  <a class="btn primary" id="dlBtn" href="%s/download" download="%s">Save / Share Video (.mp4)</a>
+</div>
 <textarea id="capBox" class="cap" rows="3" readonly>%s</textarea>
 <button class="btn" type="button" onclick="copyCap()">Copy Caption &amp; Game Link</button>
 <div id="toast"></div>
@@ -249,6 +338,7 @@ video{width:100%%;max-height:54vh;background:#000;border-radius:12px;border:1px 
   <a class="app" href="youtube://">YouTube</a>
 </div>
 <script>
+var BASE="%s",isReady=%s;
 function copyCap(){
   var el=document.getElementById('capBox');
   el.focus(); el.select(); el.setSelectionRange(0,9999);
@@ -257,6 +347,34 @@ function copyCap(){
   if(!ok && navigator.clipboard){ navigator.clipboard.writeText(el.value); ok=true; }
   document.getElementById('toast').textContent = ok ? 'Copied caption! Paste in your post.' : 'Tap & hold text above to copy.';
 }
+function poll(){
+  if(isReady) return;
+  fetch(BASE+'/status?t='+Date.now()).then(function(r){return r.json();}).then(function(d){
+    if(d.error){
+      document.getElementById('prepMsg').textContent=d.error;
+      return;
+    }
+    var p=Math.max(2,Math.min(100,d.progress||2));
+    document.getElementById('pFill').style.width=p+'%%';
+    document.getElementById('prepMsg').textContent='Rendering 60 fps HD clip… '+p+'%%';
+    if(d.ready){
+      isReady=true;
+      document.getElementById('hdr').textContent='Double Touch  ·  Highlight Ready';
+      document.getElementById('prepBox').style.display='none';
+      var v=document.getElementById('vidEl');
+      var dl=document.getElementById('dlBtn');
+      if(d.filename) dl.setAttribute('download',d.filename);
+      dl.href=BASE+'/download';
+      v.src=BASE+'/video';
+      document.getElementById('readyBox').style.display='block';
+      v.load();
+      var pr=v.play(); if(pr&&pr.catch) pr.catch(function(){});
+    } else {
+      setTimeout(poll,220);
+    }
+  }).catch(function(){ setTimeout(poll,400); });
+}
+if(!isReady) setTimeout(poll,200);
 </script>
 </body>
-</html>""" % [base,base,_html_escape(clip_filename),esc_cap]
+</html>""" % [title_txt,prep_disp,init_pct,init_pct,ready_disp,vid_src,base,esc_file,esc_cap,base,ready_js]

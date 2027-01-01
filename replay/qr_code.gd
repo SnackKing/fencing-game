@@ -279,6 +279,6 @@ static func generate_image(text: String,pixel_scale := 8,quiet_modules := 4) -> 
 				img.fill_rect(Rect2i((x+quiet_modules)*pixel_scale,(y+quiet_modules)*pixel_scale,pixel_scale,pixel_scale),Color.BLACK)
 	return img
 
-static func generate_texture(text: String,pixel_scale := 8) -> ImageTexture:
-	var img := generate_image(text,pixel_scale)
+static func generate_texture(text: String,pixel_scale := 8,quiet_modules := 4) -> ImageTexture:
+	var img := generate_image(text,pixel_scale,quiet_modules)
 	return ImageTexture.create_from_image(img) if img else null

@@ -11,6 +11,7 @@ signal restart_requested
 signal export_requested(target: int)
 signal studio_requested
 signal scrubbed
+signal pov_changed
 signal qr_ip_cycled
 
 const PANEL := Color("071424e6")
@@ -26,7 +27,8 @@ const FRAME_16_9 := Rect2(0,0,1920,1080)
 const FRAME_9_16 := Rect2(656,0,608,1080)
 const PREVIEW_9_16 := Rect2(708,92,504,896)
 const PREVIEW_16_9 := Rect2(384,216,1152,648)
-const QR_CARD := Rect2(680,148,560,760)
+const QR_PAD_RECT := Rect2(1620,466,252,252)
+const QR_IMG_RECT := Rect2(1628,474,236,236)
 const LEFT_PANEL_W := 348.
 const RIGHT_PANEL_X := 1572.
 const SAFE_BADGE := Rect2(674,88,224,44)
@@ -34,14 +36,13 @@ const SAFE_BAR := Rect2(674,1010,572,56)
 const TRAIL_TICKS := 60
 
 enum TransportIcon { PLAY_PAUSE, PREV, NEXT, LOOP }
-enum BrandIcon { DOWNLOAD, TIKTOK, INSTAGRAM, YOUTUBE, PHONE_QR }
+enum BrandIcon { DOWNLOAD, TIKTOK, INSTAGRAM, YOUTUBE }
 
 const SHARE_LABELS := {
 	0: "Save Video",
 	1: "Upload to TikTok",
 	2: "Upload to Instagram",
-	3: "Upload to YouTube",
-	4: "Send to Phone  (QR)"
+	3: "Upload to YouTube"
 }
 
 var skip := Button.new()
@@ -53,7 +54,6 @@ var loop_btn: Button
 var format_buttons: Array[Button] = []
 var pov_btn: Button
 var guide_btn: Button
-var phone_btn: Button
 var tiktok_btn: Button
 var insta_btn: Button
 var youtube_btn: Button
@@ -66,10 +66,8 @@ var qr_visible := false
 var qr_url := ""
 var qr_active_ip := ""
 var qr_ips := PackedStringArray()
-var qr_backdrop := Control.new()
 var qr_image_rect := TextureRect.new()
 var qr_ip_btn: Button
-var qr_close_btn: Button
 
 var export_status := ""
 var export_busy := false
@@ -222,12 +220,10 @@ func _ready() -> void:
 	pov_btn = _make_button("Act 1 POV: You",Vector2(276,46),_toggle_pov)
 	guide_btn = _make_button("Safe guides: Off",Vector2(276,46),_toggle_guides)
 
-	phone_btn = _make_button(SHARE_LABELS[4],Vector2(276,54),func(): export_requested.emit(4),48.)
 	tiktok_btn = _make_button(SHARE_LABELS[1],Vector2(276,50),func(): export_requested.emit(1),48.)
 	insta_btn = _make_button(SHARE_LABELS[2],Vector2(276,50),func(): export_requested.emit(2),48.)
 	youtube_btn = _make_button(SHARE_LABELS[3],Vector2(276,50),func(): export_requested.emit(3),48.)
 	save_btn = _make_button(SHARE_LABELS[0],Vector2(276,48),func(): export_requested.emit(0),48.)
-	phone_btn.draw.connect(_draw_brand_icon.bind(phone_btn,BrandIcon.PHONE_QR,4))
 	tiktok_btn.draw.connect(_draw_brand_icon.bind(tiktok_btn,BrandIcon.TIKTOK,1))
 	insta_btn.draw.connect(_draw_brand_icon.bind(insta_btn,BrandIcon.INSTAGRAM,2))
 	youtube_btn.draw.connect(_draw_brand_icon.bind(youtube_btn,BrandIcon.YOUTUBE,3))
@@ -245,104 +241,39 @@ func _ready() -> void:
 	scrubber.gui_input.connect(_on_scrubber_input)
 	add_child(scrubber)
 
-	# In-Studio QR Code overlay card (above video stage, between Left & Right sidebars).
-	qr_backdrop.position = Vector2(LEFT_PANEL_W,0.)
-	qr_backdrop.size = Vector2(RIGHT_PANEL_X-LEFT_PANEL_W,1080.)
-	qr_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	qr_backdrop.draw.connect(_draw_qr_modal)
-	qr_backdrop.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index==MOUSE_BUTTON_LEFT:
-			if not QR_CARD.has_point(ev.position+qr_backdrop.position):
-				hide_qr_modal())
-	add_child(qr_backdrop)
-
+	# Inline right-sidebar "Send to Phone" QR code shown immediately below the share buttons.
 	qr_image_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	qr_image_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	qr_image_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	qr_image_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	qr_backdrop.add_child(qr_image_rect)
+	qr_image_rect.hide()
+	add_child(qr_image_rect)
 
-	qr_ip_btn = Button.new()
-	qr_ip_btn.focus_mode = Control.FOCUS_NONE
-	qr_ip_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	qr_ip_btn.add_theme_font_size_override("font_size",16)
-	_style_button(qr_ip_btn,false)
-	qr_ip_btn.pressed.connect(func(): qr_ip_cycled.emit())
-	qr_backdrop.add_child(qr_ip_btn)
-
-	qr_close_btn = Button.new()
-	qr_close_btn.text = "Done    Esc"
-	qr_close_btn.focus_mode = Control.FOCUS_NONE
-	qr_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	qr_close_btn.add_theme_font_size_override("font_size",18)
-	_style_button(qr_close_btn,true)
-	qr_close_btn.pressed.connect(hide_qr_modal)
-	qr_backdrop.add_child(qr_close_btn)
-	qr_backdrop.hide()
+	qr_ip_btn = _make_button("",Vector2(276,36),func(): qr_ip_cycled.emit())
+	qr_ip_btn.add_theme_font_size_override("font_size",14)
+	qr_ip_btn.hide()
 	hide()
 
-func show_qr_modal(url: String,ips: PackedStringArray,current_ip: String) -> void:
+func set_inline_qr(url: String,ips: PackedStringArray,current_ip: String) -> void:
+	if url.is_empty():
+		clear_inline_qr()
+		return
+	if url!=qr_url or qr_image_rect.texture==null:
+		qr_image_rect.texture = QRCode.generate_texture(url,8,3)
 	qr_url = url
 	qr_ips = ips
 	qr_active_ip = current_ip
-	qr_image_rect.texture = QRCode.generate_texture(url,8)
 	qr_visible = true
-	qr_backdrop.show()
-	var local_card := QR_CARD.position-qr_backdrop.position
-	qr_image_rect.position = local_card+Vector2(140.,118.)
-	qr_image_rect.size = Vector2(280.,280.)
-	if ips.size()>1:
-		qr_ip_btn.visible = true
-		qr_ip_btn.text = "Wi-Fi IP: "+current_ip+"   ↻"
-		_place_button(qr_ip_btn,Rect2(local_card.x+42.,local_card.y+682.,282.,46.))
-		_place_button(qr_close_btn,Rect2(local_card.x+338.,local_card.y+682.,180.,46.))
-	else:
-		qr_ip_btn.visible = false
-		_place_button(qr_close_btn,Rect2(local_card.x+170.,local_card.y+682.,220.,46.))
-	qr_backdrop.queue_redraw()
+	if replay:
+		_layout_controls()
 	queue_redraw()
 
-func hide_qr_modal() -> void:
-	if not qr_visible and not qr_backdrop.visible: return
+func clear_inline_qr() -> void:
 	qr_visible = false
-	qr_backdrop.hide()
+	qr_url = ""
+	qr_image_rect.hide()
+	if qr_ip_btn: qr_ip_btn.hide()
 	queue_redraw()
-
-func _draw_qr_modal() -> void:
-	if not qr_visible: return
-	qr_backdrop.draw_rect(Rect2(Vector2.ZERO,qr_backdrop.size),Color(0.01,0.03,0.06,0.82))
-	var card := Rect2(QR_CARD.position-qr_backdrop.position,QR_CARD.size)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("071526fa")
-	box.border_color = MINT
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(12)
-	qr_backdrop.draw_style_box(box,card)
-
-	label_on(qr_backdrop,Vector2(card.position.x,card.position.y+44.),"SCAN  WITH  PHONE  CAMERA",22,GOLD,card.size.x)
-	label_on(qr_backdrop,Vector2(card.position.x,card.position.y+74.),"Choose TikTok, Instagram, YouTube, or Messages on your phone",15,MUTED,card.size.x)
-
-	# Crisp white framing card behind the QR modules.
-	var pad := StyleBoxFlat.new()
-	pad.bg_color = Color.WHITE
-	pad.set_corner_radius_all(10)
-	qr_backdrop.draw_style_box(pad,Rect2(card.position.x+130.,card.position.y+108.,300.,300.))
-
-	var steps := [
-		"1.   Connect your phone to the same Wi-Fi as this computer",
-		"2.   Open your phone's Camera app and point it at the QR code",
-		"3.   Tap Save Video + Copy Caption, then open any social app"
-	]
-	for i in steps.size():
-		label_on(qr_backdrop,Vector2(card.position.x+44.,card.position.y+448.+float(i)*30.),steps[i],15,Color.WHITE)
-
-	var url_rect := Rect2(card.position.x+42.,card.position.y+554.,card.size.x-84.,42.)
-	qr_backdrop.draw_rect(url_rect,Color("040c17"))
-	var offline_loopback := qr_active_ip=="127.0.0.1"
-	var url_color := Color("ffb89c") if offline_loopback else MINT
-	var url_note := "No Wi-Fi LAN address found (127.0.0.1)" if offline_loopback else qr_url
-	label_on(qr_backdrop,Vector2(url_rect.position.x,url_rect.position.y+27.),url_note,15,url_color,url_rect.size.x)
-	label_on(qr_backdrop,Vector2(card.position.x,card.position.y+632.),"Link stays active while you remain in Export Studio",14,MUTED,card.size.x)
 
 func active_stage_rect() -> Rect2:
 	if not post_bout:
@@ -384,7 +315,6 @@ func set_split_active(enabled: bool) -> void:
 		sub_bottom.world_3d = null
 
 func begin_offscreen_export(world_3d: World3D,msaa: int,out_size: Vector2i,target_id: int) -> void:
-	hide_qr_modal()
 	offscreen_exporting = true
 	active_export_target = target_id
 	export_progress = 0.0
@@ -420,7 +350,7 @@ func update_offscreen_export(reduced: bool) -> void:
 
 func _refresh_share_button_labels() -> void:
 	var pct := roundi(clampf(export_progress,0.,1.)*100.)
-	for pair in [[0,save_btn],[1,tiktok_btn],[2,insta_btn],[3,youtube_btn],[4,phone_btn]]:
+	for pair in [[0,save_btn],[1,tiktok_btn],[2,insta_btn],[3,youtube_btn]]:
 		var tid: int = pair[0]
 		var btn: Button = pair[1]
 		if not btn: continue
@@ -454,7 +384,7 @@ func update_split_cameras() -> void:
 	cam_bottom.fov = 72.
 
 func _on_scrubber_input(e: InputEvent) -> void:
-	if not replay or export_busy or qr_visible: return
+	if not replay or export_busy: return
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			scrubbing = true
@@ -475,7 +405,6 @@ func _apply_scrub(local_x: float) -> void:
 
 func _select_format(new_format: int) -> void:
 	if not replay: return
-	hide_qr_modal()
 	format_changed.emit(new_format)
 
 func _toggle_loop() -> void:
@@ -488,6 +417,7 @@ func _toggle_pov() -> void:
 	if not replay: return
 	replay.pov_side = 1-replay.pov_side
 	_layout_controls()
+	pov_changed.emit()
 	scrubbed.emit()
 	queue_redraw()
 
@@ -510,7 +440,7 @@ func set_export_busy(busy: bool,target_id := -1) -> void:
 	export_busy = busy
 	active_export_target = target_id if busy else -1
 	if not busy: export_progress = 0.0
-	for b in [skip,studio_btn,play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,phone_btn,tiktok_btn,insta_btn,youtube_btn,save_btn]+format_buttons:
+	for b in [skip,studio_btn,play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,tiktok_btn,insta_btn,youtube_btn,save_btn,qr_ip_btn]+format_buttons:
 		if b: b.disabled = busy
 	_refresh_share_button_labels()
 	if replay:
@@ -528,7 +458,7 @@ func present(clip: Replay,cam: Camera3D,points: Array,key: String,viewer := 0,br
 	touch_index = index
 	touch_total = total
 	if not browsing:
-		hide_qr_modal()
+		clear_inline_qr()
 	if not export_busy:
 		export_status = ""
 		active_export_target = -1
@@ -542,7 +472,8 @@ func _layout_controls() -> void:
 	set_split_active(replay.format==Replay.Format.VERTICAL_SPLIT)
 
 	if not post_bout:
-		hide_qr_modal()
+		qr_image_rect.hide()
+		qr_ip_btn.hide()
 		scrubber.visible = false
 		skip.text = "Skip replay    "+skip_key
 		_style_button(skip,false)
@@ -552,7 +483,7 @@ func _layout_controls() -> void:
 		_style_button(studio_btn,true)
 		_place_button(studio_btn,Rect2(skip.position.x-264.,48.,250.,60.))
 		skip.visible = true
-		for b in [play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,phone_btn,tiktok_btn,insta_btn,youtube_btn,save_btn]+format_buttons:
+		for b in [play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,tiktok_btn,insta_btn,youtube_btn,save_btn]+format_buttons:
 			if b: b.visible = false
 		return
 
@@ -583,29 +514,30 @@ func _layout_controls() -> void:
 	_style_button(skip,false)
 	_place_button(skip,Rect2(1608.,48.,276.,50.))
 
-	var has_phone_qr := not OS.has_feature("web")
-	phone_btn.visible = has_phone_qr
 	tiktok_btn.visible = true
 	insta_btn.visible = true
 	youtube_btn.visible = true
 	save_btn.visible = true
-	_style_button(phone_btn,(export_busy and active_export_target==4) or qr_visible,48.)
 	_style_button(tiktok_btn,export_busy and active_export_target==1,48.)
 	_style_button(insta_btn,export_busy and active_export_target==2,48.)
 	_style_button(youtube_btn,export_busy and active_export_target==3,48.)
 	_style_button(save_btn,export_busy and active_export_target==0,48.)
+	_place_button(tiktok_btn,Rect2(1608.,150.,276.,50.))
+	_place_button(insta_btn,Rect2(1608.,208.,276.,50.))
+	_place_button(youtube_btn,Rect2(1608.,266.,276.,50.))
+	_place_button(save_btn,Rect2(1608.,330.,276.,48.))
 
-	if has_phone_qr:
-		_place_button(phone_btn,Rect2(1608.,152.,276.,54.))
-		_place_button(tiktok_btn,Rect2(1608.,250.,276.,50.))
-		_place_button(insta_btn,Rect2(1608.,308.,276.,50.))
-		_place_button(youtube_btn,Rect2(1608.,366.,276.,50.))
-		_place_button(save_btn,Rect2(1608.,446.,276.,48.))
-	else:
-		_place_button(tiktok_btn,Rect2(1608.,174.,276.,52.))
-		_place_button(insta_btn,Rect2(1608.,238.,276.,52.))
-		_place_button(youtube_btn,Rect2(1608.,302.,276.,52.))
-		_place_button(save_btn,Rect2(1608.,384.,276.,48.))
+	var show_qr := not OS.has_feature("web") and qr_visible and qr_image_rect.texture!=null
+	qr_image_rect.visible = show_qr
+	if show_qr:
+		qr_image_rect.position = QR_IMG_RECT.position
+		qr_image_rect.size = QR_IMG_RECT.size
+	var multi_ip := show_qr and qr_ips.size()>1
+	qr_ip_btn.visible = multi_ip
+	if multi_ip:
+		qr_ip_btn.text = "Wi-Fi IP: "+qr_active_ip+"   ↻"
+		_style_button(qr_ip_btn,false)
+		_place_button(qr_ip_btn,Rect2(1608.,764.,276.,36.))
 
 	var st := active_stage_rect()
 	scrubber.visible = true
@@ -668,15 +600,6 @@ func _draw_brand_icon(b: Button,brand: int,target_id: int) -> void:
 		return
 	var dim := 1.0 if not b.disabled else 0.42
 	match brand:
-		BrandIcon.PHONE_QR:
-			var qcol := MINT if qr_visible else Color(0.55,0.94,0.82,dim)
-			for corner in [Vector2(-8.,-8.),Vector2(1.,-8.),Vector2(-8.,1.)]:
-				b.draw_rect(Rect2(c+corner,Vector2(7.,7.)),qcol,false,1.8)
-				b.draw_rect(Rect2(c+corner+Vector2(2.2,2.2),Vector2(2.6,2.6)),qcol)
-			b.draw_rect(Rect2(c+Vector2(1.5,1.5),Vector2(2.6,2.6)),qcol)
-			b.draw_rect(Rect2(c+Vector2(5.2,1.5),Vector2(2.6,2.6)),qcol)
-			b.draw_rect(Rect2(c+Vector2(1.5,5.2),Vector2(2.6,2.6)),qcol)
-			b.draw_rect(Rect2(c+Vector2(5.2,5.2),Vector2(2.6,2.6)),qcol)
 		BrandIcon.TIKTOK:
 			for pass_data in [[Vector2(-1.3,-1.0),Color(0.15,0.96,0.93,dim)],[Vector2(1.3,1.0),Color(1.0,0.17,0.33,dim)],[Vector2.ZERO,Color(1,1,1,dim)]]:
 				var o: Vector2 = c+pass_data[0]
@@ -919,18 +842,34 @@ func _draw_studio_chrome(st: Rect2) -> void:
 	label(Vector2(36,78),"EXPORT STUDIO",24,GOLD)
 	label(Vector2(36,124),"FORMAT",14,MUTED)
 
-	var has_phone_qr := not OS.has_feature("web")
-	if has_phone_qr:
-		label(Vector2(1608,138),"SEND TO PHONE  (ANY APP)",13,GOLD)
-		label(Vector2(1608,236),"DESKTOP UPLOAD",13,MUTED)
-		draw_line(Vector2(1608,432),Vector2(1884,432),Color("1a2f46"),1.)
+	label(Vector2(1608,136),"SHARE & EXPORT",13,GOLD)
+	draw_line(Vector2(1608,400),Vector2(1884,400),Color("1a2f46"),1.)
+
+	var show_qr := not OS.has_feature("web") and qr_visible and qr_image_rect.texture!=null
+	if show_qr:
+		label(Vector2(1608,430),"SEND TO PHONE",14,GOLD)
+		label(Vector2(1608,450),"Scan with Camera · Pick any app",13,MUTED)
+		var pad := StyleBoxFlat.new()
+		pad.bg_color = Color.WHITE
+		pad.set_corner_radius_all(10)
+		if export_busy and active_export_target==4:
+			pad.border_color = MINT
+			pad.set_border_width_all(3)
+		draw_style_box(pad,QR_PAD_RECT)
+		if export_busy and active_export_target==4 and export_progress>0.01:
+			var bar_r := Rect2(QR_PAD_RECT.position.x+4.,QR_PAD_RECT.end.y+10.,QR_PAD_RECT.size.x-8.,4.)
+			draw_rect(bar_r,Color("1a2f46"))
+			draw_rect(Rect2(bar_r.position,Vector2(bar_r.size.x*clampf(export_progress,0.,1.),bar_r.size.y)),MINT)
+		var offline_loopback := qr_active_ip=="127.0.0.1"
+		var hint_txt := "Connect to Wi-Fi to share to phone" if offline_loopback else "Same Wi-Fi · TikTok, IG, YouTube"
+		var hint_col := Color("ffb89c") if offline_loopback else MUTED
+		label(Vector2(1608,752),hint_txt,13,hint_col,276.)
 		if not export_status.is_empty():
-			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,522),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
+			var status_y := 826. if qr_ips.size()>1 else 786.
+			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,status_y),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
 	else:
-		label(Vector2(1608,156),"SHARE & EXPORT",14,GOLD)
-		draw_line(Vector2(1608,369),Vector2(1884,369),Color("1a2f46"),1.)
 		if not export_status.is_empty():
-			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,464),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
+			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,432),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
 
 	var track_y := scrubber.position.y+scrubber.size.y*.5
 	var track_h := 6. if (scrub_hover or scrubbing) else 4.

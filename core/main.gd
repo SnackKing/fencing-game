@@ -26,6 +26,7 @@ const ClipExporter = preload("res://replay/clip_exporter.gd")
 const PhoneShare = preload("res://replay/phone_share.gd")
 var exporter := ClipExporter.new()
 var phone_share := PhoneShare.new()
+var _phone_render_queued := false
 var final_review := false
 var review := TouchReplay.new()
 var bout_capture := TouchReplay.new()
@@ -115,7 +116,9 @@ func _ready() -> void:
 	review_ui.export_requested.connect(export_social_clip)
 	review_ui.studio_requested.connect(open_replay_studio.bind("Bout"))
 	review_ui.scrubbed.connect(render_review_frame)
+	review_ui.pov_changed.connect(_sync_phone_share_session)
 	review_ui.qr_ip_cycled.connect(_cycle_phone_share_ip)
+	phone_share.clip_requested.connect(_on_phone_clip_requested)
 	menu = Menu.new(self)
 	add_child(menu)
 	configure()
@@ -408,6 +411,8 @@ func resume() -> void:
 	active = true
 	overlay.visible = not review.playing
 	if review.playing:
+		if final_review: _sync_phone_share_session()
+		else: review_ui.clear_inline_qr()
 		var clip_score: Array = review.score_after if final_review else (ref.rules.score if ref else world.drills.hits)
 		review_ui.present(review,camera,clip_score,menu.key_name(prefs.keys.skip),seat,final_review,browse_index,bout_replays.size(),browse_return)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if review.playing else Input.MOUSE_MODE_CAPTURED
@@ -444,9 +449,7 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel"):
-		if review_ui.qr_visible:
-			review_ui.hide_qr_modal()
-		elif final_review: finish_review()
+		if final_review: finish_review()
 		elif active: pause()
 		elif menu.page=="Pause": resume()
 		elif menu.page in ["Profile","Welcome"]: menu.welcome.cancel(menu)
@@ -682,20 +685,53 @@ func begin_review(mode_format := -1) -> void:
 func export_social_clip(target: int,force_mov := false) -> String:
 	if exporter.exporting or not review.playing: return ""
 	review_ui.set_export_busy(true,target)
-	return await exporter.export_and_share(self,target,force_mov)
+	var out := await exporter.export_and_share(self,target,force_mov)
+	if final_review and review.playing:
+		_sync_phone_share_session()
+		if _phone_render_queued and not phone_share.has_ready_clip():
+			_phone_render_queued = false
+			return await export_social_clip(ClipExporter.Target.PHONE_QR,false)
+	_phone_render_queued = false
+	return out
+
+func _sync_phone_share_session() -> void:
+	if OS.has_feature("web") or not final_review or not review.playing:
+		review_ui.clear_inline_qr()
+		return
+	var url := phone_share.ensure_session()
+	if url.is_empty():
+		review_ui.clear_inline_qr()
+		return
+	var is_vertical := review.format!=TouchReplay.Format.WIDE
+	var caption := exporter.build_share_caption(review,seat,ClipExporter.Target.PHONE_QR,is_vertical)
+	var cached := exporter.get_cached_clip(review,review.format,false)
+	if not cached.is_empty():
+		phone_share.set_ready_clip(cached,caption)
+	elif not exporter.exporting:
+		phone_share.set_pending_clip(caption)
+	review_ui.set_inline_qr(url,phone_share.available_ips(),phone_share.active_ip)
+
+func _on_phone_clip_requested() -> void:
+	if not final_review or not review.playing: return
+	if exporter.exporting:
+		_phone_render_queued = true
+		return
+	_phone_render_queued = false
+	export_social_clip(ClipExporter.Target.PHONE_QR,false)
 
 func _cycle_phone_share_ip() -> void:
-	if not phone_share.is_active(): return
+	if not phone_share.is_session_open(): return
 	var ips := phone_share.available_ips()
 	if ips.size()<=1: return
 	var idx := (ips.find(phone_share.active_ip)+1)%ips.size()
 	var url := phone_share.select_ip(ips[idx])
-	review_ui.show_qr_modal(url,ips,phone_share.active_ip)
+	review_ui.set_inline_qr(url,ips,phone_share.active_ip)
 
 func finish_review() -> void:
 	if exporter.exporting: return
+	_phone_render_queued = false
 	phone_share.stop()
-	review_ui.hide_qr_modal()
+	review_ui.clear_inline_qr()
 	var was_playing := review.playing
 	var return_to_score := final_review and active
 	var target_page := browse_return

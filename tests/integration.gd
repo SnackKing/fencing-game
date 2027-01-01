@@ -707,7 +707,11 @@ func check_director_and_web(game: Main) -> void:
 	game._process(1./60.)
 	check(game.review.in_first_person() and not game.opponent.hood.visible and game.player.hood.visible,
 			"Act 1 hides scoring opponent hood for scorer POV while keeping target fencer visible")
-	# Verify bottom-aligned score strip and zero button overlap/collision across all 3 Studio formats.
+	# Verify inline Send to Phone QR is ALREADY visible below the share buttons immediately upon entering Export Studio.
+	check(game.phone_share.is_session_open() and ui.qr_visible and ui.qr_image_rect.visible and ui.qr_image_rect.texture!=null
+			and ui.QR_PAD_RECT.position.y>ui.save_btn.position.y+ui.save_btn.size.y,
+			"inline Send to Phone QR code is shown immediately below the share buttons on opening Export Studio")
+	# Verify bottom-aligned score strip and zero button/QR overlap across all 3 Studio formats.
 	check(ui.SAFE_BADGE.position.y>=86. and ui.SAFE_BAR.position.y>=990. and ui.SAFE_BAR.end.y<=1080.,
 			"9:16 score box sits at bottom edge below action")
 	var clean_stage := true
@@ -717,14 +721,14 @@ func check_director_and_web(game: Main) -> void:
 		var st_rect: Rect2 = ui.active_stage_rect()
 		var rects: Array[Rect2] = []
 		for child in ui.get_children():
-			if (child is Button or child==ui.scrubber) and child.visible:
+			if (child is Button or child==ui.scrubber or child==ui.qr_image_rect) and child.visible:
 				var r := Rect2(child.position,child.size)
 				if st_rect.intersects(r): clean_stage = false
 				for prev_r in rects:
 					if prev_r.intersects(r): zero_collision = false
 				rects.append(r)
 	game.set_replay_format(1)
-	check(clean_stage and zero_collision,"unified Export Studio controls never overlap video stage or collide in 16:9, 9:16 Cut, or 9:16 Split")
+	check(clean_stage and zero_collision,"unified Export Studio controls and inline QR never overlap video stage or collide in 16:9, 9:16 Cut, or 9:16 Split")
 	# Verify YouTube-style timeline scrubbing, neutral initial share buttons, and non-hijacking offscreen export.
 	check(ui.active_export_target==-1 and ui.tiktok_btn.get_theme_color("font_color")==Color.WHITE,
 			"share buttons open in neutral unselected state")
@@ -771,17 +775,25 @@ func check_director_and_web(game: Main) -> void:
 			and game.last_opened_url==game.ClipExporter.YOUTUBE_UPLOAD_URL and ui.export_status.contains("YouTube")
 			and game.exporter.last_copied_caption.contains("#Shorts"),
 			"Upload to YouTube exports clip, appends #Shorts caption for vertical clips, and opens YouTube upload")
-	# Verify Send to Phone (QR): offline QR matrix + LAN HTTP companion page + HTTP 206 byte-range video + attachment download.
+	# Verify Send to Phone (QR): on-demand phone scan render + cached instant serve + HTTP 206 byte-range video + attachment download.
 	var qr_mat: Array = ui.QRCode.encode_matrix("http://192.168.1.42:49180/k7m4p9")
 	check(qr_mat.size()==25 and int(qr_mat[0][0])==1 and int(qr_mat[0][6])==1 and int(qr_mat[3][3])==1,
 			"offline QR encoder produces valid Version-2 matrix with finder patterns")
-	var qr_clip_out := await game.export_social_clip(game.ClipExporter.Target.PHONE_QR,false)
-	check(not qr_clip_out.is_empty() and game.phone_share.is_active() and ui.qr_visible and ui.qr_image_rect.texture!=null,
-			"Send to Phone (QR) renders clip, starts LAN HTTP server, and opens in-Studio QR modal")
+	# Switch to unrendered 16:9 format and verify scanning the already-visible QR triggers on-demand clip rendering.
+	game.set_replay_format(0)
+	check(not game.phone_share.has_ready_clip() and ui.qr_visible,"unrendered format keeps inline QR visible and marks clip pending")
 	var tok: String = game.phone_share.token
+	var prep_html := game.phone_share._build_http_response("GET /%s HTTP/1.1\r\nHost: local"%tok).get_string_from_utf8()
+	check(prep_html.begins_with("HTTP/1.1 200 OK") and prep_html.contains("Preparing Clip"),
+			"scanning inline QR before desktop export serves instant progress page and triggers background encode")
+	await process_frame
+	var status_json := game.phone_share._build_http_response("GET /%s/status HTTP/1.1"%tok).get_string_from_utf8()
+	check(game.phone_share.has_ready_clip() and status_json.contains("\"ready\":true"),
+			"on-demand phone scan encode completes and flips /status endpoint to ready")
 	var html_resp := game.phone_share._build_http_response("GET /%s HTTP/1.1\r\nHost: local"%tok).get_string_from_utf8()
-	check(html_resp.begins_with("HTTP/1.1 200 OK") and html_resp.contains("TikTok") and html_resp.contains("Instagram") and html_resp.contains("YouTube"),
-			"mobile QR landing page offers save, caption copy, and choice of TikTok, Instagram, or YouTube")
+	check(html_resp.begins_with("HTTP/1.1 200 OK") and html_resp.contains("Highlight Ready")
+			and html_resp.contains("TikTok") and html_resp.contains("Instagram") and html_resp.contains("YouTube"),
+			"ready mobile QR landing page offers save, caption copy, and choice of TikTok, Instagram, or YouTube")
 	var range_resp := game.phone_share._build_http_response("GET /%s/video HTTP/1.1\r\nRange: bytes=0-63"%tok)
 	var range_hdr := range_resp.slice(0,220).get_string_from_utf8()
 	check(range_hdr.begins_with("HTTP/1.1 206 Partial Content") and range_hdr.contains("Content-Range: bytes 0-63/"),
@@ -789,14 +801,12 @@ func check_director_and_web(game: Main) -> void:
 	var dl_hdr := game.phone_share._build_http_response("HEAD /%s/download HTTP/1.1"%tok).get_string_from_utf8()
 	check(dl_hdr.begins_with("HTTP/1.1 200 OK") and dl_hdr.contains("Content-Disposition: attachment"),
 			"LAN phone server serves downloadable MP4 attachment")
-	game._input(Controls.key(KEY_ESCAPE))
-	check(not ui.qr_visible and game.review.playing,"Esc dismisses QR modal without exiting Export Studio")
 	game.ClipExporter._cleanup_dir(export_dir)
 	game.exporter.custom_output_dir = ""
 
 	game._input(Controls.key(KEY_ESCAPE))
-	check(game.menu.page=="Touches" and not game.phone_share.is_active() and not ui.split_holder.visible and game.player.jacket.layers==1 and game.opponent.jacket.layers==1,
-			"exit touch replay stops LAN phone server and restores render layers")
+	check(game.menu.page=="Touches" and not game.phone_share.is_active() and not ui.qr_visible and not ui.split_holder.visible and game.player.jacket.layers==1 and game.opponent.jacket.layers==1,
+			"exit touch replay stops LAN phone server, hides inline QR, and restores render layers")
 	menu_button(game,"Back to results")
 	check(game.menu.page=="Results","return from touch list to results")
 

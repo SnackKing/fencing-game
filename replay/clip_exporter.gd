@@ -559,6 +559,28 @@ func _encode_worker(job: EncodeJob) -> void:
 	job.finished = true
 	job.mtx.unlock()
 
+func render_cache_key(clip,export_format: int,force_mov := false) -> String:
+	return "%d_%d_%d_%d"%[clip.get_instance_id(),export_format,int(clip.pov_side),int(force_mov)]
+
+func get_cached_clip(clip,export_format: int,force_mov := false) -> String:
+	if not clip: return ""
+	if render_cache_key(clip,export_format,force_mov)==_cached_key and not _cached_path.is_empty() and FileAccess.file_exists(_cached_path):
+		return _cached_path
+	return ""
+
+func _resolve_phone_cache_dir() -> String:
+	if not custom_output_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(custom_output_dir)
+		return custom_output_dir
+	var cache_dir := ProjectSettings.globalize_path("user://phone_share_cache")
+	DirAccess.make_dir_recursive_absolute(cache_dir)
+	var existing := DirAccess.get_files_at(cache_dir)
+	if existing.size()>6:
+		existing.sort()
+		for i in range(existing.size()-6):
+			DirAccess.remove_absolute(cache_dir.path_join(existing[i]))
+	return cache_dir
+
 func export_and_share(app,target: int,force_mov := false) -> String:
 	if exporting or not app or not app.review: return ""
 	exporting = true
@@ -567,8 +589,7 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	var saved_format: int = clip.format
 	var saved_loop: bool = clip.loop_playback
 	var saved_paused: bool = clip.paused
-	# TikTok, Instagram & Phone QR default to vertical 9:16 when currently in 16:9;
-	# if the player selected 16:9 for YouTube or Save Video, respect 16:9.
+	# TikTok & Instagram auto-promote 16:9 to 9:16 Cut; Phone QR, YouTube & Save Video export the active Studio format.
 	var export_format: int = clip.format
 	if target in [Target.TIKTOK,Target.INSTAGRAM] and export_format==TouchReplay.Format.WIDE:
 		export_format = TouchReplay.Format.VERTICAL_CUT
@@ -576,16 +597,24 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	var out_w := 720 if is_vertical else 1280
 	var out_h := 1280 if is_vertical else 720
 	var paste_hint := "⌘V" if OS.get_name()=="macOS" else "Ctrl+V"
+	var dest_dir := _resolve_phone_cache_dir() if target==Target.PHONE_QR else _resolve_output_dir()
+	var sync_phone: bool = app.phone_share!=null and bool(app.phone_share.is_session_open()) and (target==Target.PHONE_QR or export_format==saved_format)
 
-	# Reuse already-rendered file instantaneously if the exact same clip & format was just exported.
-	var cache_key := "%d_%d_%d_%s"%[clip.get_instance_id(),export_format,int(force_mov),custom_output_dir]
-	var out_path := ""
-	if cache_key==_cached_key and not _cached_path.is_empty() and FileAccess.file_exists(_cached_path):
-		out_path = _cached_path
+	# Reuse already-rendered file instantaneously if the exact same clip, format & POV was already encoded.
+	var cache_key := render_cache_key(clip,export_format,force_mov)
+	var out_path := get_cached_clip(clip,export_format,force_mov)
+	if not out_path.is_empty():
+		if target!=Target.PHONE_QR and out_path.get_base_dir()!=dest_dir:
+			var promoted := dest_dir.path_join(out_path.get_file())
+			if DirAccess.copy_absolute(out_path,promoted)==OK:
+				out_path = promoted
+				_cached_path = promoted
 	else:
-		status_text = "Rendering video…"
+		status_text = "Sending to phone…" if target==Target.PHONE_QR else "Rendering video…"
 		app.review_ui.export_progress = progress
 		app.review_ui.export_status = status_text
+		if sync_phone:
+			app.phone_share.set_generating_progress(2)
 		clip.loop_playback = false
 		clip.paused = false
 		clip.restart_playback(export_format)
@@ -602,7 +631,7 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 		if not use_web:
 			job.tmp_dir = ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
 			DirAccess.make_dir_recursive_absolute(job.tmp_dir)
-			job.out_dir = _resolve_output_dir()
+			job.out_dir = dest_dir
 			job.stem = stem
 			job.out_w = out_w
 			job.out_h = out_h
@@ -655,8 +684,11 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 
 			app._process(1./float(FPS))
 			progress = clampf(clip.progress*0.88,0.03,0.88)
+			var pct_now := roundi(progress*100.)
 			app.review_ui.export_progress = progress
-			app.review_ui.export_status = "Rendering video… %d%%"%roundi(progress*100.)
+			app.review_ui.export_status = ("Sending to phone… %d%%" if target==Target.PHONE_QR else "Rendering video… %d%%")%pct_now
+			if sync_phone:
+				app.phone_share.set_generating_progress(pct_now)
 
 			if not app.headless:
 				await tree.process_frame
@@ -717,7 +749,9 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 		elif worker:
 			progress = 0.94
 			app.review_ui.export_progress = progress
-			app.review_ui.export_status = "Encoding MP4 + audio…"
+			app.review_ui.export_status = "Encoding MP4 for phone…" if target==Target.PHONE_QR else "Encoding MP4 + audio…"
+			if sync_phone:
+				app.phone_share.set_generating_progress(94)
 			app.review_ui.queue_redraw()
 			job.mtx.lock()
 			job.frame_count = frame_idx
@@ -742,15 +776,18 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	progress = 1.0
 	if out_path.is_empty():
 		status_text = "Could not save video. Check disk space and retry."
+		if sync_phone:
+			app.phone_share.set_generation_failed(status_text)
 	elif target==Target.PHONE_QR:
 		last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
-		last_qr_url = app.phone_share.serve_clip(out_path,last_copied_caption) if app.phone_share else ""
-		if last_qr_url.is_empty():
-			status_text = "Could not start local Wi-Fi share server."
+		if app.phone_share and app.phone_share.set_ready_clip(out_path,last_copied_caption):
+			last_qr_url = app.phone_share.current_url()
+			status_text = "Sent to phone!\nTap Save Video on your phone"
 		else:
-			app.review_ui.show_qr_modal(last_qr_url,app.phone_share.available_ips(),app.phone_share.active_ip)
-			status_text = "Scan QR with your phone camera\nto save & share to any app"
+			status_text = "Could not share video to phone."
 	else:
+		if sync_phone and not OS.has_feature("web"):
+			app.phone_share.set_ready_clip(out_path,build_share_caption(clip,app.seat,Target.PHONE_QR,is_vertical))
 		if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
 			last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
 			if not app.suppress_external_open and not app.headless:
