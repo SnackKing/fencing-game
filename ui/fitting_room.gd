@@ -16,7 +16,7 @@ var fencer := View.new()
 var body: Body
 var pose := Command.new()
 var spinning := true
-var yaw := -.55
+var yaw := -.04
 var detail := ""
 var held := false
 

@@ -189,14 +189,14 @@ func preview_fencer() -> void:
 	opponent.set_coach(false)
 	opponent.dress(supporter.equipped)
 	set_score_lights(false,false)
-	showcase_pose.aim = Vector2(0.13,1.56)
-	showcase_pose.extension = 0.53
-	showcase_pose.lean = .24
+	showcase_pose.aim = Vector2(0.05,1.62)
+	showcase_pose.extension = 0.42
+	showcase_pose.lean = .12
 	for i in 130: world.b.step(showcase_pose,World.DT)
 	opponent.update(world.b)
-	camera.position = world.b.center+Vector3(1.17,1.25,2.68)
+	camera.position = world.b.center+Vector3(.14+.20*world.b.hand,1.22,2.78)
 	camera.fov = 43
-	camera.look_at(world.b.center+Vector3(-0.68,0.90,0))
+	camera.look_at(world.b.center+Vector3(-0.62,0.90,0))
 
 func multiplayer_menu(message := "") -> void:
 	home()
@@ -788,9 +788,9 @@ func _physics_process(dt: float) -> void:
 	if showcase:
 		showcase_pose.tick += 1
 		var cycle := world.b.balance.cycle
-		showcase_pose.lean = .24+.047*sin(cycle)
-		showcase_pose.extension = .53+.035*sin(cycle-.7)
-		showcase_pose.aim = Vector2(.13+.029*sin(cycle*2.),1.56+.028*cos(cycle))
+		showcase_pose.lean = .12+.035*sin(cycle)
+		showcase_pose.extension = .42+.028*sin(cycle-.7)
+		showcase_pose.aim = Vector2(.05+.024*sin(cycle*2.),1.62+.024*cos(cycle))
 		world.b.step(showcase_pose,dt)
 		return
 	if not active or exporter.exporting: return

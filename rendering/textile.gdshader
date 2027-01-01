@@ -63,11 +63,11 @@ vec3 drape_thigh(vec3 q,vec3 hip_pt,vec3 knee_pt,float weight) {
 // independent of the rigid visor. Measurements are visual estimates in m.
 vec3 drape(vec3 socket, float s, float t) {
 	vec3 start = (yoke*vec4(socket,1.)).xyz;
-	float angle = s*2.15 + .36*atan(yoke[2].x,yoke[2].z);
+	float angle = s*1.76 + .76*atan(yoke[2].x,yoke[2].z);
 	vec2 ray = vec2(sin(angle),cos(angle));
 	float reach = max(0.,cos(s*1.57));
-	float hem_y = .587-.090*reach*reach;
-	vec3 hem = vec3(ray.x*(.097+.011*s*s),hem_y,ray.y*.122-.013);
+	float hem_y = .574-.078*reach*reach;
+	vec3 hem = vec3(ray.x*(.084-.010*s*s),hem_y,ray.y*(.118-.026*s*s)-.013);
 	vec3 q = mix(start,hem,t);
 	q.xz += ray*.006*sin(3.14159*t);
 	// Drape across the sloping clavicles, then down the chest. Smaller

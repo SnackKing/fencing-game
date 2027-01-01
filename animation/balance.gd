@@ -77,10 +77,10 @@ func hip_reach_axis(body) -> Vector3:
 func hip_axis(body) -> Vector3:
 	var span: float = (body.front-body.rear).dot(body.forward)
 	var square := lunge*(1.-smoothstep(1.31,1.59,span))
-	var base_lead := lerpf(.076,.115,lunge)
-	var lead := lerpf(base_lead,.078,square)
+	var base_lead := lerpf(.090,.115,lunge)
+	var lead := lerpf(base_lead,.082,square)
 	lead = lerpf(lead,-.075,turn_hips)
-	var half_hip := lerpf(.096,.143,maxf(lunge,turn_hips))
+	var half_hip := lerpf(.100,.143,maxf(lunge,turn_hips))
 	var width := sqrt(maxf(.0016,half_hip*half_hip-lead*lead))
 	return body.forward*lead+body.lateral*width
 
@@ -108,24 +108,24 @@ func solve(body,dt: float) -> void:
 	trail = lerpf(trail,smoothstep(.30,1.,body.w.extension),1.-exp(-dt/.065))
 	var reach_back := maxf(lunge,lerpf(flight,.82*trail,smoothstep(0.,1.,running)))
 	var counter := clampf(span/body.RUN_STEP,-1.,1.)*running
-	var turn: float = .038*drive+.016*body.w.extension
-	var shoulder_axis: Vector3 = j.shoulder-j.chest
-	j.free = j.chest-shoulder_axis+(side*.48-f)*turn+Vector3.UP*(.007*breath+.032*drive-.018)
-	j.free += f*(.015*counter)
+	var span_vec: Vector3 = -(j.shoulder-j.chest).normalized()*.366
+	var profile_yaw: float = .46*(1.-.45*running)+.08*drive+.025*float(body.w.extension)
+	span_vec = span_vec.rotated(Vector3.UP,float(body.hand)*profile_yaw)
+	j.free = j.shoulder+span_vec+Vector3.UP*(.007*breath+.032*drive-.018)+f*(.015*counter)
 
 	# Rotate both segments in the same plane beside the ribs. Angles are
 	# measured back from vertical in radians. A small shoulder swing carries
 	# the bent arm as a unit instead of pumping the wrist with each foot.
+	var guard_relax := 1.-maxf(reach_back,running)
 	var rest := .46+.022*breath-.025*sway
 	var swing := lerpf(.17,.04,reach_back)*counter
 	var upper := lerpf(lerpf(rest,.74,running),1.68+.17*flight,reach_back)-swing
 	var bend := lerpf(lerpf(1.46+.04*breath,1.69,running),.20,reach_back)
-	var outward := lerpf(.13+.025*body.w.extension,.23,reach_back)
+	var outward := lerpf(.34+.025*body.w.extension,.23,maxf(reach_back,running))
 	var back := -f*cos(outward)-side*sin(outward)
-	var down := (Vector3.DOWN-side*outward).slide(back).normalized()
+	var down := (Vector3.DOWN-side*(.16+.07*maxf(reach_back,running))).slide(back).normalized()
 	var arm := down*cos(upper)+back*sin(upper)
 	var fore_plane := down*cos(upper-bend)+back*sin(upper-bend)
-	var guard_relax := 1.-maxf(reach_back,running)
 	var chest_perp := (-side-arm*(-side).dot(arm)).normalized()
 	var plane_perp := (fore_plane-arm*fore_plane.dot(arm)).normalized()
 	var psi := .18*guard_relax

@@ -444,9 +444,13 @@ func step(c: Command,dt: float) -> void:
 		pelvis.y = minf(pelvis.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
 	var trunk: float = cfg.shoulder_height-.855
 	var chest := pelvis+Vector3.UP*sqrt(trunk*trunk-lean*lean)+forward*lean
-	var hip_center := pelvis+Vector3.UP*(.047*(1.-balance.lunge))
+	var run_blend := .6*balance.turn_hips+.4*balance.running
+	var profile := 1.-maxf(balance.lunge,run_blend)
+	var foot_profile := 1.-balance.turn_foot
+	var hip_center := pelvis+(lateral*.024-forward*.008)*profile+Vector3.UP*(.047*(1.-balance.lunge))
 	for i in [1,-1]:
-		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
+		var ankle_lat := (-.012*profile) if i==1 else (.125*foot_profile)
+		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08+lateral*ankle_lat
 		var span := (ankle-(hip_center+hips*float(i))).slide(Vector3.UP)
 		var limit: float = cfg.thigh+cfg.shin-0.005
 		hip_center.y = minf(hip_center.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
@@ -464,16 +468,18 @@ func step(c: Command,dt: float) -> void:
 	var raised := smoothstep(0.,.16,w.palm.y-shoulder.y)
 	var turn := raised*smoothstep(.3,1.35,-w.roll*hand)
 	var pole := (lateral*.42+Vector3.DOWN).lerp(lateral+Vector3.UP*.4,turn)
-	joints = {"hip":hip_center,"torso_base":pelvis,"chest":chest,"head":chest+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
+	var head_shift := forward*(.006*profile)
+	joints = {"hip":hip_center,"torso_base":pelvis,"chest":chest,"head":chest+head_shift+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
 		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,pole,cfg.upper_arm,cfg.forearm),"hand":w.palm}
 	velocity = (center-before)/dt
 	balance.solve(self,dt)
 	for i in [1,-1]:
 		var key := "f" if i==1 else "b"
 		var hip := hip_center+hips*float(i)
-		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
-		var rear_knee_dir := (-lateral*.74+forward*.67).normalized()
-		var rear_foot_dir := (-lateral*.985+forward*.17).normalized()
+		var ankle_lat := (-.012*profile) if i==1 else (.125*foot_profile)
+		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08+lateral*ankle_lat
+		var rear_knee_dir := (-lateral*.84+forward*.54).normalized()
+		var rear_foot_dir := (-lateral*.992+forward*.125).normalized()
 		var knee_heading := forward if i==1 else rear_knee_dir.lerp(forward,balance.turn_foot).normalized()
 		var heading := forward if i==1 else rear_foot_dir.lerp(forward,balance.turn_foot).normalized()
 		var roll: float = balance.heel if i==1 else balance.toe_down

@@ -67,7 +67,7 @@ func update(body: Body) -> void:
 	Cut.plant(shoes[0],j.fankle,j.ftoe)
 	Cut.plant(shoes[1],j.bankle,j.btoe)
 	var yaw := PI if body.side>0 else 0.0
-	var chest: Vector3 = (j.shoulder+j.free)*.5+body.forward*(.011+.028*body.balance.drive)
+	var chest: Vector3 = ((j.shoulder+j.free)*.5).lerp(j.chest,.58)+body.forward*(.032*(1.-body.balance.drive)+.011+.028*body.balance.drive)
 	var waist: Vector3 = j.hip-body.forward*.019*body.balance.drive
 	var back: Vector3 = chest-waist
 	var turn: float = atan2((j.shoulder-j.free).dot(body.forward),(j.shoulder-j.free).dot(body.lateral))

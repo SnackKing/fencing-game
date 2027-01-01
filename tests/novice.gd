@@ -5,7 +5,7 @@ const Command = preload("res://controllers/command.gd")
 
 func run(check: Callable) -> void:
 	var w := World.new()
-	var novice := AI.new(0,2,false)
+	var novice := AI.new(0,5,false)
 	var player := Command.new()
 	var prepared := -1
 	var attacked := -1
