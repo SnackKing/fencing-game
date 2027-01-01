@@ -154,11 +154,20 @@ func exercise() -> void:
 	var fresh := Pack.new()
 	fresh.directory = dir
 	fresh.restore(PRODUCT+1)
-	check(not fresh.unlocked,"offline cache bound to correct product")
+	check(not fresh.unlocked and not fresh.notice_pending,"offline cache and confirmation bound to correct product")
 	fresh.restore(PRODUCT)
-	check(fresh.unlocked and fresh.equipped==look,"restart restores outfit and purchase offline")
+	check(fresh.unlocked and fresh.equipped==look and fresh.notice_pending,"restart restores outfit and pending confirmation offline")
 	game.home()
 	check(game.opponent.outfit==look,"home model uses saved appearance")
+	check(is_instance_valid(game.menu.release_view.notice),"confirmation survives leaving the fitting room")
+	game.menu.show_page("Settings")
+	var notice := game.menu.release_view.notice
+	check(is_instance_valid(notice) and notice.is_visible_in_tree(),"confirmation stays visible while navigating")
+	notice.find_children("*","Button",true,false)[0].pressed.emit()
+	fresh.restore(PRODUCT)
+	check(not fresh.notice_pending and fresh.unlocked and fresh.equipped==look,"dismiss permanently without removing the purchase")
+	game.home()
+	check(not is_instance_valid(game.menu.release_view.notice),"acknowledged purchases stay quiet")
 	game.prefs.data.hand = 1
 	game.prefs.data.reduced = 0
 	game.menu.show_page("Customize")
@@ -222,11 +231,15 @@ func exercise() -> void:
 	game.home()
 	store.respond({"owns":true,"game_id":PRODUCT})
 	check(pack.unlocked and game.opponent.outfit==look and not store.browser_reply(browser).contains("Location:"),"background restore while browsing the menu")
+	check(is_instance_valid(game.menu.release_view.notice),"background confirmation reaches the current menu")
+	game.menu.release_view.notice.find_children("*","Button",true,false)[0].pressed.emit()
 	store.begin(false)
 	browser = store.authorize()
 	store.respond({"owns":false,"game_id":PRODUCT})
 	store.cancel()
 	check(not store.busy() and store._token.is_empty() and not store.is_processing(),"explicitly stopping does not retain a token or keep polling")
+	check(store.message.contains("Restore purchase") and game.menu.release_view.problem==store.message,
+			"stopping a payment check explains recovery outside the fitting room")
 	store.begin(false)
 	store._deadline = 0
 	store._process(0.)

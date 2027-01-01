@@ -138,6 +138,25 @@ func _draw() -> void:
 				draw_info(a,w,drills,mode)
 			for foot in [a.front,a.rear]:
 				if not cam.is_position_behind(foot): draw_circle(cam.unproject_position(foot),9,ICE)
+	if app.in_touch_grace():
+		var latest = app.bout_replays[-1]
+		var num := int(latest.touch_number)
+		var accent := Color("ffce74") if latest.starred else GREEN
+		var py := 36.
+		if mode<0 and app.ref and app.ref.rules.goal==5: py = 96.
+		elif mode>=0: py = 206.
+		panel(56,py,504,48)
+		draw_rect(Rect2(56,py,5,48),accent)
+		var prompt := ""
+		if app.online:
+			prompt = ("★  Touch #%02d saved for Results   ·   [R] Undo"%num) if latest.starred else ("[R]   ★ Bookmark Touch #%02d for Results"%num)
+		elif mode<0:
+			prompt = "[R]   Clip Touch #%02d  ·  Open Replay Studio"%num
+		else:
+			var pk: int = app.practice_studio_key()
+			var klabel: String = app.menu.key_name(pk) if pk!=0 else "ESC"
+			prompt = "[%s]   Clip Touch #%02d  ·  Open Replay Studio"%[klabel,num]
+		text_at(Vector2(68,py+32),prompt,20,accent,480)
 
 # The wearer sees a soft reflection on the inside of the upper binding.
 func draw_mask_reflection(center: Vector2,side: int) -> void:

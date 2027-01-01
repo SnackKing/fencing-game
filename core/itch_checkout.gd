@@ -240,7 +240,7 @@ func _received(result: int,status: int,_headers: PackedStringArray,body: PackedB
 	if notify: changed.emit()
 
 func cancel() -> void:
-	_finish("")
+	_finish("Checking stopped. This does not cancel a payment. "+RETRY if phase==Phase.PAYMENT else "")
 
 func _finish(info: String) -> void:
 	_reply(info if info else "Sign-in closed. Return to Double Touch.")

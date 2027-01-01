@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/../build/Double Touch.app/Contents"
-codesign --force --sign - --timestamp=none ..
-codesign --verify --deep --strict --verbose=2 ..
+app=${1:-"$(dirname "$0")/../build/Double Touch.app"}
+if test -x "$app/Contents/MacOS/epee-encode"; then
+  codesign --force --sign - --timestamp=none "$app/Contents/MacOS/epee-encode"
+fi
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --deep --strict --verbose=2 "$app"

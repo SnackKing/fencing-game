@@ -1,0 +1,23 @@
+#!/bin/sh
+# Export the single-threaded WebGL2 browser demo for itch.io ("Play in Browser").
+set -eu
+cd "$(dirname "$0")/.."
+export HOME="${GODOT_HOME:-$PWD/.tools}"
+if ! test -f .tools/templates/web_nothreads_release.zip && \
+   ! test -f "$HOME/Library/Application Support/Godot/export_templates/4.8.stable/web_nothreads_release.zip"; then
+  echo "Run ./tools/install-web once to download the Godot 4.8 Web export template." >&2
+  exit 1
+fi
+mkdir -p build/web
+touch build/.gdignore
+rm -f build/web/index.* build/Double-Touch-Web.zip
+./tools/godot --headless --import
+./tools/godot --headless --script tools/notices.gd
+./tools/godot --headless --export-release Web 'build/web/index.html'
+cp build/NOTICES.txt 'build/web/NOTICES.txt'
+(
+  cd build/web
+  zip -q -9 '../Double-Touch-Web.zip' index.* NOTICES.txt
+)
+unzip -tq 'build/Double-Touch-Web.zip'
+echo "Packaged build/Double-Touch-Web.zip"

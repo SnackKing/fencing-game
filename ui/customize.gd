@@ -406,6 +406,12 @@ func show_pack(equip_selection := false) -> void:
 		message.text = "Your pack is unlocked. Choose your gear and save your kit."
 		if not pack.persisted: message.text = "Your pack is active, but we couldn’t save it. Check disk space and use Restore purchase next time."
 		return
+	if app.browser_mode:
+		message.text = "Preview all 249 flag masks and kits here. Get the free Mac or Windows app on itch.io and add the $5 Supporter Pack to equip your kit."
+		var pack_link: String = checkout.product_url if not checkout.product_url.is_empty() else app.desktop_url
+		recover = button(card,"Free Desktop App",252,411,264,66,func(): app.open_external(app.desktop_url))
+		purchase = button(card,"Supporter Pack   $5",540,411,313,66,func(): app.open_external(pack_link),true)
+		return
 	if not checkout.configured():
 		message.text = "Coming to itch.io. Try every item here before launch. Once available, your purchase will unlock the pack automatically."
 		return

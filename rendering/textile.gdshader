@@ -3,6 +3,7 @@ uniform int kind = 0;
 uniform bool printed = false;
 uniform sampler2D lettering : filter_linear, repeat_disable;
 uniform bool coach = false;
+uniform bool bib_drape = false;
 uniform vec3 join;
 uniform mat4 yoke;
 uniform mat4 pelvis;
@@ -13,7 +14,10 @@ uniform sampler2D cloth : source_color, repeat_enable, filter_linear_mipmap_anis
 varying vec3 along_fabric;
 uniform vec3 upper = vec3(0.,-.3,.1);
 uniform vec3 lower = vec3(0.,-.3,-.1);
+uniform vec3 off_dir = vec3(0.,-.3,.1);
 varying vec3 p;
+varying vec2 bib_uv;
+varying vec2 bib_edge;
 varying float gather;
 
 vec3 jacket_point(vec3 point) {
@@ -29,6 +33,57 @@ vec3 jacket_point(vec3 point) {
 vec3 curve(vec3 a,vec3 b,vec3 c,vec3 d,float t) {
 	float q = 1.-t;
 	return a*q*q*q+3.*q*t*(b*q+c*t)+d*t*t*t;
+}
+
+float soft_pos(float gap,float k) {
+	float hs = max(k-abs(gap),0.)/k;
+	return max(gap,0.)+.25*k*hs*hs;
+}
+
+vec3 push_capsule(vec3 q,vec3 a,vec3 b,float radius,float weight) {
+	vec3 ab = b-a;
+	float h = clamp(dot(q-a,ab)/max(dot(ab,ab),.0001),0.,1.);
+	vec3 d = q-(a+ab*h);
+	float dist = max(length(d),.0001);
+	return q + (d/dist)*(soft_pos(radius-dist,.010)*weight);
+}
+
+// 3D upper-torso dome + stand-up collar envelope so the bib lifts naturally
+// onto the chest and collarbones along the true upward/forward surface normal.
+vec3 drape_bib_mid(vec3 mid_hood,float weight) {
+	vec3 q = (yoke*vec4(mid_hood,1.)).xyz;
+	float theta = twist*(1.-smoothstep(.04,.51,q.y));
+	float ct = cos(theta);
+	float st = sin(theta);
+	vec2 qxz = mat2(vec2(ct,st),vec2(-st,ct))*q.xz;
+	float ribs = 1.+.018*breath*exp(-52.*(q.y-.376)*(q.y-.376));
+	// 1) 3D chest + clavicle/trapezius capped dome (matches Uniform.jacket u in [0.40, 0.625]).
+	float rz_chest = mix(.144,.129,smoothstep(.42,.52,q.y));
+	vec3 r_dome = vec3(.245*ribs+.0145,.144+.0145,rz_chest*ribs+.0145);
+	vec3 d_dome = vec3(qxz.x,max(q.y-.495,.0005),qxz.y+.001);
+	vec3 e_dome = d_dome/r_dome;
+	float len_e = max(length(e_dome),.0001);
+	vec3 grad_dome = e_dome/r_dome;
+	float g_len = max(length(grad_dome),.0001);
+	float gap_dome = (1.-len_e)/g_len;
+	vec3 delta3 = (grad_dome/g_len)*(soft_pos(gap_dome,.028)*weight);
+	qxz += delta3.xz;
+	q.y += delta3.y;
+	// 2) Stand-up neck collar cylinder (u in [0.60, 0.685]).
+	vec2 r_col = vec2(.108,.097);
+	vec2 d_col = vec2(qxz.x,qxz.y-.008);
+	vec2 e_col = d_col/r_col;
+	float len_c = max(length(e_col),.0001);
+	vec2 grad_col = e_col/r_col;
+	float gc_len = max(length(grad_col),.0001);
+	float col_fade = smoothstep(.58,.62,q.y)*(1.-smoothstep(.672,.692,q.y));
+	float push_c = soft_pos((1.-len_c)/gc_len,.016)*weight*col_fade;
+	qxz += (grad_col/gc_len)*push_c;
+	q.xz = mat2(vec2(ct,-st),vec2(st,ct))*qxz;
+	// 3) Upper-arm sleeves when raised during lunges or high parries.
+	q = push_capsule(q,mix(upper,join,.24),join,.082,weight);
+	q = push_capsule(q,mix(lower,off_dir,.24),off_dir,.082,weight);
+	return (pelvis*vec4(q,1.)).xyz;
 }
 
 void vertex() {
@@ -138,6 +193,28 @@ void vertex() {
 		vec3 n = NORMAL;
 		NORMAL.xz = rot*NORMAL.xz;
 		NORMAL = normalize(mix(NORMAL,mat3(pelvis)*n,waist));
+	} else if (kind == 3) {
+		bib_uv = UV;
+		bib_edge = UV2;
+		float phi = UV.x*1.5;
+		vec3 e1 = vec3(cos(phi),0.,-sin(phi));
+		warp = e1;
+		if (bib_drape) {
+			vec3 offset = (COLOR.rgb-.5)*.02;
+			vec3 mid = VERTEX-offset;
+			float w = smoothstep(.02,.25,UV.y);
+			vec3 n0 = normalize(vec3(sin(phi),.62,cos(phi)));
+			vec3 t2 = cross(n0,e1);
+			vec3 m0 = drape_bib_mid(mid,w);
+			vec3 u1 = normalize(drape_bib_mid(mid+e1*.004,w)-m0);
+			vec3 v_raw = drape_bib_mid(mid+t2*.004,w)-m0;
+			vec3 u3 = normalize(cross(u1,v_raw));
+			vec3 u2 = cross(u3,u1);
+			mat3 rot_bib = mat3(u1,u2,u3)*transpose(mat3(e1,t2,n0));
+			VERTEX = m0+rot_bib*offset;
+			NORMAL = normalize(rot_bib*NORMAL);
+			warp = u1;
+		}
 	}
 	along_fabric = normalize(mat3(MODELVIEW_MATRIX)*warp);
 }
@@ -164,7 +241,7 @@ void fragment() {
 		float placket = x-.106-.036*smoothstep(.15,.46,u)+.059*smoothstep(.46,.6,u);
 		float hem = u+.048-.067*pow(abs(cos(a)),2.)+.035*pow(max(sin(a),0.),5.);
 		seam = (line(placket,.0024)+.48*line(placket+.014,.0012))*smoothstep(.012,.065,p.z);
-		seam += .78*line(hem-.012,.0017)+.44*line(hem-.02,.001);
+		seam += .78*line(hem-.012,.0017)+.44*line(hem-.02,.001)+.52*line(u-.622,.0016);
 		color *= 1.-.25*line(placket-.003,.0015)*smoothstep(.012,.065,p.z);
 		color *= 1.-.25*smoothstep(.42,.566,u)*(1.-smoothstep(.08,.185,abs(x)));
 		color *= 1.-.19*smoothstep(.135,.19,abs(x))*(1.-smoothstep(.4,.54,u));
@@ -192,10 +269,23 @@ void fragment() {
 			}
 		}
 	} else if (kind==3) {
-		float border = length(vec2(p.x*.94,p.y+.093));
-		seam = line(border-.176,.0022)+.6*line(border-.166,.0012);
-		color *= .5+.5*smoothstep(.101,.196,-u);
-		fold = sin(a*7.+u*26.)*.3;
+		float s_bib = bib_uv.x;
+		float t_bib = bib_uv.y;
+		float border_d = bib_edge.x;
+		float layer = bib_edge.y;
+		float outer = smoothstep(-.15,.25,layer);
+		fabric = vec2(s_bib*.16,t_bib*.14);
+		// Bound outer perimeter band with double stitch line and concentric quilted throat channels.
+		seam = outer*(1.15*line(border_d-.015,.0016)+.52*line(border_d-.0118,.0009));
+		float qt = clamp((border_d-.015)/.092,0.,1.);
+		float inner_pad = outer*smoothstep(.014,.022,border_d)*(1.-smoothstep(.80,.95,1.-t_bib));
+		seam += inner_pad*.46*(line(qt-.333,.008)+line(qt-.667,.008));
+		float quilt_wave = cos(qt*3.14159265*6.);
+		float throat_crease = sin(s_bib*17.+sin(t_bib*8.))*(1.-smoothstep(.15,.75,t_bib));
+		fold = inner_pad*(-.38*quilt_wave+.22*throat_crease) + .16*outer*(1.-smoothstep(.0,.015,border_d));
+		// Subtle contact shadow directly beneath the mask chin rim and on the underside lining.
+		float chin_ao = (1.-smoothstep(.02,.20,t_bib))*(1.-.45*abs(s_bib));
+		color *= (1.-.22*chin_ao)*(.87+.13*smoothstep(-.4,.2,layer));
 	}
 	vec2 weave = fabric*vec2(335.,270.);
 	float visible = 1.-smoothstep(.22,.7,max(fwidth(weave.x),fwidth(weave.y)));

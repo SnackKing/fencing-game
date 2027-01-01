@@ -11,8 +11,8 @@ var addresses := ["","",""]
 func field(m,placeholder: String) -> LineEdit:
 	var input := LineEdit.new()
 	input.placeholder_text = placeholder
-	input.custom_minimum_size.y = 68
-	input.add_theme_font_size_override("font_size",27)
+	input.custom_minimum_size.y = 56
+	input.add_theme_font_size_override("font_size",25)
 	input.add_theme_color_override("font_color",Color.WHITE)
 	input.add_theme_color_override("font_placeholder_color",MUTED)
 	input.add_theme_stylebox_override("normal",m.style(Color("0b1d32")))
@@ -53,7 +53,7 @@ func draw(m,page: String) -> void:
 					return
 				input.text = value
 				submit.call(),55)
-			note(m,"Use a code from someone you trust. The game connects automatically.")
+			note(m,"Join only people you trust. Direct connections can share your network address with the other player.")
 			m.spacer(16)
 			m.button(m.column,"Back",m.show_page.bind("Multiplayer"),55)
 		"Lobby": room(m,m.app.online)
@@ -66,7 +66,7 @@ func picker_row(m,options: Array,selected: int,choose: Callable) -> void:
 		var option: Button = m.button(row,options[i],func():
 			choose.call(i)
 			m.network_error = ""
-			m.show_page("Multiplayer"),50)
+			m.show_page("Multiplayer"),46)
 		option.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if selected==i:
@@ -77,20 +77,19 @@ func options(m) -> void:
 	if m.network_error:
 		note(m,m.network_error,Color("ffb89c"))
 	else:
-		m.label(m.column,"1 V 1     /     FIRST TO 15",20,m.ICE)
-	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==SERVER,route==INTERNET))
-	m.button(m.column,"Join lobby",m.show_page.bind("Join"))
-	m.spacer(6)
-	m.label(m.column,"WHEN YOU HOST",18,m.ICE)
+		m.label(m.column,"1 V 1  ONLINE  &  LAN     /     FIRST TO 15",20,m.ICE)
+	m.CareerView.lobby_banner(m)
+	m.label(m.column,"MATCH TYPE  (WHEN YOU HOST)",18,m.ICE)
 	picker_row(m,["Rated","Friendly"],int(not rated),func(i): rated = i==0)
-	if not rated: note(m,"Practice together without affecting either record.")
-	elif m.app.career.placements()<Session.Career.PLACEMENTS: note(m,"Your first five rated bouts decide your starting rank.")
-	else: note(m,"Finished bouts count toward both local ratings.")
-	m.spacer(4)
+	if not rated: note(m,"Unranked match—neither player’s Multiplayer rank changes.")
+	elif m.app.career.placements()<Session.Career.PLACEMENTS: note(m,"Counts toward your 5-bout placement to reveal your starting Multiplayer rank.")
+	else: note(m,"Finished bouts update both players’ 1v1 Multiplayer rank.")
+	m.button(m.column,"Create lobby",func(): m.app.connect_lobby(true,addresses[route],route==SERVER,route==INTERNET),56)
+	m.button(m.column,"Join lobby",m.show_page.bind("Join"),56)
 	m.label(m.column,"HOST CONNECTION",18,m.ICE)
 	picker_row(m,["Internet","LAN","Server"],route,func(i): route = i)
 	if route==INTERNET:
-		note(m,"Create a lobby and share the code. The game tries a direct connection, then uses a relay if needed.")
+		note(m,"Share the code privately. Direct play can reveal your network address to your opponent. A relay is available as a fallback.")
 	elif route==LAN:
 		var ips := Invite.addresses()
 		if not addresses[LAN] in ips: addresses[LAN] = ips[0]
@@ -109,13 +108,17 @@ func options(m) -> void:
 		input.text = addresses[route]
 		input.text_changed.connect(func(value): addresses[route] = value.strip_edges())
 		note(m,"For clubs with a dedicated server.")
-	m.spacer(12)
-	m.button(m.column,"Back",m.app.home,52)
+	m.button(m.column,"Back",m.app.home,50)
 
 func room(m,s: Session) -> void:
 	if s.state!="Lobby":
-		m.label(m.column,"CONNECTING…",23,m.ICE)
-		note(m,"Finding the fastest available route. A relay can connect you if direct play is unavailable." if s.internet else "Contacting the host. Keep both games open.")
+		var step := note(m,s.connection_step(),MINT)
+		var refresh := Timer.new()
+		refresh.wait_time = .2
+		refresh.autostart = true
+		refresh.timeout.connect(func(): step.text = s.connection_step())
+		step.add_child(refresh)
+		note(m,"Keep both games open. A relay will be tried if direct play is unavailable." if s.internet else "Keep both games open.")
 		m.spacer(20)
 		m.button(m.column,"Cancel",m.app.multiplayer_menu,54)
 		return
@@ -134,12 +137,15 @@ func room(m,s: Session) -> void:
 		copy.text = "Copied")
 	if s.gear[1]!=255:
 		var status := note(m,s.lobby_quality(),s.quality_color())
+		var advice := note(m,s.quality_advice())
+		advice.custom_minimum_size.y = 60
 		var timer := Timer.new()
 		timer.wait_time = .5
 		timer.autostart = true
 		timer.timeout.connect(func():
 			status.text = s.lobby_quality()
-			status.add_theme_color_override("font_color",s.quality_color()))
+			status.add_theme_color_override("font_color",s.quality_color())
+			advice.text = s.quality_advice())
 		status.add_child(timer)
 	elif s.internet:
 		note(m,"Copy this case-sensitive code and share it privately.")

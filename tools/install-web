@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Fetch and verify Godot 4.8-stable Web export templates into .tools/templates.
+
+Uses HTTP Range requests to extract only web_nothreads_release.zip and
+web_nothreads_debug.zip (~38 MB) from the official 4.8-stable .tpz archive
+without downloading ~1 GB of mobile/console/desktop templates. Also accepts a
+local Godot_v4.8-stable_export_templates.tpz path if offline.
+"""
+import os, struct, subprocess, sys, urllib.request, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES = ROOT / ".tools" / "templates"
+LINK_DIR = ROOT / ".tools" / "Library" / "Application Support" / "Godot" / "export_templates"
+TPZ_URL = "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+WANTED = ("web_nothreads_release.zip", "web_nothreads_debug.zip")
+
+
+def range_get(url: str, start: int, end_inclusive: int) -> bytes:
+    req = urllib.request.Request(url, headers={
+        "Range": f"bytes={start}-{end_inclusive}",
+        "User-Agent": "double-touch-install-web/1.0",
+    })
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        if resp.status not in (200, 206):
+            raise RuntimeError(f"Unexpected HTTP status {resp.status}")
+        return resp.read()
+
+
+def head_length(url: str) -> int:
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "double-touch-install-web/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return int(resp.headers["Content-Length"])
+
+
+def extract_remote_zip_entries(url: str, names: tuple[str, ...], dest: Path) -> None:
+    total = head_length(url)
+    tail_len = min(total, 131072)
+    tail = range_get(url, total - tail_len, total - 1)
+    eocd_pos = tail.rfind(b"PK\x05\x06")
+    if eocd_pos < 0:
+        raise RuntimeError("Could not locate ZIP End-of-Central-Directory record")
+    _, _, _, _, total_entries, cd_size, cd_offset, _ = struct.unpack_from("<4sHHHHIIH", tail, eocd_pos)
+    if cd_offset == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+        z64_loc = tail.rfind(b"PK\x06\x07", 0, eocd_pos)
+        if z64_loc < 0:
+            raise RuntimeError("ZIP64 locator missing")
+        _, _, z64_eocd_off, _ = struct.unpack_from("<4sIQI", tail, z64_loc)
+        z64_buf = range_get(url, z64_eocd_off, z64_eocd_off + 96)
+        _, _, _, _, _, _, _, total_entries, cd_size, cd_offset = struct.unpack_from("<4sQHHIIQQQQ", z64_buf, 0)
+    cd = range_get(url, cd_offset, cd_offset + cd_size - 1)
+    pos = 0
+    found = {}
+    while pos < len(cd):
+        if cd[pos:pos + 4] != b"PK\x01\x02":
+            break
+        (_, _, _, _, method, _, _, crc32, comp_size, uncomp_size,
+         fname_len, extra_len, comment_len, _, _, _, local_off) = struct.unpack_from("<4sHHHHHHIIIHHHHHII", cd, pos)
+        fname = cd[pos + 46:pos + 46 + fname_len].decode("utf-8", "replace")
+        extra = cd[pos + 46 + fname_len:pos + 46 + fname_len + extra_len]
+        if 0xFFFFFFFF in (comp_size, uncomp_size, local_off):
+            ep = 0
+            while ep + 4 <= len(extra):
+                hid, hsz = struct.unpack_from("<HH", extra, ep)
+                ep += 4
+                if hid == 0x0001:
+                    vals = []
+                    q = ep
+                    for need in (uncomp_size == 0xFFFFFFFF, comp_size == 0xFFFFFFFF, local_off == 0xFFFFFFFF):
+                        if need:
+                            vals.append(struct.unpack_from("<Q", extra, q)[0])
+                            q += 8
+                        else:
+                            vals.append(None)
+                    if vals[0] is not None: uncomp_size = vals[0]
+                    if vals[1] is not None: comp_size = vals[1]
+                    if vals[2] is not None: local_off = vals[2]
+                ep += hsz
+        base = os.path.basename(fname)
+        if base in names:
+            found[base] = (method, crc32, comp_size, uncomp_size, local_off)
+        pos += 46 + fname_len + extra_len + comment_len
+    missing = [n for n in names if n not in found]
+    if missing:
+        raise RuntimeError(f"Missing entries in .tpz: {missing}")
+    import zlib
+    for name in names:
+        out_file = dest / name
+        if out_file.is_file():
+            continue
+        method, crc32, comp_size, uncomp_size, local_off = found[name]
+        lhdr = range_get(url, local_off, local_off + 29)
+        if lhdr[:4] != b"PK\x03\x04":
+            raise RuntimeError(f"Bad local header for {name}")
+        lf_name_len, lf_extra_len = struct.unpack_from("<HH", lhdr, 26)
+        data_start = local_off + 30 + lf_name_len + lf_extra_len
+        print(f"Downloading {name} ({comp_size / (1024 * 1024):.1f} MB)...")
+        raw = range_get(url, data_start, data_start + comp_size - 1)
+        if method == 0:
+            payload = raw
+        elif method == 8:
+            payload = zlib.decompress(raw, -15)
+        else:
+            raise RuntimeError(f"Unsupported compression method {method} for {name}")
+        if len(payload) != uncomp_size or (zlib.crc32(payload) & 0xFFFFFFFF) != crc32:
+            raise RuntimeError(f"CRC/size mismatch for {name}")
+        tmp = out_file.with_suffix(".tmp")
+        tmp.write_bytes(payload)
+        tmp.replace(out_file)
+
+
+def main() -> int:
+    TEMPLATES.mkdir(parents=True, exist_ok=True)
+    LINK_DIR.mkdir(parents=True, exist_ok=True)
+    link = LINK_DIR / "4.8.stable"
+    if not link.exists():
+        link.symlink_to(TEMPLATES)
+    local_tpz = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".tools" / "Godot_v4.8-stable_export_templates.tpz"
+    if not all((TEMPLATES / n).is_file() for n in WANTED):
+        if local_tpz.is_file():
+            with zipfile.ZipFile(local_tpz) as zf:
+                for member in zf.namelist():
+                    base = os.path.basename(member)
+                    if base in WANTED and not (TEMPLATES / base).is_file():
+                        (TEMPLATES / base).write_bytes(zf.read(member))
+        else:
+            extract_remote_zip_entries(TPZ_URL, WANTED, TEMPLATES)
+    for name in WANTED:
+        target = TEMPLATES / name
+        subprocess.run(["unzip", "-tq", str(target)], check=True)
+        print(f"Verified {target.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

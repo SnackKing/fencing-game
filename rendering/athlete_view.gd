@@ -35,6 +35,13 @@ func set_first_person(enabled: bool) -> void:
 	hood.visible = not enabled
 	jacket.visible = not enabled
 
+func set_head_layer(layer_mask: int) -> void:
+	jacket.layers = layer_mask
+	for child in hood.get_children():
+		if child is VisualInstance3D: child.layers = layer_mask
+	for child in belt.get_children():
+		if child is VisualInstance3D: child.layers = layer_mask
+
 # Presentation only. Both outfits fit the same reach and scoring geometry.
 func set_coach(enabled: bool) -> void:
 	for item in [jacket]+arms+legs:
@@ -80,7 +87,19 @@ func update(body: Body) -> void:
 		mat.set_shader_parameter("hand",side)
 		mat.set_shader_parameter("twist",body.hand*(hip_turn-turn))
 		mat.set_shader_parameter("breath",body.balance.breath)
-	if hood.visible: hood.fit(body)
+	if hood.visible:
+		hood.fit(body)
+		var inv_jacket := jacket.transform.affine_inverse()
+		hood.bib_material.set_shader_parameter("bib_drape",true)
+		hood.bib_material.set_shader_parameter("yoke",inv_jacket*hood.transform)
+		hood.bib_material.set_shader_parameter("pelvis",hood.transform.affine_inverse()*jacket.transform)
+		hood.bib_material.set_shader_parameter("twist",body.hand*(hip_turn-turn))
+		hood.bib_material.set_shader_parameter("breath",body.balance.breath)
+		hood.bib_material.set_shader_parameter("hand",body.hand)
+		hood.bib_material.set_shader_parameter("upper",inv_jacket*j.shoulder)
+		hood.bib_material.set_shader_parameter("join",inv_jacket*j.elbow)
+		hood.bib_material.set_shader_parameter("lower",inv_jacket*j.free)
+		hood.bib_material.set_shader_parameter("off_dir",inv_jacket*j.off_elbow)
 
 const Kit = preload("res://core/kit.gd")
 var outfit := Kit.EMPTY.duplicate()

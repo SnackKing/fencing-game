@@ -7,15 +7,22 @@ const CORAL := Color("ff9c90")
 static func tint(points: int) -> Color:
 	return Color(COLORS[Career.tier(points)]) if points else Color("a6c7ef")
 
-static func home(m) -> void:
+static func attach_rank_badge(m,button: Button) -> void:
 	var points: int = m.app.career.public_rating()
-	var button: Button = m.button(m.column,"Career",m.show_page.bind("Career"))
-	var mark: Label = m.label(button,Career.progress(points,m.app.career.placements()),21,tint(points))
+	var mark: Label = m.label(button,Career.progress(points,m.app.career.placements()),20,tint(points))
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mark.offset_right = -24
+
+static func multiplayer_home(m) -> void:
+	var button: Button = m.button(m.column,"Multiplayer",m.show_page.bind("Multiplayer"))
+	if not m.app.browser_mode: attach_rank_badge(m,button)
+
+static func lobby_banner(m) -> void:
+	var button: Button = m.button(m.column,"Ranked record",m.show_page.bind("Career"),50)
+	attach_rank_badge(m,button)
 
 static func result(m,s) -> void:
 	if not s.rated:
@@ -130,5 +137,4 @@ static func page(m) -> void:
 	m.spacer(5)
 	if c.unsaved: m.label(m.column,"Latest changes are saved for this session only.",20,CORAL)
 	else: m.label(m.column,"U  →  E  →  D  →  C  →  B  →  A      /      Divisions V to I",20,m.ICE)
-	m.button(m.column,"Multiplayer",m.show_page.bind("Multiplayer"),58)
-	m.button(m.column,"Back",m.app.home,52)
+	m.button(m.column,"Back to multiplayer",m.show_page.bind("Multiplayer"),54)

@@ -6,6 +6,7 @@ const Lines = preload("res://tests/parry_lines.gd")
 const Command = Wire.Command
 
 func run(check: Callable) -> void:
+	check_connection_display(check)
 	var regions := Session.Internet.Regions.new()
 	regions.times = {0:123,1:16,2:54}
 	check.call(regions.best()==1,"select fastest responding region")
@@ -41,6 +42,24 @@ func run(check: Callable) -> void:
 	buffered_inputs(check)
 	delayed_quarte(check)
 	delayed_touch(check)
+
+func check_connection_display(check: Callable) -> void:
+	var s := Session.new()
+	s.internet = Session.Internet.new()
+	s.seat = 1
+	check.call(s.connection_step().contains("service"),"show service lookup before direct negotiation")
+	s.internet.registered = true
+	check.call(s.connection_step().contains("direct"),"direct route attempt")
+	s.internet.relayed = true
+	check.call(s.connection_step().contains("relay") and s.lobby_quality().contains("Measuring"),"relay attempt before first ping")
+	s.ping_ms = 110
+	if Session.Link.available(): check.call(s.quality_advice().contains("direct"),"relay upgrade advice")
+	s.internet.relayed = false
+	for sample in [[59,"Good"],[60,"Fair"],[99,"Fair"],[100,"High delay"]]:
+		s.ping_ms = sample[0]
+		check.call(s.lobby_quality().contains(sample[1]) and s.lobby_quality().contains("Direct P2P"),"show grade and route at %d ms"%s.ping_ms)
+	check.call(s.quality_advice().contains("downloads"),"actionable high ping help")
+	s.close()
 
 func discover_local(check: Callable) -> void:
 	# Bind ephemeral loopback ports so this test never broadcasts to the LAN.

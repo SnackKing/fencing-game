@@ -12,6 +12,8 @@ var persisted := false
 var pending_kit := {}
 var saved_selection := false
 var save_failed := false
+var notice_pending := false
+const NOTICE := "supporter-notice.dat"
 
 func read_bytes(path: String,size: int) -> PackedByteArray:
 	var f := FileAccess.open(path,FileAccess.READ)
@@ -35,6 +37,7 @@ func restore(product_id: int) -> void:
 	var cached := read_bytes(directory.path_join("supporter-v2.dat"),32)
 	unlocked = (product_id>0 and cached==_marker(product_id)) or _has_legacy_unlock()
 	persisted = unlocked
+	notice_pending = unlocked and read_bytes(directory.path_join(NOTICE),1)==PackedByteArray([1])
 	_read_kit()
 
 func _read_kit() -> void:
@@ -51,6 +54,14 @@ func confirm(product_id: int) -> void:
 	saved_selection = not pending_kit.is_empty() and equip(pending_kit)
 	save_failed = not pending_kit.is_empty() and not saved_selection
 	pending_kit = {}
+	notice_pending = true
+	if persisted: write_bytes(NOTICE,PackedByteArray([1]))
+
+func acknowledge() -> void:
+	if not notice_pending: return
+	notice_pending = false
+	var path := directory.path_join(NOTICE)
+	if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 
 func write_bytes(filename: String,bytes: PackedByteArray) -> bool:
 	var path := directory.path_join(filename)

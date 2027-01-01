@@ -157,12 +157,30 @@ func path_name() -> String:
 	if route and route.active: return "Direct P2P"
 	return "Relay" if internet.relayed else "Direct P2P"
 
+func connection_step() -> String:
+	if not internet: return "Contacting the host…"
+	if nearby or internet.local_path: return "Looking for the host on your network…"
+	if not internet.registered: return "Contacting the lobby service…"
+	if seat==0: return "Creating your private lobby…"
+	if internet.relayed: return "Trying a relay connection…"
+	return "Trying a direct connection…"
+
 func quality_text() -> String:
 	var value := "%d ms"%ping_ms if ping_ms>=0 else "Measuring…"
 	return path_name()+"   ·   "+value
 
 func lobby_quality() -> String:
-	return quality_text()+("   ·   High latency may delay touches." if ping_ms>=100 else "")
+	if ping_ms<0: return quality_text()
+	var grade := "Good" if ping_ms<60 else ("Fair" if ping_ms<100 else "High delay")
+	return quality_text()+"   ·   "+grade
+
+func quality_advice() -> String:
+	if ping_ms<0: return "Wait a moment for a ping reading."
+	if ping_ms<60: return "Low delay. You can start when both players are ready."
+	if path_name()=="Relay" and upgrade and Link.available():
+		return "Wait a few seconds for a direct route. It may lower your ping."
+	if ping_ms>=100: return "Touches may appear late. Pause downloads or try a wired connection."
+	return "Some delay is possible. Pause large downloads before you start."
 
 func quality_color() -> Color:
 	if ping_ms<0: return Color("adbed1")
@@ -203,11 +221,11 @@ func dial(ip: String,kit: int,bind_port := 0) -> void:
 	var err := socket.create_host_bound("*",bind_port,1,3) if bind_port else socket.create_host(1,3)
 	if err!=OK:
 		socket = null
-		fail("Could not open a network connection.")
+		fail("Couldn’t open a connection. Close any other lobbies and try again.")
 		return
 	peer = socket.connect_to_host(ip,port,3)
 	if not peer:
-		fail("Could not connect to this address.")
+		fail("Host unreachable. Check the address or ask for a fresh code.")
 		return
 	peer.set_timeout(8,2000,7000)
 	deadline = Time.get_ticks_msec()+8000
@@ -398,9 +416,10 @@ func tick() -> void:
 	if internet and state in ["Connecting","Lobby"]:
 		rendezvous()
 	if state in ["Connecting","Playing"] and Time.get_ticks_msec()>deadline:
-		if state=="Playing": fail("Connection to the bout was lost.")
+		if state=="Playing": fail("Bout connection lost. Start a new lobby to fence again.")
 		elif internet: fail(Internet.NO_LOBBY if seat==1 else Internet.UNAVAILABLE)
-		else: fail("No response. Check the lobby code and connection.")
+		elif seat==0: fail("No response. Check the server address and try again.")
+		else: fail("Host unreachable. Check the code and your network. LAN needs the same network.")
 		return
 	if server: server.tick()
 	if link:
@@ -431,6 +450,8 @@ func tick() -> void:
 					peer = null
 					internet.request_relay()
 					return
-				fail("Connection lost. Check that the host is still online.")
+				if state=="Playing": fail("Bout disconnected. Create a new lobby to play again.")
+				elif seat==0: fail("Lobby disconnected. Check your connection and create a new lobby.")
+				else: fail("Lost the host. Ask for a fresh code and join again.")
 		if not socket: return
 	socket.flush()

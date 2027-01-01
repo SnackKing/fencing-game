@@ -1,0 +1,30 @@
+Windows  /  64-bit
+Choose Extract All on the ZIP. Open the extracted folder and double-click
+Double Touch.exe. Keep the WebRTC DLL beside the game. Don't run the game
+from inside the ZIP. This build has no Windows publisher certificate.
+
+Mac  /  Tested on Apple silicon
+Unzip the download in Finder. Move Double Touch to Applications and open it.
+This build is ad hoc signed and has not been notarized by Apple. If macOS
+cannot verify the developer, close the alert. Only if you trust the source,
+open System Settings > Privacy & Security, find Double Touch, choose Open
+Anyway if offered and confirm. This exception applies to this app only.
+If macOS reports damage or malware, stop and check the download with us.
+Apple's guide is at https://support.apple.com/en-us/102445
+
+First bout
+Use a keyboard and mouse. Confirm your name, hand and grip. Choose Basic
+tutorial to practise pointing, then try Practice > Coach bout. Wait for
+Allez before moving. W and S step, left click extends, right click retracts.
+Hold G to run a flèche and release to brake. Esc opens the menu.
+
+Solo play works offline. To fence a friend, use the same game version.
+Choose Multiplayer, create a lobby and share the code privately. Both players
+click Ready. Choose Friendly before creating the lobby to leave ratings alone.
+
+All game modes are free. The optional $5 Supporter Pack unlocks cosmetics.
+If you already paid, use Customize Fencer > Supporter Pack > Restore purchase
+with the same itch.io account. You do not need to pay twice.
+
+For help, open Help & feedback on the main menu.
+Official game page  https://snackking.itch.io/double-touch

@@ -63,7 +63,50 @@ func run(test: Callable) -> void:
 		clip.pose()
 		test.call(clip.tick==clip.last_tick and clip.hold>0. and clip.a.w.tip().is_equal_approx(tips[0]),
 				"held final frame contains the actual scored point")
-		clip.reset()
+		if not at_limit:
+			var archived: Review = clip.clone_clip(1,[1,1])
+			clip.reset()
+			test.call(archived.first_tick>1 and archived.last_tick>archived.first_tick and archived.summary(0).contains("Double"),
+					"cloned touch buffer survives live buffer reset")
+			archived.viewer_seat = 0
+			archived.pov_side = 0
+			archived.restart_playback(Review.Format.VERTICAL_CUT)
+			test.call(archived.cut_stage==0 and archived.in_first_person() and is_equal_approx(archived.speed,1.),
+					"9:16 sequential cut opens in 1x first-person mask POV")
+			var cam := Camera3D.new()
+			archived.place_camera(cam,false)
+			var eye: Vector3 = archived.a.joints.head+Vector3(0,0.027,-0.026*archived.a.side)
+			test.call(cam.position.is_equal_approx(eye) and is_equal_approx(cam.fov,78.),
+					"Act 1 camera locks to fencer mask POV")
+			var total_act1: int = archived.last_tick-archived.first_tick
+			for step_i in total_act1:
+				archived.advance(World.DT)
+			test.call(archived.tick==archived.last_tick and archived.cut_stage==0,
+					"Act 1 runs full exchange at 1x live speed")
+			for step_i in ceili(Review.POV_HOLD/World.DT)+1:
+				archived.advance(World.DT)
+			test.call(archived.cut_stage==1 and not archived.in_first_person()
+					and archived.tick==archived.cut_rewind_start() and is_equal_approx(archived.speed,Review.SLOW_RATE),
+					"hard cut rewinds into quarter-speed 3/4 close-up")
+			archived.pose()
+			archived.place_camera(cam,false)
+			var finish_frame = archived.frames[archived.last_tick%Review.CAPACITY]
+			var start_frame = archived.frames[archived.cut_rewind_start()%Review.CAPACITY]
+			var mid: Vector3 = (start_frame.a.joints.hip+start_frame.b.joints.hip)*.5
+			mid.y = .70
+			var offset: Vector3 = cam.position-mid
+			var angle := atan2(absf(offset.z),offset.x)
+			test.call(is_equal_approx(angle,Review.DIAGONAL_RAD) and rad_to_deg(angle)>=25. and rad_to_deg(angle)<=30.,
+					"9:16 close-up rotates ~28 degrees off pure side-on")
+			test.call(finish_frame!=null and cam.fov>15. and cam.fov<85.,"9:16 diagonal framing computes valid vertical FOV")
+			archived.loop_playback = true
+			for step_i in 1200:
+				archived.advance(World.DT)
+				if archived.cut_stage==0 and archived.tick==archived.first_tick: break
+			test.call(archived.cut_stage==0 and archived.tick==archived.first_tick,"looping director restarts sequential cut cleanly")
+			cam.free()
+		else:
+			clip.reset()
 		test.call(not clip.begin(world,ref.rules.lights,ref.rules.score),"stale lights cannot trigger another replay")
 	clip.reset()
 	var w := World.new()
@@ -71,3 +114,15 @@ func run(test: Callable) -> void:
 	w.b.w.load_contact.part = 8
 	clip.capture(w,[false,true],[0,0])
 	test.call(not clip.begin(w,[false,false],[0,0]),"annulled light suppresses replay")
+	# Online client settlement can arrive on a frame without local world.hits>=0.
+	clip.reset()
+	var online_w := World.new(2)
+	online_w.drills = null
+	for i in 12:
+		var cmd := Command.new()
+		cmd.tick = i
+		cmd.extension = 1.
+		online_w.step(cmd,Command.new())
+		clip.capture(online_w,[i==11,false],[1 if i==11 else 0,0],null,true)
+	test.call(clip.finalize_window(online_w.tick,[true,false],[1,0],online_w) and clip.awarded and clip.touches[0]!=null and not clip.touches[0].region.is_empty(),
+			"online touch archive infers contact region without wire changes")

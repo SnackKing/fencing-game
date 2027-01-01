@@ -29,7 +29,7 @@ var local_set := false
 var queued: Array[String] = []
 
 static func available() -> bool:
-	return ClassDB.class_exists("WebRTCLibPeerConnection")
+	return OS.has_feature("web") or ClassDB.class_exists("WebRTCLibPeerConnection")
 
 func start(peer: ENetPacketPeer,host: bool,pair: int,fixture := false) -> void:
 	control = peer

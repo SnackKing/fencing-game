@@ -4,10 +4,15 @@ extends RefCounted
 const Body = preload("res://simulation/biomechanics/athlete.gd")
 const World = preload("res://simulation/world.gd")
 const Contact = preload("res://audio/blade_contact.gd")
+enum Format { WIDE, VERTICAL_CUT, VERTICAL_SPLIT }
 const PRE_ROLL := 228
 const SLOW_TICKS := 60
+const CUT_REWIND_TICKS := 120
 const SLOW_RATE := .25
+const POV_HOLD := .38
 const HOLD_SECONDS := 1.2
+const VERTICAL_ASPECT := 9./16.
+const DIAGONAL_RAD := deg_to_rad(28.)
 # Enough for the lead-in plus the scoring box's double-touch window.
 const CAPACITY := PRE_ROLL+16
 
@@ -24,7 +29,7 @@ class Pose:
 	func capture(body: Body) -> void:
 		# Athlete creates a fresh joint dictionary each tick. The blade array
 		# is updated in place and must be copied before the next solve.
-		joints = body.joints
+		joints = body.joints.duplicate()
 		drive = body.balance.drive
 		breath = body.balance.breath
 		sway = body.balance.sway
@@ -32,6 +37,18 @@ class Pose:
 		weapon_basis = Basis(body.w.right,body.w.up,-body.w.axis)
 		blade = body.w.points.duplicate()
 		travel = body.w.button.travel
+
+	func copy() -> Pose:
+		var p := Pose.new()
+		p.joints = joints.duplicate()
+		p.drive = drive
+		p.breath = breath
+		p.sway = sway
+		p.hand_basis = hand_basis
+		p.weapon_basis = weapon_basis
+		p.blade = blade.duplicate()
+		p.travel = travel
+		return p
 
 	func apply(body: Body) -> void:
 		body.joints = joints
@@ -52,10 +69,24 @@ class Frame:
 	var b := Pose.new()
 	var impact: Contact.Impact
 
+	func copy() -> Frame:
+		var f := Frame.new()
+		f.a = a.copy()
+		f.b = b.copy()
+		f.impact = impact
+		return f
+
 class Touch:
 	var tick: int
 	var point: Vector3
 	var region: String
+
+	func copy() -> Touch:
+		var t := Touch.new()
+		t.tick = tick
+		t.point = point
+		t.region = region
+		return t
 
 var frames: Array[Frame] = []
 var touches: Array[Touch] = [null,null]
@@ -66,48 +97,124 @@ var last_tick := -1
 var slow_tick := -1
 var cursor := 0.
 var hold := 0.
+var pov_hold := 0.
+var cut_stage := 0
+var format := Format.WIDE
+var pov_side := 0
+var viewer_seat := 0
+var loop_playback := false
+var paused := false
+var starred := false
 var playing := false
 var awarded := false
-var prior_score: Array
+var prior_score: Array = [0,0]
+var score_after: Array = [0,0]
+var touch_number := 0
+var a_meta := [1.,1.,false]
+var b_meta := [-1.,1.,false]
 var tick: int:
 	get: return floori(cursor)
 var progress: float:
-	get: return (cursor-first_tick)/maxf(1.,last_tick-first_tick)
+	get:
+		if format==Format.VERTICAL_CUT:
+			var act1 := maxf(1.,float(last_tick-first_tick))+POV_HOLD/World.DT
+			var rewind := cut_rewind_start()
+			var act2 := maxf(1.,float(last_tick-rewind))/SLOW_RATE
+			var elapsed := (cursor-first_tick)+pov_hold/World.DT if cut_stage==0 else act1+(cursor-rewind)/SLOW_RATE
+			return clampf(elapsed/maxf(1.,act1+act2),0.,1.)
+		return (cursor-first_tick)/maxf(1.,last_tick-first_tick)
 var speed: float:
-	get: return SLOW_RATE if cursor>=slow_tick else 1.
+	get:
+		if format==Format.VERTICAL_CUT:
+			return 1. if cut_stage==0 else SLOW_RATE
+		return SLOW_RATE if cursor>=slow_tick else 1.
 
 func _init() -> void:
 	frames.resize(CAPACITY)
 
 func reset() -> void:
 	playing = false
+	paused = false
+	starred = false
 	first_tick = -1
 	last_tick = -1
+	cut_stage = 0
+	pov_hold = 0.
+	hold = 0.
 	touches.fill(null)
 
-func capture(world: World,lights: Array,score: Array,impact: Contact.Impact = null) -> void:
+func cut_rewind_start() -> int:
+	var earliest := last_tick
+	for hit in touches:
+		if hit: earliest = mini(earliest,hit.tick)
+	return maxi(first_tick,earliest-CUT_REWIND_TICKS)
+
+func in_first_person() -> bool:
+	return format==Format.VERTICAL_CUT and cut_stage==0
+
+static func infer_contact(attacker: Body,victim: Body) -> Array:
+	var tip: Vector3 = attacker.w.tip()
+	var contact := attacker.w.load_contact
+	if contact.part>=0 and contact.part<Body.TARGET_NAMES.size():
+		return [contact.anchor,Body.TARGET_NAMES[contact.part]]
+	victim.build_targets()
+	var best_part := 6
+	var best_gap := INF
+	var best_point := tip
+	for i in victim.targets.size():
+		var cap: Array = victim.targets[i]
+		var near := Geometry3D.get_closest_point_to_segment(tip,cap[0],cap[1])
+		var gap := near.distance_to(tip)-float(cap[2])
+		if gap<best_gap:
+			best_gap = gap
+			best_part = i
+			var dir := tip-near
+			best_point = near+dir.normalized()*float(cap[2]) if dir.length_squared()>1e-8 else near
+	return [best_point,Body.TARGET_NAMES[best_part]]
+
+func capture(world: World,lights: Array,score: Array,impact: Contact.Impact = null,allow_inferred := false) -> void:
 	var index := world.tick%CAPACITY
 	if not frames[index]: frames[index] = Frame.new()
 	var frame := frames[index]
 	frame.a.capture(world.a)
 	frame.b.capture(world.b)
 	frame.impact = impact
+	a_meta = [world.a.side,world.a.hand,world.a.w.french]
+	b_meta = [world.b.side,world.b.hand,world.b.w.french]
 	if first_tick<0:
 		first_tick = world.tick
 		prior_score = score.duplicate()
+	elif world.tick<first_tick:
+		first_tick = world.tick
 	for i in 2:
-		if world.hits[i]<0 or not lights[i] or touches[i]: continue
+		if not lights[i] or touches[i]: continue
 		var weapon := world.a.w if i==0 else world.b.w
 		var contact := weapon.load_contact
-		if contact.part<0: continue
+		if not allow_inferred and (world.hits[i]<0 or contact.part<0): continue
 		var hit := Touch.new()
 		hit.tick = world.tick
-		hit.point = contact.anchor
-		hit.region = Body.TARGET_NAMES[contact.part]
+		if world.hits[i]>=0 and contact.part>=0:
+			hit.point = contact.anchor
+			hit.region = Body.TARGET_NAMES[contact.part]
+		else:
+			var pair := infer_contact(world.a if i==0 else world.b,world.b if i==0 else world.a)
+			hit.point = pair[0]
+			hit.region = pair[1]
 		touches[i] = hit
 
-func begin(world: World,lights: Array,score: Array) -> bool:
-	var earliest := world.tick
+func finalize_window(at_tick: int,lights: Array,score: Array,world: World = null) -> bool:
+	if first_tick<0: return false
+	if world:
+		for i in 2:
+			if lights[i] and not touches[i]:
+				var pair := infer_contact(world.a if i==0 else world.b,world.b if i==0 else world.a)
+				var hit := Touch.new()
+				hit.tick = at_tick
+				hit.point = pair[0]
+				hit.region = pair[1]
+				touches[i] = hit
+	var earliest := at_tick
+	last_tick = -1
 	for i in 2:
 		if not lights[i]: touches[i] = null
 		if touches[i]:
@@ -116,40 +223,166 @@ func begin(world: World,lights: Array,score: Array) -> bool:
 	if last_tick<0: return false
 	first_tick = maxi(first_tick,earliest-PRE_ROLL)
 	slow_tick = earliest-SLOW_TICKS
-	cursor = first_tick
-	hold = 0.
 	awarded = prior_score!=score
-	a = Body.new(world.a.side,world.a.hand,world.a.w.french)
-	b = Body.new(world.b.side,world.b.hand,world.b.w.french)
-	playing = true
-	pose()
+	score_after = score.duplicate()
+	return frames[first_tick%CAPACITY]!=null and frames[last_tick%CAPACITY]!=null
+
+func begin(world: World,lights: Array,score: Array,mode_format := Format.WIDE,seat := 0) -> bool:
+	if not finalize_window(world.tick,lights,score): return false
+	a_meta = [world.a.side,world.a.hand,world.a.w.french]
+	b_meta = [world.b.side,world.b.hand,world.b.w.french]
+	viewer_seat = seat
+	pov_side = default_pov_side(seat)
+	restart_playback(mode_format)
 	return true
 
+func default_pov_side(seat: int) -> int:
+	if touches[seat]: return seat
+	if touches[1-seat]: return 1-seat
+	return seat
+
+func restart_playback(mode_format := -1) -> void:
+	if mode_format>=0: format = mode_format
+	if not a: a = Body.new(a_meta[0],a_meta[1],a_meta[2])
+	if not b: b = Body.new(b_meta[0],b_meta[1],b_meta[2])
+	cursor = first_tick
+	hold = 0.
+	pov_hold = 0.
+	cut_stage = 0
+	paused = false
+	playing = true
+	pose()
+
+func clone_clip(number: int,score: Array) -> RefCounted:
+	var copy = get_script().new()
+	copy.first_tick = first_tick
+	copy.last_tick = last_tick
+	copy.slow_tick = slow_tick
+	copy.awarded = awarded
+	copy.starred = starred
+	copy.prior_score = prior_score.duplicate()
+	copy.score_after = score.duplicate()
+	copy.touch_number = number
+	copy.a_meta = a_meta.duplicate()
+	copy.b_meta = b_meta.duplicate()
+	for i in 2:
+		copy.touches[i] = touches[i].copy() if touches[i] else null
+	for t in range(first_tick,last_tick+1):
+		var slot := t%CAPACITY
+		if frames[slot]: copy.frames[slot] = frames[slot].copy()
+	return copy
+
+func summary(seat := 0) -> String:
+	var me_hit := touches[seat]
+	var opp_hit := touches[1-seat]
+	var who := "Double" if me_hit and opp_hit else ("You" if me_hit else "Opponent")
+	var region := ""
+	if me_hit and opp_hit: region = me_hit.region+" / "+opp_hit.region
+	elif me_hit: region = me_hit.region
+	elif opp_hit: region = opp_hit.region
+	return ("★  " if starred else "")+"#%02d   %02d–%02d   ·   %s   ·   %s"%[touch_number,score_after[seat],score_after[1-seat],who,region]
+
 func advance(dt: float) -> Contact.Impact:
+	if paused: return null
 	var previous := tick
+	if format==Format.VERTICAL_CUT and cut_stage==0:
+		if cursor<last_tick:
+			cursor = minf(last_tick,cursor+dt/World.DT)
+			return current_impact() if tick!=previous else null
+		pov_hold += dt
+		if pov_hold>=POV_HOLD:
+			cut_stage = 1
+			pov_hold = 0.
+			cursor = cut_rewind_start()
+			hold = 0.
+			return current_impact()
+		return null
 	if cursor<last_tick:
 		cursor = minf(last_tick,cursor+dt/World.DT*speed)
 	else:
 		hold += dt
+		if loop_playback and hold>=HOLD_SECONDS:
+			restart_playback()
+			return current_impact()
 	# Playback advances by at most one captured frame per physics tick.
 	return current_impact() if tick!=previous else null
 
 func current_impact() -> Contact.Impact:
-	return frames[tick%CAPACITY].impact
+	var f := frames[tick%CAPACITY]
+	return f.impact if f else null
 
 func landed(side: int) -> bool:
 	return touches[side]!=null and tick>=touches[side].tick
 
 func pose() -> void:
 	var frame := frames[tick%CAPACITY]
+	if not frame: return
 	frame.a.apply(a)
 	frame.b.apply(b)
 
 func blade_at(side: int,at_tick: int) -> PackedVector3Array:
-	var frame := frames[maxi(first_tick,at_tick)%CAPACITY]
+	var frame := frames[clampi(at_tick,first_tick,last_tick)%CAPACITY]
 	return frame.a.blade if side==0 else frame.b.blade
 
+func place_pov_camera(camera: Camera3D,side_index: int,vertical := true) -> void:
+	var me := a if side_index==0 else b
+	var rival := b if side_index==0 else a
+	var head: Vector3 = me.joints.head+Vector3(0,0.027,-0.026*me.side)
+	camera.position = head
+	var focus: Vector3 = rival.joints.chest
+	var delta := focus-head
+	var base_yaw := PI if me.side<0 else 0.
+	var yaw := base_yaw+clampf(atan2(-delta.x*me.side,maxf(0.16,-delta.z*me.side)),-1.08,1.08)
+	var pitch := clampf(atan2(delta.y-0.21,maxf(1.3,-delta.z*me.side)),-0.52,-0.325)
+	pitch += clampf((0.92-me.joints.hip.y)*0.55,0.,0.21)
+	camera.rotation = Vector3(pitch,yaw,0)
+	camera.fov = 78. if vertical else 73.
+
+func place_diagonal_camera(camera: Camera3D,reduced: bool) -> void:
+	# Rotate ~28° off pure side-on so both glowing masks, bowed blades and
+	# tip trails fit full-height inside 9:16 above TikTok/Reels captions.
+	var start_tick := cut_rewind_start() if format==Format.VERTICAL_CUT else first_tick
+	var opening := frames[start_tick%CAPACITY]
+	var finish := frames[last_tick%CAPACITY]
+	var start_mid: Vector3 = (opening.a.joints.hip+opening.b.joints.hip)*.5
+	var end_mid: Vector3 = (finish.a.joints.hip+finish.b.joints.hip)*.5
+	var phase := (cursor-start_tick)/maxf(1.,last_tick-start_tick)
+	var mid := (start_mid+end_mid)*.5 if reduced else start_mid.lerp(end_mid,smoothstep(0.,.88,phase))
+	mid.y = .70
+	var z_sign := -1. if touches[1] and not touches[0] else 1.
+	var dist := 5.6
+	var cam_pos := mid+Vector3(dist*cos(DIAGONAL_RAD),.78,z_sign*dist*sin(DIAGONAL_RAD))
+	var cam_basis := Basis.looking_at(mid-cam_pos,Vector3.UP)
+	camera.transform = Transform3D(cam_basis,cam_pos)
+	var cam_right := cam_basis.x
+	var cam_up := cam_basis.y
+	var max_x := 0.72
+	var max_up := 1.15
+	var max_down := 0.74
+	for sample in [frames[tick%CAPACITY],finish]:
+		if not sample: continue
+		for pose_ref in [sample.a,sample.b]:
+			for pt in [pose_ref.joints.head,pose_ref.joints.ftoe,pose_ref.joints.btoe,
+					pose_ref.joints.hand,pose_ref.joints.off,pose_ref.blade[0],pose_ref.blade[-1]]:
+				var rel: Vector3 = pt-mid
+				max_x = maxf(max_x,absf(rel.dot(cam_right)))
+				var dy := rel.dot(cam_up)
+				max_up = maxf(max_up,dy)
+				max_down = maxf(max_down,-dy)
+	var zoom := 0. if reduced else smoothstep(.35,1.,phase)
+	var req_w := (max_x+lerpf(.42,.26,zoom))*2.
+	var req_h := maxf(max_up+.38,max_down+.64)*2.
+	var height := maxf(2.95,maxf(req_h,req_w/VERTICAL_ASPECT))
+	camera.fov = rad_to_deg(2.*atan(height/(2.*camera.position.distance_to(mid))))
+
 func place_camera(camera: Camera3D,reduced: bool) -> void:
+	if format==Format.VERTICAL_CUT:
+		if cut_stage==0: place_pov_camera(camera,pov_side,true)
+		else: place_diagonal_camera(camera,reduced)
+		return
+	if format==Format.VERTICAL_SPLIT:
+		place_diagonal_camera(camera,reduced)
+		return
 	# Player on screen left, opponent on screen right. Establish the strip
 	# first, then bring the action closer as the last quarter second begins.
 	var opening := frames[first_tick%CAPACITY]

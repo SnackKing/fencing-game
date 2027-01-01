@@ -97,7 +97,7 @@ func remove(peer: ENetPacketPeer) -> void:
 		lobby()
 		return
 	if players[1-i]:
-		reject(players[1-i],"The other player left the bout." if world else "The host closed the lobby.")
+		reject(players[1-i],"Opponent left. Create a new lobby to play again." if world else "The host closed the lobby. Ask for a new code.")
 	players = [null,null]
 	outfits = [Wire.Kit.EMPTY,Wire.Kit.EMPTY]
 	gear = [255,255]
@@ -113,7 +113,7 @@ func remove(peer: ENetPacketPeer) -> void:
 func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	if not pending.has(peer): return
 	if data.size()!=Wire.INTRO_BYTES+Wire.Kit.BYTES or data[1]!=Wire.VERSION or data[2]>3:
-		reject(peer,"Check that both players have the same game version.")
+		reject(peer,"Check the NET numbers on the main menu and update both games.")
 		return
 	if data[7]>1 or data.decode_u16(8)>Career.MAX_RATING or data[10]>Career.PLACEMENTS:
 		reject(peer,"Invalid lobby settings.")
@@ -131,7 +131,7 @@ func admit(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 	elif data[0]==Wire.JOIN and players[0] and data.decode_u32(3)==token:
 		seat = 1
 		if players[1]:
-			reject(peer,"This lobby already has two players.")
+			reject(peer,"Lobby full. Ask the host to open a new lobby.")
 			return
 	else:
 		reject(peer,"Lobby not found. Check the code with the host.")
@@ -239,7 +239,7 @@ func poll() -> void:
 				var packet := peer.get_packet()
 				if peer.get_state()==ENetPacketPeer.STATE_CONNECTED: receive(peer,packet)
 	for peer in pending.keys():
-		if Time.get_ticks_msec()>pending[peer]: reject(peer,"Connection expired.")
+		if Time.get_ticks_msec()>pending[peer]: reject(peer,"Connection expired. Ask the host for a fresh code.")
 
 func tick() -> void:
 	poll()

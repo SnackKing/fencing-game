@@ -1,0 +1,8 @@
+#!/bin/sh
+# Compile the zero-dependency macOS AVFoundation H.264/AAC helper into .tools/epee-encode.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .tools/swift-module-cache
+out="${1:-.tools/epee-encode}"
+swiftc -O -module-cache-path .tools/swift-module-cache tools/encode_mac.swift -o "$out"
+chmod +x "$out"

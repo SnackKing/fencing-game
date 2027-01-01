@@ -1,22 +1,89 @@
-#!/bin/sh
-set -eu
-cd "$(dirname "$0")/.."
-if ! test -f addons/webrtc_native/webrtc_native.gdextension; then
-  echo "Run tools/install-webrtc once before packaging." >&2
-  exit 1
-fi
-mkdir -p build
-touch build/.gdignore
-./tools/godot --headless --import
-./tools/godot --headless --script tools/notices.gd
-./tools/godot --headless --export-release macOS 'build/Double Touch.app'
-cp build/NOTICES.txt 'build/Double Touch.app/Contents/Resources/NOTICES.txt'
-./tools/sign-mac
-./tools/godot --headless --export-release 'Windows Desktop' 'build/Double Touch.exe'
-cd build
-ditto -c -k --keepParent 'Double Touch.app' 'Double-Touch-Mac.zip'
-unzip -tq 'Double-Touch-Mac.zip'
-rtc=libwebrtc_native.windows.template_release.x86_64.dll
-test -f "$rtc"
-zip -q 'Double-Touch-Windows.zip' 'Double Touch.exe' "$rtc" NOTICES.txt
-unzip -tq 'Double-Touch-Windows.zip'
+#!/usr/bin/env python3
+"""Cross-export desktop downloads on macOS. Reject a bad pair before updating build/."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+os.chdir(Path(__file__).resolve().parents[1])
+build = Path("build").resolve()
+version = re.search(r'^config/version="(\d+\.\d+\.\d+)"$', Path("project.godot").read_text(), re.M)[1]
+stem = "Double-Touch-" + version
+dll = "libwebrtc_native.windows.template_release.x86_64.dll"
+app = "Double Touch.app"
+exe = "Double Touch.exe"
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def export(stage):
+    downloads = stage / "downloads"
+    downloads.mkdir()
+    guide = stage / "START HERE.txt"
+    guide.write_text(f"DOUBLE TOUCH    /    {version}\n\n" + Path("docs/store/INSTALL.txt").read_text())
+    run("tools/godot", "--headless", "--export-release", "Windows Desktop", stage / exe)
+    notices = build / "NOTICES.txt"
+    with zipfile.ZipFile(downloads / f"{stem}-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in (stage / exe, stage / dll, notices, guide):
+            archive.write(path, path.name)
+    mac = stage / "mac"
+    mac.mkdir()
+    run("tools/godot", "--headless", "--export-release", "macOS", mac / app)
+    run("tools/build-mac-encoder", mac / app / "Contents/MacOS/epee-encode")
+    shutil.copy(notices, mac / app / "Contents/Resources")
+    shutil.copy(guide, mac)
+    run("tools/sign-mac", mac / app)
+    run("ditto", "-c", "-k", mac, downloads / f"{stem}-Mac.zip")
+    run(sys.executable, "tools/verify-desktop.py", downloads, version)
+    with (downloads / "SHA256SUMS.txt").open("w") as manifest:
+        for path in sorted(downloads.glob("*.zip")):
+            print(hashlib.sha256(path.read_bytes()).hexdigest(), " " + path.name, file=manifest)
+
+
+def promote(stage):
+    release = build / "Releases" / version
+    release.parent.mkdir(exist_ok=True)
+    previous = build / "Previous"
+    previous.mkdir(exist_ok=True)
+    # Retain the previous downloads and the familiar paths for local builds.
+    for platform, target in (("Windows", "Windows-x64"), ("Mac", "Mac")):
+        filename = f"Double-Touch-{platform}.zip"
+        if (build / filename).exists():
+            shutil.copy2(build / filename, previous / filename)
+        shutil.copy2(stage / "downloads" / f"{stem}-{target}.zip", stage / filename)
+        os.replace(stage / filename, build / filename)
+    if release.exists():
+        release.rename(stage / "prior")
+    (stage / "downloads").rename(release)
+    for filename in (exe, dll):
+        os.replace(stage / filename, build / filename)
+    # Preserve the directory itself for Finder aliases.
+    bundle = build / app / "Contents"
+    bundle.parent.mkdir(exist_ok=True)
+    if bundle.exists():
+        bundle.rename(stage / "old-contents")
+    try:
+        (stage / "mac" / app / "Contents").rename(bundle)
+    except OSError:
+        if (stage / "old-contents").exists():
+            (stage / "old-contents").rename(bundle)
+        raise
+    print("Verified desktop downloads:", release)
+
+
+if not Path("addons/webrtc_native/webrtc_native.gdextension").is_file():
+    sys.exit("Run tools/install-webrtc once before packaging.")
+build.mkdir(exist_ok=True)
+(build / ".gdignore").touch()
+run("tools/godot", "--headless", "--import")
+run("tools/godot", "--headless", "--script", "tools/notices.gd")
+with tempfile.TemporaryDirectory(dir=build, prefix=".desktop.") as work:
+    export(Path(work))
+    promote(Path(work))

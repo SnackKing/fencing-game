@@ -98,6 +98,7 @@ func exercise() -> void:
 	game.prefs.data.grip = 0
 	game.home()
 	check(game.menu.page=="Home","menu")
+	check_release_menu(game)
 	# A circular rim projects to an ellipse in the first-person camera.
 	# Measure the model itself in the blade frame.
 	var vertices: PackedVector3Array = game.player.weapon.bowl.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -199,15 +200,42 @@ func exercise() -> void:
 	check(game.ref.rules.score==[0,0],"rematch")
 	check_replays(game)
 	check_polish(game)
+	await check_director_and_web(game)
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
 	check_career(game)
 	check_masks(game,false,false,"home clears the last touch")
 	print(checks," integration assertions, ",errors," failures")
 	DirAccess.remove_absolute(game.prefs.file)
+	await process_frame
 	game.queue_free()
 	await process_frame
 	quit(int(errors>0))
+
+func check_release_menu(game: Main) -> void:
+	var menu = game.menu
+	var details: String = menu.release_view.details()
+	check(details.contains(ProjectSettings.get_setting("application/config/version")) and details.contains(OS.get_name())
+			and not details.contains(game.prefs.player_name),"feedback includes build details without the player's name")
+	check(menu.root.get_node("BuildVersion").text.contains("NET %d"%game.Session.Wire.VERSION),"show protocol at home")
+	menu_button(game,"Help & feedback")
+	var field: TextEdit = menu.column.get_node("Feedback")
+	field.text = "Test report"
+	field.text_changed.emit()
+	game._input(Controls.key(KEY_ESCAPE))
+	check(menu.page=="Home" and menu.release_view.draft=="Test report","feedback draft survives closing the screen")
+	menu_button(game,"Help & feedback")
+	game.suppress_external_open = true
+	menu_button(game,"Open game page")
+	check(game.last_opened_url==game.desktop_url and not game.last_opened_url.contains("Test report"),"game page never receives the draft")
+	game.last_opened_url = ""
+	game.suppress_external_open = false
+	menu_button(game,"Back")
+	game.online = game.Session.new()
+	game.online.state = "Connecting"
+	menu.show_page("Lobby")
+	check(menu.root.get_node("BuildVersion").text.contains(menu.release_view.version()),"build visible while connecting")
+	game.home()
 
 func check_held_fleche(game: Main) -> void:
 	game.start(0,0)
@@ -238,9 +266,15 @@ func check_held_fleche(game: Main) -> void:
 func check_career(game: Main) -> void:
 	var c := game.career
 	check(c.rating==0 and c.recent.is_empty() and not FileAccess.file_exists(c.file),"solo, coach and tutorials leave the career untouched")
-	menu_button(game,"Career")
-	check(game.menu.page=="Career" and Career.title(c.public_rating())=="Unrated" and c.placements()==0,"fresh career starts with five placements left")
+	var has_standalone_career := false
+	for b in game.menu.column.find_children("*","Button",true,false):
+		if b.text.begins_with("Career"): has_standalone_career = true
+	check(not has_standalone_career,"Home removes confusing standalone Career button")
 	menu_button(game,"Multiplayer")
+	menu_button(game,"Ranked record")
+	check(game.menu.page=="Career" and Career.title(c.public_rating())=="Unrated" and c.placements()==0,"fresh ranked record lives inside Multiplayer with five placements left")
+	menu_button(game,"Back")
+	check(game.menu.page=="Multiplayer","Ranked record Back returns to Multiplayer")
 	check(game.menu.lobby_view.rated,"rated lobby is the default")
 	for mode in ["Friendly","Rated"]:
 		for b in game.menu.column.find_children("*","Button",true,false):
@@ -647,3 +681,223 @@ func check_tutorial(game: Main) -> void:
 	prefs.keys = saved
 	prefs.data = previous
 	game.configure()
+
+func check_director_and_web(game: Main) -> void:
+	# 1. Multi-touch archiving across two scored exchanges + 9:16 director & safe zones.
+	game.prefs.data.replays = 0
+	game.prefs.data.replay_format = 0
+	game.start(-1,0,1.,null,true)
+	game.record.recording = false
+	game.bot = AI.new(0,1,false)
+	game.ref.rules.score = [0,3]
+	game.ref.enter("Fence",.5,"Allez !")
+	game.last_call = game.ref.sequence
+	game.human.c.aim = Vector2(.75,.9)
+	for tick in 9000:
+		game._physics_process(World.DT)
+		if game.ref.phase=="Finished": break
+	check(game.ref.phase=="Finished" and game.bout_replays.size()==2 and game.menu.page=="Results",
+			"archive every awarded touch even when mid-bout instant replay is off")
+	menu_button(game,"Touch replays")
+	check(game.menu.page=="Touches","open post-bout multi-touch replay browser")
+	game.watch_touch(0,1,"Touches")
+	var ui := game.review_ui
+	check(game.review.playing and game.final_review and game.browse_index==0 and game.review.format==1,
+			"launch first archived touch in 9:16 sequential cut")
+	game._process(1./60.)
+	check(game.review.in_first_person() and not game.opponent.hood.visible and game.player.hood.visible,
+			"Act 1 hides scoring opponent hood for scorer POV while keeping target fencer visible")
+	# Verify safe zones and pillarbox isolation of interactive buttons in 9:16 mode.
+	var frame_rect: Rect2 = ui.FRAME_9_16
+	check(ui.SAFE_BADGE.position.y>=86. and ui.SAFE_BAR.end.y<=842. and ui.SAFE_BAR.end.x<=frame_rect.end.x-79.,
+			"9:16 HUD stays inside TikTok and Reels safe zones")
+	var clean_stage := true
+	for child in ui.get_children():
+		if child is Button and child.visible and frame_rect.intersects(Rect2(child.position,child.size)):
+			clean_stage = false
+	check(clean_stage,"all interactive director buttons sit outside the 9:16 capture frame")
+	for step_i in (game.review.last_tick-game.review.first_tick)+ceili(game.TouchReplay.POV_HOLD/World.DT)+4:
+		game._physics_process(World.DT)
+	game._process(1./60.)
+	check(game.review.cut_stage==1 and game.player.hood.visible and game.opponent.hood.visible,
+			"hard cut to 3/4 slow-mo restores both masks and jackets")
+	game.set_replay_format(2)
+	game._process(1./60.)
+	check(game.review.format==2 and ui.split_holder.visible and game.player.jacket.layers==2 and game.opponent.jacket.layers==4
+			and (ui.cam_top.cull_mask&2)==0 and (ui.cam_bottom.cull_mask&4)==0,
+			"9:16 split-screen isolates each fencer head layer in dual POV viewports")
+	game.step_touch_replay(1)
+	check(game.browse_index==1 and game.review==game.bout_replays[1] and game.review.format==2,
+			"step directly to next touch in post-bout browser preserving 9:16 format")
+
+	# Direct 9:16 social video + audio export (TikTok MP4 + universal QuickTime MOV fallback).
+	var export_dir := ProjectSettings.globalize_path("user://test_social_exports")
+	game.exporter.custom_output_dir = export_dir
+	game.suppress_external_open = true
+	game.last_opened_url = ""
+	var mp4_out := await game.export_social_clip(game.ClipExporter.Target.TIKTOK,false)
+	check(not mp4_out.is_empty() and FileAccess.file_exists(mp4_out) and FileAccess.get_file_as_bytes(mp4_out).size()>8192
+			and game.last_opened_url==game.ClipExporter.TIKTOK_UPLOAD_URL and ui.export_status.contains("TikTok"),
+			"one-click TikTok export writes 9:16 video with audio and launches TikTok Studio upload")
+	game.last_opened_url = ""
+	var mov_out := await game.export_social_clip(game.ClipExporter.Target.INSTAGRAM,true)
+	check(mov_out.ends_with(".mov") and FileAccess.file_exists(mov_out) and FileAccess.get_file_as_bytes(mov_out).size()>8192
+			and game.last_opened_url==game.ClipExporter.INSTAGRAM_URL and ui.export_status.contains("Instagram"),
+			"fallback QuickTime MOV muxer writes valid 9:16 video+PCM audio and opens Instagram")
+	game.ClipExporter._cleanup_dir(export_dir)
+	game.exporter.custom_output_dir = ""
+
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.menu.page=="Touches" and not ui.split_holder.visible and game.player.jacket.layers==1 and game.opponent.jacket.layers==1,
+			"exit touch replay back to touch list and restore render layers")
+	menu_button(game,"Back to results")
+	check(game.menu.page=="Results","return from touch list to results")
+
+	# 2. Multiplayer guest (seat 1) post-bout touch archive & perspective check.
+	game.seat = 1
+	var guest_clip = game.bout_replays[0]
+	check(guest_clip.summary(1).contains("You"),"guest seat sees own touch labeled You in summary")
+	game.watch_touch(0,1,"Results")
+	game._process(1./60.)
+	check(game.review.viewer_seat==1 and not game.player.hood.visible and game.opponent.hood.visible,
+			"guest seat 1 maps local player view to world.b during 9:16 POV")
+	game.finish_review()
+	game.seat = 0
+
+	# 2b. Clean automatic replay + 1-key [R] Replay Studio (with En garde! grace window) & Multiplayer [R] bookmarking.
+	game.prefs.data.replays = 1
+	game.prefs.data.replay_format = 0
+	game.start(-1,0)
+	game.world = World.new()
+	game.record.recording = false
+	game.bot = AI.new(0,1,false)
+	game.ref.enter("Fence",.5,"Allez !")
+	game.last_call = game.ref.sequence
+	game.human.c.aim = Vector2(.75,.9)
+	for tick in 2100:
+		game._physics_process(World.DT)
+		if game.ref.phase=="Decision": break
+	check(game.review.playing and not game.final_review and game.review_ui.studio_btn.visible
+			and not game.review_ui.tiktok_btn.visible and not game.review_ui.format_buttons[0].visible,
+			"automatic 3s instant replay stays uncluttered with only Open Studio [R] and Skip")
+	# Press R during the automatic instant replay to open looping 9:16 Replay Studio.
+	game._input(Controls.key(KEY_R))
+	check(game.review.playing and game.final_review and game.review.loop_playback and game.review.format==1
+			and game.browse_return=="Bout" and game.review_ui.tiktok_btn.visible,
+			"pressing R during instant replay opens looping 9:16 Replay Studio")
+	# Press Space to pause frame playback inside Replay Studio, then Space to resume.
+	var paused_cursor: float = game.review.cursor
+	game._input(Controls.key(KEY_SPACE))
+	for step_i in 30: game._physics_process(World.DT)
+	check(game.review.paused and is_equal_approx(game.review.cursor,paused_cursor),"Space pauses playback inside Replay Studio")
+	game._input(Controls.key(KEY_SPACE))
+	check(not game.review.paused,"Space resumes playback inside Replay Studio")
+	# Esc from mid-bout Studio resumes directly onto the live piste instead of dumping into Pause.
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.active and not game.menu.visible and game.overlay.visible and not game.review.playing,
+			"Esc from mid-bout Replay Studio returns directly to the live piste")
+	# Advance into Ready (Prêts ?) and verify the post-replay grace window stays active until Allez !
+	for tick in 1800:
+		game._physics_process(World.DT)
+		if game.ref.phase=="Ready": break
+	check(game.ref.phase=="Ready" and game.in_touch_grace(),
+			"post-replay [R] grace window stays active through Walk, En garde! and Prêts?")
+	game._input(Controls.key(KEY_R))
+	game._input(Controls.key(KEY_R,false))
+	check(game.review.playing and game.final_review and game.browse_return=="Bout" and game.ref.rules.cards.warned==[false,false] and not game.human.c.initiated,
+			"pressing R during Prêts? grace window opens Replay Studio without an early-start card")
+	game.finish_review()
+	# Simulate live Multiplayer during Prêts?: pressing R bookmarks the touch (★) without pausing or drawing a card.
+	var dummy_session = preload("res://network/session.gd").new()
+	game.online = dummy_session
+	game._input(Controls.key(KEY_R))
+	game._input(Controls.key(KEY_R,false))
+	check(not game.review.playing and game.bout_replays[-1].starred and not game.human.c.initiated,
+			"pressing R during live Multiplayer grace window bookmarks touch without pausing or false-starting")
+	game.menu.show_page("Pause")
+	var online_has_replay := false
+	for b in game.menu.column.find_children("*","Button",true,false):
+		if b.text.contains("Highlight") or b.text.contains("Touch replays"): online_has_replay = true
+	game.watch_touch(0,1,"Pause")
+	check(not online_has_replay and not game.review.playing,"live Multiplayer strictly blocks mid-bout replay menu and playback")
+	# When the Multiplayer bout finishes, Results highlights the ★ bookmarked touch and R opens Studio directly.
+	game.active = false
+	game.ref.phase = "Finished"
+	game.ref.rules.winner = 1
+	game.menu.show_page("Results")
+	var starred_cta := false
+	for b in game.menu.column.find_children("*","Button",true,false):
+		if b.text.contains("★ Touch #01"): starred_cta = true
+	check(starred_cta,"Multiplayer Results promotes ★ bookmarked touch onto primary 9:16 Highlight button")
+	game._input(Controls.key(KEY_R))
+	check(game.review.playing and game.final_review and game.browse_index==0,"pressing R on Multiplayer Results opens Replay Studio")
+	game.finish_review()
+	game.online = null
+	# Verify grace window clears once Allez! (Fence) begins in Solo, and Esc Pause still exposes Studio.
+	game.ref.rules.winner = -1
+	game.ref.enter("Fence",.5,"Allez !")
+	game.last_call = -1
+	game.resume()
+	game._physics_process(World.DT)
+	check(not game.in_touch_grace(),"touch grace window clears as soon as Allez! starts active fencing")
+	var frozen_clock := game.ref.rules.remaining
+	var frozen_tick := game.world.tick
+	game.pause()
+	menu_button(game,"9:16 Highlight")
+	check(game.review.playing and game.final_review and game.browse_return=="Pause" and game.review.loop_playback,
+			"open 9:16 Highlight from solo Pause")
+	for step_i in 60: game._physics_process(World.DT)
+	check(game.ref.rules.remaining==frozen_clock and game.world.tick==frozen_tick,"solo bout clock and world stay frozen during Pause highlight review")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.menu.page=="Pause" and not game.active,"Esc exits Pause highlight back to Pause")
+	# Verify Practice (Mannequin, mode == 2) archives scored touches with 1-key [K] Studio launch.
+	game.start(2,0)
+	game.human.c.aim = Vector2(0.,1.30)
+	game.human.c.extension = 1.
+	game.human.c.speed = 4.1
+	for tick in 360:
+		game.human.c.move = Vector2(0,1 if tick<140 else 0)
+		game._physics_process(World.DT)
+		if not game.bout_replays.is_empty(): break
+	check(not game.bout_replays.is_empty() and game.in_touch_grace(),"Practice Mannequin enters post-touch clip grace window")
+	var pkey := game.practice_studio_key()
+	game._input(Controls.key(pkey))
+	check(game.review.playing and game.final_review and game.browse_return=="Bout","Practice grace key opens looping Replay Studio directly")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(game.active and not game.menu.visible,"Esc from Practice Replay Studio returns directly to drill")
+	game.prefs.data.replay_format = 0
+
+	# 3. itch.io WebGL2 Browser Demo Mode flows.
+	game.browser_mode = true
+	game.suppress_external_open = true
+	game.last_opened_url = ""
+	game.home()
+	check(game.menu.page=="Home","home renders in browser demo mode")
+	menu_button(game,"Get Desktop App")
+	check(game.last_opened_url==game.desktop_url,"home CTA links to free itch.io desktop page")
+	game.last_opened_url = ""
+	menu_button(game,"Multiplayer")
+	check(game.menu.page=="Multiplayer" and game.online==null,"browser demo multiplayer opens desktop conversion screen")
+	menu_button(game,"Download Free Desktop App")
+	check(game.last_opened_url==game.desktop_url,"multiplayer conversion CTA opens desktop itch.io page")
+	var was_unlocked: bool = game.supporter.unlocked
+	game.supporter.unlocked = false
+	game.menu.show_page("Customize")
+	game.menu.custom.show_pack(true)
+	game.last_opened_url = ""
+	game.menu.custom.purchase.pressed.emit()
+	check(not game.checkout.busy() and game.last_opened_url==game.checkout.product_url,
+			"browser demo supporter CTA opens pack URL directly without loopback TCPServer")
+	game.menu.custom.close_modal()
+	game.supporter.unlocked = was_unlocked
+	# Simulate HTML5 pointer-lock loss when user hits Escape in browser during active fencing.
+	game.start(0,0)
+	game.pointer_armed = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game._process(1./60.)
+	check(not game.active and game.menu.page=="Pause","browser pointer-lock exit auto-pauses active bout")
+	game.browser_mode = false
+	game.suppress_external_open = false
+	game.prefs.data.replay_format = 0
+	game.prefs.data.replays = 1
+	game.home()

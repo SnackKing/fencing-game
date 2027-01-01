@@ -21,17 +21,20 @@ var swap_actions := ["",""]
 var current: Button
 var practice := false
 var return_page := "Home"
+var touches_origin := "Results"
 var previous_coach := 0
 var focus_button: Button
 var network_error := ""
 var welcome := preload("res://ui/welcome.gd").new()
 var lobby_view := preload("res://ui/lobby.gd").new()
+var release_view := preload("res://ui/release.gd").new()
 
 func _init(game) -> void:
 	app = game
 	prefs = app.prefs
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	app.checkout.changed.connect(release_view.checkout_changed.bind(self))
 
 func style(color: Color,edge := false) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -53,7 +56,7 @@ func label(parent: Node,value: String,size: int,color := Color.WHITE) -> Label:
 func button(parent: Node,value: String,action: Callable,height := 72) -> Button:
 	var b := Button.new()
 	b.text = value
-	b.custom_minimum_size = Vector2(0,64 if page=="Home" else height)
+	b.custom_minimum_size = Vector2(0,60 if page=="Home" else height)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size",27 if height>=62 else 22)
 	b.add_theme_stylebox_override("normal",style(Color("152b43e3")))
@@ -94,7 +97,7 @@ func show_page(name: String) -> void:
 	column = VBoxContainer.new()
 	column.position = Vector2(114,94)
 	column.size.x = 584
-	column.add_theme_constant_override("separation",10)
+	column.add_theme_constant_override("separation",8 if name=="Home" else 10)
 	root.add_child(column)
 	if name=="Home":
 		var header := HBoxContainer.new()
@@ -120,12 +123,13 @@ func show_page(name: String) -> void:
 	column.add_child(logo)
 	spacer(16)
 	var title := {"Start":"Opponent","Practice":"Practice","Settings":"Settings","Controls":"Controls","Pause":"Bout live" if app.online else "Paused","Results":"Victory" if app.ref and app.ref.rules.winner==app.seat else "Defeat"}
-	title.merge({"Career":"Career","Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
+	title.merge({"Career":"Multiplayer rank","Multiplayer":"Multiplayer","Lobby":"Private lobby","Join":"Join lobby"})
 	title.merge({"Welcome":"Player Settings","Profile":"Edit profile","Path":"Choose your path","ResetCourse":"Restart course?"})
 	title.merge({"Swap":"Swap controls?","Defaults":"Reset controls?"})
-	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review"})
+	title["Feedback"] = "Help & feedback"
+	title.merge({"Tutorial":"Tutorial","Lessons":"Choose a drill","Summary":"Course review","Touches":"Touch replays"})
 	if name!="Home":
-		label(column,title[name],54 if name in ["Welcome","Path","Profile","ResetCourse"] else 66)
+		label(column,title[name],54 if name in ["Welcome","Path","Profile","ResetCourse","Feedback"] else 66)
 		spacer(12)
 	match name:
 		"Home":
@@ -136,17 +140,30 @@ func show_page(name: String) -> void:
 				button(column,"Resume   /   "+lessons[prefs.cursor[course]],app.resume_course.bind(course==1)).add_theme_color_override("font_color",welcome.MINT)
 			else: spacer(36)
 			button(column,"Solo bout",func(): practice=false; show_page("Start"))
-			button(column,"Multiplayer",show_page.bind("Multiplayer"))
+			CareerView.multiplayer_home(self)
 			button(column,"Tutorial",show_page.bind("Tutorial"))
 			button(column,"Practice",show_page.bind("Practice"))
-			CareerView.home(self)
 			button(column,"Customize Fencer",show_page.bind("Customize"))
 			button(column,"Settings",settings.bind("Home"))
-			button(column,"Quit",app.shutdown)
+			if not app.browser_mode:
+				button(column,"Help & feedback",show_page.bind("Feedback"))
+			if app.browser_mode:
+				var dl := button(column,"Get Desktop App   /   Mac & Windows",app.open_external.bind(app.desktop_url))
+				dl.add_theme_color_override("font_color",welcome.MINT)
+			else:
+				button(column,"Quit",app.shutdown)
+		"Feedback":
+			release_view.feedback(self)
 		"Career":
 			CareerView.page(self)
+			if app.browser_mode:
+				var dl_c := button(column,"Get Desktop App for 1v1 Ranked",app.open_external.bind(app.desktop_url),54)
+				dl_c.add_theme_color_override("font_color",welcome.MINT)
 		"Multiplayer","Lobby","Join":
-			lobby_view.draw(self,name)
+			if app.browser_mode:
+				web_multiplayer()
+			else:
+				lobby_view.draw(self,name)
 		"ResetCourse":
 			label(column,"Clear progress in this course only?",24,ICE)
 			button(column,"Restart course",reset_course)
@@ -194,6 +211,7 @@ func show_page(name: String) -> void:
 					["grip","Grip",["Pistol","French"]],
 					["guidance","First bout tips",["Off","On"]],
 					["replays","Instant replay",["Off","On"]],
+					["replay_format","Replay camera",["16:9 Broadcast","9:16 Cut","9:16 Split"]],
 					["sensitivity","Aim sensitivity",0.3,2.5,0.05],
 					["reverse_wheel","Reverse wheel",["Off","On"]],
 					["link_hand",key_name(prefs.keys.hand)+" + move",["Hand only","Hand + point"]],
@@ -207,11 +225,12 @@ func show_page(name: String) -> void:
 					["practice_info","Practice info panel",["Off","On"]],
 					["reduced","Head motion",["Full","Reduced"]],
 					["ui_size","HUD text",["Compact","Standard","Large"]],
-					["display","Display",["Windowed","Borderless","Fullscreen"]],
+					["display","Display",["Browser","Fullscreen"] if app.browser_mode else ["Windowed","Borderless","Fullscreen"]],
 					["quality","Graphics",["Low","High"]],
 					["resolution","Resolution",["1280 × 720","1600 × 900","1920 × 1080"]],
 					["volume","Volume",0,1,0.05]
 				]:
+					if app.browser_mode and row[0]=="resolution": continue
 					setting(list,row)
 				if return_page=="Home":
 					button(list,"Edit profile",show_page.bind("Profile"),52)
@@ -241,19 +260,27 @@ func show_page(name: String) -> void:
 				button(column,"Settings",settings.bind("Pause"),52)
 			else:
 				button(column,"Resume",app.resume)
+				if not app.bout_replays.is_empty():
+					button(column,"9:16 Highlight   /   TikTok & Reels",app.open_replay_studio.bind("Pause"),56).add_theme_color_override("font_color",welcome.MINT)
+					button(column,"Touch replays   /   %d"%app.bout_replays.size(),open_touches.bind("Pause"),56)
 			if app.mode>=2:
 				var next_hand := "left" if app.world.b.hand>0 else "right"
-				button(column,"Switch coach to "+next_hand+" hand",app.switch_opponent_hand,56)
+				button(column,"Switch coach to "+next_hand+" hand",app.switch_opponent_hand,54)
 			if not app.tutorial:
-				button(column,"Settings",settings.bind("Pause"))
-				button(column,"Restart",app.restart)
-			button(column,"Main menu",app.home)
+				button(column,"Settings",settings.bind("Pause"),56)
+				button(column,"Restart",app.restart,56)
+			button(column,"Main menu",app.home,56)
 		"Results":
 			results()
+		"Touches":
+			touch_browser()
 	var caption := "PISTE  01       /       INDIVIDUAL ÉPÉE"
-	if name=="Home": caption = (prefs.player_name)+"     /     "+("Left" if prefs.data.hand else "Right")+" hand     /     "+("French" if prefs.data.grip else "Pistol")+" grip"
+	if name=="Home":
+		caption = (prefs.player_name)+"     /     "+("Left" if prefs.data.hand else "Right")+" hand     /     "+("French" if prefs.data.grip else "Pistol")+" grip"
+		if app.browser_mode: caption = "BROWSER DEMO     /     "+caption
 	var foot := label(root,caption,20,ICE)
 	foot.position = Vector2(114,1000)
+	if not app.browser_mode: release_view.footer(self)
 
 func results() -> void:
 	var ref = app.ref
@@ -273,20 +300,86 @@ func results() -> void:
 	label(column,"Single touches    %d  —  %d"%[ref.singles[me],ref.singles[other]],25)
 	label(column,"Doubles awarded    %d"%ref.doubles,25,ICE)
 	spacer(15)
+	var pref_idx: int = app.preferred_highlight_index()
+	var pref_starred := false
+	var hl_text := "9:16 Highlight   /   TikTok & Reels   [R]"
+	if pref_idx>=0:
+		var pref_clip = app.bout_replays[pref_idx]
+		pref_starred = bool(pref_clip.starred)
+		if pref_starred:
+			hl_text = "9:16 Highlight   /   ★ Touch #%02d   [R]"%int(pref_clip.touch_number)
+	var hl_color := Color("ffce74") if pref_starred else welcome.MINT
 	if app.online:
 		var s = app.online
 		CareerView.result(self,s)
+		if not app.bout_replays.is_empty():
+			button(column,hl_text,app.open_replay_studio.bind("Results",pref_idx),54).add_theme_color_override("font_color",hl_color)
+			button(column,"Touch replays   /   %d"%app.bout_replays.size(),open_touches.bind("Results"),54)
 		if s.opponent_left: label(column,"Your opponent has left.",24,ICE)
 		else:
 			var votes: int = s.rematch
 			var voted := bool(votes&(1<<me))
 			label(column,"Opponent ready for a rematch" if votes&(1<<other) else ("Waiting for opponent…" if voted else "Both players must accept."),22,ICE)
-			button(column,"Cancel rematch" if voted else "Rematch",s.toggle_rematch,60)
-		button(column,"Multiplayer",app.multiplayer_menu,58)
+			button(column,"Cancel rematch" if voted else "Rematch",s.toggle_rematch,56)
+		button(column,"Multiplayer",app.multiplayer_menu,54)
 	else:
-		if app.review.last_tick>=0: button(column,"Watch final touch",app.watch_final,58)
-		button(column,"Rematch",app.restart,64)
-	button(column,"Main menu",app.home,56)
+		if not app.bout_replays.is_empty():
+			button(column,hl_text,app.open_replay_studio.bind("Results",pref_idx),56).add_theme_color_override("font_color",hl_color)
+			button(column,"Touch replays   /   %d"%app.bout_replays.size(),open_touches.bind("Results"),56)
+		elif app.review.last_tick>=0:
+			button(column,"Watch final touch",app.watch_final,58)
+		button(column,"Rematch",app.restart,60)
+		if app.browser_mode:
+			button(column,"Get Full Desktop Game   ·   itch.io",app.open_external.bind(app.desktop_url),54).add_theme_color_override("font_color",welcome.MINT)
+	button(column,"Main menu",app.home,54)
+
+func web_multiplayer() -> void:
+	label(column,"DESKTOP EDITION   ·   MAC & WINDOWS",19,welcome.MINT)
+	var copy := label(column,"1v1 rollback multiplayer (Direct P2P, Local LAN, Rated Career divisions U → A and custom kits) runs in the free desktop download on itch.io—no account or port forwarding required.",22,ICE)
+	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	spacer(10)
+	button(column,"Download Free Desktop App",app.open_external.bind(app.desktop_url),64).add_theme_color_override("font_color",welcome.MINT)
+	button(column,"Preview Supporter Pack   ·   $5",show_page.bind("Customize"),58)
+	button(column,"Fence Solo vs AI Now",func(): practice=false; show_page("Start"),58)
+	spacer(10)
+	button(column,"Back",app.home,52)
+
+func open_touches(origin: String) -> void:
+	touches_origin = origin
+	show_page("Touches")
+
+func touch_browser() -> void:
+	var count: int = app.bout_replays.size()
+	label(column,"%d %s   ·   Choose a touch to review or export"%[count,"touch" if count==1 else "touches"],22,ICE)
+	var fmt_row := HBoxContainer.new()
+	fmt_row.add_theme_constant_override("separation",8)
+	column.add_child(fmt_row)
+	var fmt_names := ["16:9 Broadcast","9:16 Cut (POV → ¼×)","9:16 Dual POV"]
+	for i in fmt_names.size():
+		var fb := button(fmt_row,fmt_names[i],func():
+			prefs.data.replay_format = i
+			prefs.save()
+			show_page("Touches"),48)
+		fb.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fb.add_theme_font_size_override("font_size",18)
+		if int(prefs.data.replay_format)==i:
+			fb.add_theme_stylebox_override("normal",style(Color("21496e"),true))
+			fb.add_theme_color_override("font_color",welcome.MINT)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(584,450)
+	scroll.follow_focus = true
+	column.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation",8)
+	scroll.add_child(list)
+	for i in range(count-1,-1,-1):
+		var clip = app.bout_replays[i]
+		var b := button(list,clip.summary(app.seat),app.watch_touch.bind(i,int(prefs.data.replay_format),"Touches",true),52)
+		if clip.starred: b.add_theme_color_override("font_color",Color("ffce74"))
+		elif i==count-1: b.add_theme_color_override("font_color",welcome.MINT)
+	button(column,"Back to pause" if touches_origin=="Pause" else "Back to results",show_page.bind(touches_origin),54)
 
 func courses() -> void:
 	for i in 2:

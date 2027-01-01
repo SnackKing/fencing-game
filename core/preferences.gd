@@ -1,7 +1,7 @@
 extends RefCounted
 const DEFAULT_NAME := "Another Unrated fencer"
 const Human = preload("res://input/human.gd")
-var data := {"hand":0,"coach_hand":0,"auto_roll":1,"grip":0,"sensitivity":1.0,"auto_center":0,"link_hand":int(Human.DEFAULT_LINK_HAND),"sweep_sensitivity":Human.DEFAULT_SWEEP_SENSITIVITY,"sweep_speed":Human.DEFAULT_SWEEP_SPEED,"reverse_wheel":int(OS.get_name()=="macOS"),"stride":0.36,"depth":0.74,"fov":73.0,"ui_size":1,"display":0,"guidance":1,"replays":1,"mask":1,"practice_info":0,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
+var data := {"hand":0,"coach_hand":0,"auto_roll":1,"grip":0,"sensitivity":1.0,"auto_center":0,"link_hand":int(Human.DEFAULT_LINK_HAND),"sweep_sensitivity":Human.DEFAULT_SWEEP_SENSITIVITY,"sweep_speed":Human.DEFAULT_SWEEP_SPEED,"reverse_wheel":int(OS.get_name()=="macOS"),"stride":0.36,"depth":0.74,"fov":73.0,"ui_size":1,"display":0,"guidance":1,"replays":1,"replay_format":0,"mask":1,"practice_info":0,"reduced":0,"quality":1,"resolution":0,"volume":0.65}
 var keys := Human.new().keys
 var file := "user://settings.cfg"
 
@@ -34,7 +34,7 @@ func read() -> void:
 		if typeof(value)==typeof(data[k]): data[k] = value
 	for key in data:
 		if typeof(data[key])==TYPE_INT:
-			data[key] = clampi(data[key],0,2 if key in ["resolution","display","ui_size"] else 1)
+			data[key] = clampi(data[key],0,2 if key in ["resolution","display","ui_size","replay_format"] else 1)
 	for k in keys: keys[k] = cfg.get_value("bindings",k,keys[k])
 
 	# Older profiles may already use the middle button for another action.
