@@ -48,37 +48,51 @@ vec3 push_capsule(vec3 q,vec3 a,vec3 b,float radius,float weight) {
 	return q + (d/dist)*(soft_pos(radius-dist,.010)*weight);
 }
 
-// 3D upper-torso dome + stand-up collar envelope so the bib lifts naturally
-// onto the chest and collarbones along the true upward/forward surface normal.
-vec3 drape_bib_mid(vec3 mid_hood,float weight) {
-	vec3 q = (yoke*vec4(mid_hood,1.)).xyz;
+// Pre-hinge the downward-hanging X-Change apron around the fencer's throat
+// when worn, then lift cleanly over the 3D chest dome, collar and upper arms.
+vec3 drape_bib_mid(vec3 mid_hood,float s_param,float t_param,float weight) {
+	float u = abs(s_param);
+	float bend = pow(clamp(t_param,0.,1.),1.15);
+	float front_bell = cos(clamp(s_param*1.18,-1.57,1.57));
+	vec3 worn_hood = mid_hood+vec3(
+		s_param*.012*bend*u,
+		(.020+.028*u*u)*bend,
+		(.098*front_bell+.016*u*u)*bend);
+	vec3 q = (yoke*vec4(worn_hood,1.)).xyz;
 	float theta = twist*(1.-smoothstep(.04,.51,q.y));
 	float ct = cos(theta);
 	float st = sin(theta);
 	vec2 qxz = mat2(vec2(ct,st),vec2(-st,ct))*q.xz;
 	float ribs = 1.+.018*breath*exp(-52.*(q.y-.376)*(q.y-.376));
-	// 1) 3D chest + clavicle/trapezius capped dome (matches Uniform.jacket u in [0.40, 0.625]).
-	float rz_chest = mix(.144,.129,smoothstep(.42,.52,q.y));
-	vec3 r_dome = vec3(.245*ribs+.0145,.144+.0145,rz_chest*ribs+.0145);
-	vec3 d_dome = vec3(qxz.x,max(q.y-.495,.0005),qxz.y+.001);
+	// 1) Exact ray-to-ellipsoid clearance along the true chest/clavicle surface normal
+	// (upward on the collarbones so sides never flare out, forward/upward on sternum).
+	float rz_chest = mix(.146,.132,smoothstep(.42,.54,q.y));
+	vec3 r_dome = vec3(.248*ribs+.0165,.134+.0165,rz_chest*ribs+.0165);
+	vec3 d_dome = vec3(qxz.x,max(q.y-.490,.001),qxz.y+.001);
 	vec3 e_dome = d_dome/r_dome;
-	float len_e = max(length(e_dome),.0001);
-	vec3 grad_dome = e_dome/r_dome;
-	float g_len = max(length(grad_dome),.0001);
-	float gap_dome = (1.-len_e)/g_len;
-	vec3 delta3 = (grad_dome/g_len)*(soft_pos(gap_dome,.028)*weight);
+	vec3 n_dome = normalize(vec3(e_dome.x/r_dome.x,(e_dome.y*.78+.04)/r_dome.y,e_dome.z/r_dome.z));
+	vec3 nr = n_dome/r_dome;
+	float aq = max(dot(nr,nr),.0001);
+	float bq = dot(e_dome,nr);
+	float cq = dot(e_dome,e_dome)-1.;
+	float disc_d = bq*bq-aq*cq;
+	float gap_dome = disc_d>0. ? (-bq+sqrt(disc_d))/aq : -1.;
+	vec3 delta3 = n_dome*(soft_pos(gap_dome,.022)*weight);
 	qxz += delta3.xz;
 	q.y += delta3.y;
-	// 2) Stand-up neck collar cylinder (u in [0.60, 0.685]).
-	vec2 r_col = vec2(.108,.097);
+	// 2) Exact clearance around the stand-up neck collar cylinder (u in [0.58, 0.685]).
+	vec2 r_col = vec2(.111,.100);
 	vec2 d_col = vec2(qxz.x,qxz.y-.008);
 	vec2 e_col = d_col/r_col;
-	float len_c = max(length(e_col),.0001);
-	vec2 grad_col = e_col/r_col;
-	float gc_len = max(length(grad_col),.0001);
-	float col_fade = smoothstep(.58,.62,q.y)*(1.-smoothstep(.672,.692,q.y));
-	float push_c = soft_pos((1.-len_c)/gc_len,.016)*weight*col_fade;
-	qxz += (grad_col/gc_len)*push_c;
+	vec2 n_col = normalize(max(length(e_col),.0001)>0. ? e_col/r_col : vec2(0.,1.));
+	vec2 nrc = n_col/r_col;
+	float ac = max(dot(nrc,nrc),.0001);
+	float bc = dot(e_col,nrc);
+	float cc = dot(e_col,e_col)-1.;
+	float disc_c = bc*bc-ac*cc;
+	float gap_col = disc_c>0. ? (-bc+sqrt(disc_c))/ac : -1.;
+	float col_fade = smoothstep(.56,.61,q.y)*(1.-smoothstep(.672,.692,q.y));
+	qxz += n_col*(soft_pos(gap_col,.014)*weight*col_fade);
 	q.xz = mat2(vec2(ct,-st),vec2(st,ct))*qxz;
 	// 3) Upper-arm sleeves when raised during lunges or high parries.
 	q = push_capsule(q,mix(upper,join,.24),join,.082,weight);
@@ -196,18 +210,18 @@ void vertex() {
 	} else if (kind == 3) {
 		bib_uv = UV;
 		bib_edge = UV2;
-		float phi = UV.x*1.5;
+		float phi = UV.x*1.48;
 		vec3 e1 = vec3(cos(phi),0.,-sin(phi));
 		warp = e1;
 		if (bib_drape) {
 			vec3 offset = (COLOR.rgb-.5)*.02;
 			vec3 mid = VERTEX-offset;
-			float w = smoothstep(.02,.25,UV.y);
-			vec3 n0 = normalize(vec3(sin(phi),.62,cos(phi)));
+			float w = smoothstep(.02,.22,UV.y);
+			vec3 n0 = normalize(vec3(sin(phi),-.22*(1.-.6*UV.x*UV.x),cos(phi)));
 			vec3 t2 = cross(n0,e1);
-			vec3 m0 = drape_bib_mid(mid,w);
-			vec3 u1 = normalize(drape_bib_mid(mid+e1*.004,w)-m0);
-			vec3 v_raw = drape_bib_mid(mid+t2*.004,w)-m0;
+			vec3 m0 = drape_bib_mid(mid,UV.x,UV.y,w);
+			vec3 u1 = normalize(drape_bib_mid(mid+e1*.004,clamp(UV.x+.028,-1.,1.),UV.y,w)-m0);
+			vec3 v_raw = drape_bib_mid(mid+t2*.004,UV.x,clamp(UV.y-.036,0.,1.),w)-m0;
 			vec3 u3 = normalize(cross(u1,v_raw));
 			vec3 u2 = cross(u3,u1);
 			mat3 rot_bib = mat3(u1,u2,u3)*transpose(mat3(e1,t2,n0));

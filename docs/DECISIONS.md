@@ -318,3 +318,11 @@ Distribute the Mac app with an ad hoc signature and no Apple notarization. Inclu
 
 Feedback is a player-written, local draft. Copying includes the version, OS, architecture and network protocol. Opening the store page is a separate action. No background submission is involved. Keep the purchase acknowledgment separate from ownership and show it at the next menu so a bout remains uninterrupted. The lobby's 60 ms and 100 ms round-trip thresholds are presentation choices. They have no effect on matchmaking, fencing or scoring.
 
+## 2026-12-31 · Contour-fit modular mask shell and 3D wire grille
+
+Rebuild `rendering/fencing_mask.gd` after a modern modular contour-fit épée mask (modeled on the Leon Paul X-Change Contour profile using unbranded procedural SI geometry with no protected marks): a deep convex front steel mesh dome (`~0.105 m` ahead of a slender vertical central structural rib at `z = 0.048 m`), an open-backed side mesh cage cut along a `34°` diagonal lower bib track (`y = -0.139 m` at the chin rising to `y = -0.054 m` at `z = -0.086 m`), an internal brow/cheek cushion liner, a curved matte-black occipital retention disc (`z ≈ -0.097 m`) with dual black elastic straps and low-profile side clips, and a matte-black cranial lining inset `0.0065 m` inside the side mesh (`head_cap`, hidden in standalone thumbnails).
+
+Slide the top of the padded U-bib directly out of the `34°` diagonal lower channel so the standalone mask hangs in a vertical rounded teardrop apron (`y = -0.240 m` at the front throat tip), then pre-hinge the flexible lower apron around the throat when worn (`bib_drape = true` in `rendering/textile.gdshader`) before lifting along the 3D chest, collarbone and neck-collar surface normals. Under FIE m.25 / m.27 an épée mask has an electrically non-conductive bib and punch-tested mesh; all shell radii, wire gauges, channel angles and padding thicknesses here are visual estimates and leave physical target capsules, weapon geometry and athlete commands unchanged.
+
+Compute 3D half-round wire-strand bevel normals, grazing-angle volumetric wire occlusion and zero open-hole specular/metallic reflectance in `rendering/mesh.gdshader` so the steel grille reads as perforated 3D wire rather than a glossy solid dome while keeping all 253 mask designs and the brow/temple scoring LED banks.
+
