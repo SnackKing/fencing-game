@@ -10,7 +10,7 @@ const Kit = preload("res://core/kit.gd")
 const VERSION := 10
 const INTRO_BYTES := 11
 const LOBBY_BYTES := 21
-enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL, REMATCH }
+enum { CREATE=1, JOIN, LOBBY, READY, START, LOADED, INPUT, FRAME, ERROR, LEAVE, SKIP, PING, PONG, LATENCY, BUNDLE, PACKED, SIGNAL, REMATCH, SOCKS }
 const PHASES := ["Salute","Guard","Ready","Fence","Halt","Decision","Walk","Break","Final salute","Finished"]
 const JOINTS := ["hip","chest","head","shoulder","elbow","hand","mask","free","off","off_elbow",
 		"fingers","fhip","fknee","fankle","ftoe","bhip","bknee","bankle","btoe"]
@@ -29,7 +29,9 @@ static func intro(kind: int,gear: int,room: int,appearance := Kit.EMPTY,points :
 	var data := PackedByteArray([kind,VERSION,gear,0,0,0,0,int(rated),0,0,placements])
 	data.encode_u32(3,room)
 	data.encode_u16(8,points)
-	data.append_array(Kit.encode(appearance))
+	# The optional SOCKS message follows on the same ordered channel.
+	# Older NET 10 rooms ignore it and still accept the original outfit.
+	data.append_array(Kit.encode(appearance,false))
 	return data
 
 static func vote(roster: int,value: bool) -> PackedByteArray:

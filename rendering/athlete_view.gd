@@ -109,6 +109,8 @@ func _apply_finishes(kit: Dictionary) -> void:
 	hood.grille.set_shader_parameter("design",kit.mask)
 	weapon.finish.set_shader_parameter("finish",kit.guard)
 	weapon.glove.leather.set_shader_parameter("dye",Color(Kit.LEATHER[kit.glove]))
+	for leg in legs:
+		leg.material_override.set_shader_parameter("sock_color",Kit.SOCK_COLORS[kit.sock])
 
 func dress(kit: Dictionary) -> void:
 	if not Kit.valid(kit) or kit==outfit: return

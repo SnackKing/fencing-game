@@ -78,8 +78,10 @@ func lobby() -> void:
 		packet.encode_u32(9,roster)
 		packet.encode_u16(15,ratings[0])
 		packet.encode_u16(17,ratings[1])
-		for kit in outfits: packet.append_array(Wire.Kit.encode(kit))
+		for kit in outfits: packet.append_array(Wire.Kit.encode(kit,false))
 		players[index].send(0,packet,Wire.RELIABLE)
+		if outfits[0].sock or outfits[1].sock:
+			players[index].send(0,PackedByteArray([Wire.SOCKS,outfits[0].sock,outfits[1].sock]),Wire.RELIABLE)
 
 func remove(peer: ENetPacketPeer) -> void:
 	pending.erase(peer)
@@ -184,6 +186,13 @@ func receive(peer: ENetPacketPeer,data: PackedByteArray) -> void:
 		peer.peer_disconnect()
 		return
 	if not world:
+		# One optional choice per seat, before Ready. A replacement guest
+		# starts with a fresh outfit, including the white sock default.
+		if data[0]==Wire.SOCKS:
+			if data.size()==2 and data[1]>0 and data[1]<Wire.Kit.SOCKS.size() and not outfits[i].sock and not (ready & (1<<i)):
+				outfits[i].sock = data[1]
+				lobby()
+			return
 		# A delayed vote for a previous guest never applies to their replacement.
 		if data[0]!=Wire.READY or data.size()!=6 or not players[1] or data.decode_u32(2)!=roster: return
 		if data[1]==1: ready |= 1<<i

@@ -6,9 +6,13 @@ const GUARDS := ["Silver","Matte black","Shiny gold","Gloss black","Shiny silver
 const GLOVES := ["Ivory","Carbon","Cobalt","Scarlet","Emerald","Violet","Saffron","Coral","Ice blue","Burgundy","Blush","Teal"]
 const LEATHER := ["bbbcba","333945","265acb","cc2c37","16705a","764bbb","f7b632","f46b43","86caff","832644","f097ac","18a5a4"]
 const SHOES := ["Club","Tempo","Aero","Pivot","Vector","Tempo Noir","Aero Ice","Pivot Flame","Vector Mint"]
-const EMPTY := {"mask":0,"guard":0,"shoe":0,"glove":0,"surname":"","nation":""}
-const SLOTS := ["mask","guard","shoe","glove"]
-const BYTES := 41 # four IDs, two lengths, 32 Latin name bytes and three country letters
+const SOCKS := ["Classic white","Rose","Scarlet","Emerald","Violet","Royal blue","Onyx","Marigold"]
+# Transparent leaves the original white knit untouched.
+const SOCK_COLORS := [Color.TRANSPARENT,Color("f16699"),Color("cb2037"),Color("079464"),
+	Color("843c9e"),Color("2357d6"),Color("222632"),Color("f0a622")]
+const EMPTY := {"mask":0,"guard":0,"shoe":0,"glove":0,"sock":0,"surname":"","nation":""}
+const SLOTS := ["mask","guard","shoe","glove","sock"]
+const BYTES := 41 # four equipment bytes, two lengths, 32 Latin name bytes and three country letters
 
 static func count(slot: String) -> int:
 	match slot:
@@ -16,6 +20,7 @@ static func count(slot: String) -> int:
 		"guard": return GUARDS.size()
 		"shoe": return SHOES.size()
 		"glove": return GLOVES.size()
+		"sock": return SOCKS.size()
 	return 0
 
 static func title(slot: String,index: int) -> String:
@@ -24,6 +29,7 @@ static func title(slot: String,index: int) -> String:
 		"guard": return GUARDS[index]
 		"shoe": return SHOES[index]
 		"glove": return GLOVES[index]
+		"sock": return SOCKS[index]
 	return ""
 
 static func lettering(value: String,code := false) -> String:
@@ -41,11 +47,14 @@ static func valid(kit: Dictionary) -> bool:
 	if not kit.get("surname") is String or not kit.get("nation") is String: return false
 	return kit.surname==lettering(kit.surname).strip_edges() and kit.nation==lettering(kit.nation,true) and kit.nation.length() in [0,3]
 
-static func encode(kit: Dictionary) -> PackedByteArray:
+static func encode(kit: Dictionary,with_socks := true) -> PackedByteArray:
 	var bytes := PackedByteArray()
 	bytes.resize(BYTES)
 	if not valid(kit): return bytes
-	for i in SLOTS.size(): bytes[i] = kit[SLOTS[i]]
+	for i in 4: bytes[i] = kit[SLOTS[i]]
+	# Old kit-v1 files have zero in the high nibble, which selects white.
+	# Keep the original four IDs intact for peers without the lobby extension.
+	if with_socks: bytes[3] |= kit.sock << 4
 	var text: PackedByteArray = kit.surname.to_utf8_buffer()
 	var team: PackedByteArray = kit.nation.to_ascii_buffer()
 	bytes[4] = text.size()
@@ -57,7 +66,9 @@ static func encode(kit: Dictionary) -> PackedByteArray:
 static func decode(bytes: PackedByteArray) -> Dictionary:
 	if bytes.size()!=BYTES or bytes[4]>32 or bytes[5]>3: return {}
 	var kit := EMPTY.duplicate()
-	for i in SLOTS.size(): kit[SLOTS[i]] = int(bytes[i])
+	for i in 3: kit[SLOTS[i]] = int(bytes[i])
+	kit.glove = bytes[3] & 15
+	kit.sock = bytes[3] >> 4
 	# Only the Latin ranges supported above can use two-byte sequences.
 	var pos := 6
 	while pos<6+bytes[4]:

@@ -3,6 +3,7 @@ uniform int kind = 0;
 uniform bool printed = false;
 uniform sampler2D lettering : filter_linear, repeat_disable;
 uniform bool coach = false;
+uniform vec4 sock_color : source_color = vec4(0.);
 uniform bool bib_drape = false;
 uniform vec3 join;
 uniform mat4 yoke;
@@ -238,6 +239,28 @@ float line(float d, float width) {
 	return 1.-smoothstep(width-aa,width+aa,abs(d));
 }
 
+// Garment coordinates stay attached to the calf as the knee bends.
+// A fine ribbed cuff, inset knit panels and three bands wrap both sides.
+vec3 stocking(vec3 dye, float a, float u) {
+	float side = abs(cos(a));
+	float t = (u-1.244)/.756;
+	float edge = abs(sin(a))+.92*max(0.,abs(t-.415)-.19);
+	float inset = smoothstep(.48,.51,edge);
+	float hem = t-.085*side;
+	float panel = smoothstep(.095,.115,t)*(1.-smoothstep(.635,.65,hem));
+	float channel = line(edge-.40,.034)*panel;
+	float bias = t-.10*side;
+	float bars = line(bias-.365,.014)+line(bias-.419,.014)+line(bias-.473,.014);
+	float cuff = 1.-smoothstep(.067,.085,t);
+	float ribs = cos(52.*a)*(1.-smoothstep(.04,.115,fwidth(a)));
+	float ankle = smoothstep(.68,.70,hem)*(1.-smoothstep(.885,.90,hem));
+	vec3 base = dye*(.97-.52*inset*panel-.26*cuff-.22*bars*inset+.10*cuff*ribs);
+	base *= 1.-.26*ankle-.16*line(t-.84,.007);
+	// Use a tonal highlight even on dark yarn.
+	float highlight = .20*channel+.09*panel*(1.-inset)+.09*line(hem-.663,.009);
+	return mix(base,sqrt(dye),highlight) * (1.-.22*smoothstep(.88,1.08,t));
+}
+
 void fragment() {
 	vec3 ivory = vec3(.628,.646,.665);
 	vec3 color = ivory;
@@ -279,6 +302,9 @@ void fragment() {
 			if (u>1.244) {
 				fold = .2*cos(a*39.)*(1.-smoothstep(.03,.14,fwidth(a)));
 				color = vec3(.64,.66,.68);
+				if (!coach && sock_color.a>.5) {
+					color = stocking(sock_color.rgb,a,u);
+				}
 				seam = line(u-1.265,.009);
 			}
 		}

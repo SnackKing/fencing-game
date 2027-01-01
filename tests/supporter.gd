@@ -67,7 +67,7 @@ func _initialize() -> void:
 func exercise() -> void:
 	var dir := "user://kit-test-"+str(Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(dir)
-	var look := {"mask":252,"guard":5,"shoe":8,"glove":11,"surname":"D'HÔTE","nation":"FRA"}
+	var look := {"mask":252,"guard":5,"shoe":8,"glove":11,"sock":5,"surname":"D'HÔTE","nation":"FRA"}
 	var pack := Pack.new()
 	pack.directory = dir
 	pack.restore(PRODUCT)
@@ -77,6 +77,16 @@ func exercise() -> void:
 	check(pack.equipped==Kit.EMPTY,"saved choices cannot bypass purchase")
 	check(Kit.decode(Kit.encode(look))==look,"Latin lettering round-trips")
 	check(Kit.decode(Kit.encode(Kit.EMPTY))==Kit.EMPTY,"standard kit round-trips")
+	var legacy := look.duplicate()
+	legacy.sock = 0
+	var previous := Kit.encode(look,false)
+	check(previous.size()==41 and previous[3]==11 and Kit.decode(previous)==legacy,"pre-sock kits keep every selection and gain white socks")
+	for shade in Kit.SOCKS.size():
+		var sample := look.duplicate()
+		sample.sock = shade
+		check(Kit.decode(Kit.encode(sample))==sample,"preserve glove and socks for "+Kit.SOCKS[shade])
+	previous[3] |= Kit.SOCKS.size()<<4
+	check(Kit.decode(previous).is_empty(),"reject unknown sock colors")
 	for i in 4:
 		var data := Kit.encode(look)
 		data[i] = Kit.count(Kit.SLOTS[i])
@@ -107,6 +117,14 @@ func exercise() -> void:
 	store.client_id = ""
 	game.menu.show_page("Customize")
 	var page := game.menu.custom
+	page.select("sock")
+	check(page.tiles.size()==Kit.SOCKS.size() and page.room.detail=="sock","sock thumbnails and close-up")
+	check(not page.tiles[0][3].visible and page.tiles[5][3].visible,"white socks are standard and Royal blue is in the pack")
+	page.tiles[5][0].pressed.emit()
+	check(page.draft.sock==5 and pack.equipped.sock==0 and not pack.equip(page.draft),"free sock preview cannot be saved")
+	for leg in page.room.fencer.legs:
+		check(leg.material_override.get_shader_parameter("sock_color")==Kit.SOCK_COLORS[5],"preview applies to both socks")
+	page.select("mask")
 	page.choose(4)
 	page.commit_kit()
 	check(is_instance_valid(page.modal) and not page.purchase and not store.busy(),"no checkout without a configured OAuth client")
@@ -150,7 +168,7 @@ func exercise() -> void:
 	store.respond({"owns":false,"game_id":PRODUCT})
 	check(store.busy() and not pack.unlocked,"pending purchase stays locked")
 	store.respond({"owns":true,"game_id":PRODUCT})
-	check(pack.unlocked and pack.persisted and pack.equipped.mask==4 and not is_instance_valid(page.modal),"purchase auto-equips the selected preview")
+	check(pack.unlocked and pack.persisted and pack.equipped.mask==4 and pack.equipped.sock==5 and not is_instance_valid(page.modal),"purchase auto-equips the selected preview")
 	check(not store.busy() and store._token.is_empty() and store._verifier.is_empty(),"drop browser credentials on success")
 	check(pack.equip(look) and pack.equip(Kit.EMPTY),"save and reset on the same profile")
 	check(pack.equip(look),"save full outfit")
@@ -195,8 +213,16 @@ func exercise() -> void:
 	page.select("shoe")
 	check(page.tiles.size()==9,"shoe thumbnails")
 	page.choose(1)
+	page.select("sock")
+	page.choose(3)
+	check(page.draft.shoe==1 and page.draft.sock==3 and not page.tiles[3][3].visible,"supporter can mix socks and shoes")
+	page.commit_kit()
+	fresh.restore(PRODUCT)
+	check(fresh.equipped.sock==3 and fresh.equipped.shoe==1,"saved colors persist offline")
 	page.reset_kit()
-	check(page.draft==Kit.EMPTY and game.supporter.equipped==look,"reset is previewed first")
+	check(page.draft==Kit.EMPTY and game.supporter.equipped==fresh.equipped,"reset is previewed first")
+	for leg in page.room.fencer.legs:
+		check(leg.material_override.get_shader_parameter("sock_color")==Color.TRANSPARENT,"reset restores the original white knit")
 	page.commit_kit()
 	check(game.supporter.equipped==Kit.EMPTY,"save standard kit")
 	game.home()

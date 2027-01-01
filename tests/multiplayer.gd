@@ -113,11 +113,13 @@ func launch(server: bool,rated := true) -> bool:
 	guest = Session.new()
 	third = Session.new()
 	host.port = Invite.PORT+30
-	host.local_outfit = {"mask":4,"guard":2,"shoe":5,"glove":8,"surname":"MARTIN","nation":"USA"}
+	host.local_outfit = {"mask":4,"guard":2,"shoe":5,"glove":8,"sock":2,"surname":"MARTIN","nation":"USA"}
 	guest.career.rating = 1222
 	guest.career.wins = 3
 	guest.rated = not rated
-	guest.local_outfit = {"mask":6,"guard":3,"shoe":7,"glove":2,"surname":"ROSSI","nation":"ITA"}
+	guest.local_outfit = {"mask":6,"guard":3,"shoe":7,"glove":2,"sock":5,"surname":"ROSSI","nation":"ITA"}
+	var intro := Wire.intro(Wire.JOIN,2,1,guest.local_outfit)
+	check(intro.size()==Wire.INTRO_BYTES+41 and intro[Wire.INTRO_BYTES+3]==2,"legacy lobby still reads the original glove ID")
 	if server:
 		dedicated = Room.new()
 		dedicated.port = host.port
@@ -135,7 +137,10 @@ func launch(server: bool,rated := true) -> bool:
 	if not check(until(func(): return guest.state=="Lobby" and host.gear==[1,2]),"guest joins by code"): return false
 	check(host.rated==rated and guest.rated==rated and guest.ratings==[0,1222] and host.ratings==guest.ratings and host.placements==[0,3],"the host selects the mode and both see the same ratings before Ready")
 	check(guest.gear==host.gear and guest.seat==1 and host.seat==0,"roles and kit")
-	check(host.outfits==[host.local_outfit,guest.local_outfit] and guest.outfits==host.outfits,"each seat sees both outfits")
+	check(until(func(): return host.outfits==[host.local_outfit,guest.local_outfit] and guest.outfits==host.outfits),"both seats see each other's socks and kit")
+	host.receive(PackedByteArray([Wire.SOCKS,3,Wire.Kit.SOCKS.size()]))
+	guest.receive(PackedByteArray([Wire.SOCKS,4]))
+	check(host.outfits==[host.local_outfit,guest.local_outfit] and guest.outfits==host.outfits,"ignore invalid or truncated sock selections")
 	third.join(host.code,0)
 	check(until(func(): return third.state=="Error") and guest.state=="Lobby","third fencer rejected")
 	host.toggle_ready()
@@ -154,6 +159,8 @@ func launch(server: bool,rated := true) -> bool:
 	guest = Session.new()
 	guest.join(host.code,2)
 	if not check(until(func(): return guest.state=="Lobby" and host.gear[1]==2),"replacement guest joins"): return false
+	guest.peer.send(0,PackedByteArray([Wire.SOCKS,255]),Wire.RELIABLE)
+	guest.peer.send(0,PackedByteArray([Wire.SOCKS,3,2]),Wire.RELIABLE)
 	host.peer.send(0,Wire.vote(previous_roster,true),Wire.RELIABLE)
 	for i in 12: tick()
 	check(host.ready==0 and host.roster!=previous_roster,"delayed Ready cannot consent to a different opponent")

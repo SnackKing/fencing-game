@@ -75,7 +75,7 @@ func setup(parent: Node,hand: int,grip: int,reduced: bool) -> void:
 func focus(slot: String) -> void:
 	detail = slot
 	if slot:
-		yaw = {"mask":-.14,"guard":.58,"glove":-1.05,"shoe":1.04,"jacket":PI}[slot]*body.hand
+		yaw = {"mask":-.14,"guard":.58,"glove":-1.05,"shoe":1.04,"sock":1.34,"jacket":PI}[slot]*body.hand
 		if slot=="jacket":
 			var normal := fencer.jacket.basis.z
 			yaw = PI-atan2(normal.x,normal.z)
@@ -102,6 +102,10 @@ func tick(dt: float) -> void:
 			point = body.joints.fankle-body.center+body.forward*.065
 			size = .445
 			angle = .24
+		"sock":
+			point = body.joints.fankle.lerp(body.joints.fknee,.41)-body.center+body.forward*.038
+			size = .62
+			angle = .085
 		"jacket":
 			point = fencer.jacket.transform*Vector3(0,.38,-.10)-body.center
 			size = .89
@@ -111,12 +115,24 @@ func tick(dt: float) -> void:
 	camera.rotation.x = lerpf(camera.rotation.x,-angle,weight)
 	camera.position = camera.position.lerp(point+camera.basis.z*5.,weight)
 
+# Continue the calf profile around the heel and toe for the unworn sock.
+# Use the actual leg material so the swatch matches the fitted knit.
+static func sock_mesh() -> ArrayMesh:
+	return Cut.loft([
+		[1.245,.058,.060],[1.249,.064,.065],[1.26,.065,.066],[1.32,.064,.066],
+		[1.42,.064,.067],[1.53,.058,.062],[1.65,.049,.052],[1.79,.040,.045],
+		[1.88,.037,.041],[1.94,.039,.046,.007],[1.99,.040,.062,.021],
+		[2.038,.043,.097,.054],[2.073,.046,.126,.085],[2.105,.046,.130,.094],
+		[2.133,.044,.126,.099],[2.15,.038,.115,.102],[2.16,.018,.096,.104],
+		[2.163,.001,.002,.104]],.47,.008)
+
 func thumbnails(slot: String,indices: Array) -> void:
 	if objects:
 		sheet.remove_child(objects)
 		objects.queue_free()
 	objects = Node3D.new()
 	sheet.add_child(objects)
+	var sock := sock_mesh() if slot=="sock" else null
 	for i in indices.size():
 		var anchor := Node3D.new()
 		objects.add_child(anchor)
@@ -147,6 +163,16 @@ func thumbnails(slot: String,indices: Array) -> void:
 				shoe.position = Vector3(0,-.066,-.074)
 				anchor.rotation_degrees = Vector3(12,69,3)
 				anchor.scale = Vector3.ONE*4.36
+			"sock":
+				var knit := Cut.textile(Cut.LEG)
+				knit.set_shader_parameter("sock_color",Kit.SOCK_COLORS[id])
+				var item := G.put(anchor,sock,knit)
+				var knee := Vector3(0,.335,.075)
+				var hip := knee+Vector3.UP*.47
+				Cut.fit(item,hip,knee,knee+Vector3.DOWN*.47,hip+Vector3.LEFT*.1)
+				item.custom_aabb = AABB(Vector3(-.13,-.58,-.25),Vector3(.26,.5,.34))
+				anchor.rotation_degrees = Vector3(6,-60,-9)
+				anchor.scale = Vector3.ONE*1.96
 			"glove":
 				var glove := preload("res://rendering/glove.gd").new()
 				anchor.add_child(glove)
@@ -160,5 +186,6 @@ func thumbnail(i: int) -> AtlasTexture:
 	var part := AtlasTexture.new()
 	part.atlas = sheet.get_texture()
 	part.region = Rect2((i%4)*264,floori(float(i)/4.)*160,264,160)
+	if detail=="sock": part.region = part.region.grow_individual(-52,0,-52,0)
 	part.filter_clip = true
 	return part

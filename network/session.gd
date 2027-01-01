@@ -345,6 +345,11 @@ func receive(data: PackedByteArray) -> void:
 				code = Invite.encode(address,port,token)
 			state = "Lobby"
 			revision += 1
+		Wire.SOCKS:
+			if state!="Lobby" or data.size()!=3: return
+			if data[1]>=Wire.Kit.SOCKS.size() or data[2]>=Wire.Kit.SOCKS.size(): return
+			outfits[0].sock = data[1]
+			outfits[1].sock = data[2]
 		Wire.REMATCH:
 			if state!="Finished" or data.size()!=2 or data[1]>3: return
 			rematch = data[1]
@@ -435,6 +440,8 @@ func tick() -> void:
 					internet.fallback_at = 0
 					internet.retry_at = 0
 				peer.send(0,Wire.intro(Wire.CREATE if seat==0 else Wire.JOIN,local_gear,token,local_outfit,career.rating,rated,career.placements()),Wire.RELIABLE)
+				if Wire.Kit.valid(local_outfit) and local_outfit.sock:
+					peer.send(0,PackedByteArray([Wire.SOCKS,local_outfit.sock]),Wire.RELIABLE)
 			ENetConnection.EVENT_RECEIVE: receive(peer.get_packet())
 			ENetConnection.EVENT_DISCONNECT,ENetConnection.EVENT_ERROR:
 				if state=="Finished":

@@ -10,8 +10,8 @@ const GOLD := Color("ffd38a")
 const INK := Color("081826")
 const TILE := Color("15293e")
 const EDGE := Color("2b4358")
-const SLOTS := ["mask","guard","shoe","glove","jacket"]
-const TABS := ["Mask","Bell guard","Shoes","Glove","Jacket"]
+const SLOTS := ["mask","guard","shoe","sock","glove","jacket"]
+const TABS := ["Mask","Bell guard","Shoes","Socks","Glove","Jacket"]
 const PAGE_SIZE := 12
 var app
 var pack: Pack
@@ -155,13 +155,19 @@ func open(game) -> void:
 	var right := Panel.new()
 	right.add_theme_stylebox_override("panel",box(Color("0c1b2df5"),Color("21384c"),22))
 	place(self,right,897,148,953,863)
-	for i in 5:
-		var b := button(right,"",26+i*181,24,177,74,select.bind(SLOTS[i]))
+	var left := 24
+	for i in SLOTS.size():
+		var width := 175 if SLOTS[i]=="guard" else 142
+		var b := button(right,"",left,24,width,74,select.bind(SLOTS[i]))
 		b.tooltip_text = TABS[i]
-		var x: int = [36,9,30,30,28][i]
-		var mark := icon(b,SLOTS[i],x,22,30,MUTED)
-		var title := text(b,TABS[i],x+38,0,127,74,22,WHITE,true)
+		var title := text(b,TABS[i],0,0,width,74,21,WHITE,true)
+		var caption := title.get_theme_font("font").get_string_size(TABS[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+		var x := roundf((width-caption-35.)*.5)
+		var mark := icon(b,SLOTS[i],x,23,28,MUTED)
+		title.position.x = x+35
+		title.size.x = width-title.position.x
 		tabs.append([b,mark,title])
+		left += width+4
 	place(right,panel,32,120,890,614)
 	place(right,grid,32,198,890,535)
 	var sep := ColorRect.new()
@@ -275,7 +281,7 @@ func rebuild() -> void:
 	room.thumbnails(slot,indices)
 	var cols := 3 if slot in ["guard","shoe"] else 4
 	var width := (890.-(cols-1)*14.)/cols
-	var height := 254. if slot=="guard" else 165.
+	var height := 254. if slot in ["guard","sock"] else 165.
 	for i in indices.size():
 		var index: int = indices[i]
 		var title := Kit.title(slot,index)
@@ -396,7 +402,7 @@ func show_pack(equip_selection := false) -> void:
 	icon(card,"medal",46,53,44,GOLD)
 	text(card,"Supporter Pack",108,36,600,74,43,WHITE,true)
 	text(card,"Active" if pack.unlocked else "$5 USD",695,38,196,68,34,GOLD,true)
-	text(card,"Flag masks, guard finishes, shoes, gloves and jacket lettering.",48,140,825,58,24)
+	text(card,"Flag masks, guard finishes, shoes, socks, gloves and jacket lettering.",48,140,825,58,24)
 	text(card,"All gameplay stays free. Your kit works offline.",48,199,825,46,24,MUTED)
 	message = text(card,"",48,266,802,93,23,CYAN)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -22,6 +22,10 @@ func _draw() -> void:
 			line([Vector2(2,18),Vector2(2,8),Vector2(6,10),Vector2(10,6),Vector2(16,12),Vector2(21,13),Vector2(22,17),Vector2(18,19),Vector2(2,18)])
 			line([Vector2(2,15),Vector2(21,16)])
 			for x in [11,14]: line([Vector2(x,x-3),Vector2(x-2,x-1)])
+		"sock":
+			line([Vector2(5,2),Vector2(15,2),Vector2(15,12),Vector2(20,15),Vector2(21,18),Vector2(19,21),Vector2(15,22),Vector2(6,17),Vector2(5,15),Vector2(5,2)])
+			line([Vector2(5,6),Vector2(15,6)])
+			line([Vector2(5,12),Vector2(9,13),Vector2(10,16),Vector2(9,19)])
 		"glove":
 			line([Vector2(7,21),Vector2(6,16),Vector2(3,10),Vector2(5,9),Vector2(8,12),Vector2(7,4),Vector2(10,3),Vector2(11,10),Vector2(11,2),Vector2(14,2),Vector2(15,10),Vector2(16,4),Vector2(19,5),Vector2(19,14),Vector2(17,17),Vector2(17,21),Vector2(7,21)])
 			line([Vector2(7,17),Vector2(17,17)])
