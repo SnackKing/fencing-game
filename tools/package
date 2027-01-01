@@ -49,7 +49,7 @@ def export(stage):
 
 def promote(stage):
     release = build / "Releases" / version
-    release.parent.mkdir(exist_ok=True)
+    release.mkdir(parents=True, exist_ok=True)
     previous = build / "Previous"
     previous.mkdir(exist_ok=True)
     # Retain the previous downloads and the familiar paths for local builds.
@@ -59,9 +59,10 @@ def promote(stage):
             shutil.copy2(build / filename, previous / filename)
         shutil.copy2(stage / "downloads" / f"{stem}-{target}.zip", stage / filename)
         os.replace(stage / filename, build / filename)
-    if release.exists():
-        release.rename(stage / "prior")
-    (stage / "downloads").rename(release)
+    # Replace only generated files. Preserve playtest notes and any other
+    # files a maintainer kept alongside a previous build of this version.
+    for path in (stage / "downloads").iterdir():
+        os.replace(path, release / path.name)
     for filename in (exe, dll):
         os.replace(stage / filename, build / filename)
     # Preserve the directory itself for Finder aliases.

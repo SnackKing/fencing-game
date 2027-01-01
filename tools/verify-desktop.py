@@ -1,5 +1,6 @@
 """Check the actual ZIPs, including Godot's cross-exported Windows resources."""
 from pathlib import Path
+import os
 import plistlib
 import struct
 import subprocess
@@ -13,9 +14,17 @@ def require(ok, message):
         raise SystemExit("Release check failed: " + message)
 
 
+def check_x64(data, name, is_dll=False):
+    require(len(data) >= 64 and data[:2] == b"MZ", f"invalid {name}")
+    pe = struct.unpack_from("<I", data, 60)[0]
+    require(pe + 24 <= len(data) and data[pe:pe + 6] == b"PE\0\0\x64\x86", f"expected x64 {name}")
+    characteristics = struct.unpack_from("<H", data, pe + 22)[0]
+    require(bool(characteristics & 0x2000) == is_dll, f"unexpected executable type for {name}")
+    return pe
+
+
 def check_windows(exe, version):
-    pe = struct.unpack_from("<I", exe, 60)[0]
-    require(exe[pe:pe + 6] == b"PE\0\0\x64\x86", "expected a Windows x64 executable")
+    pe = check_x64(exe, "Double Touch.exe")
     require(exe[-4:] == b"GDPC", "missing embedded game pack")
     count = struct.unpack_from("<H", exe, pe + 6)[0]
     start = pe + 24 + struct.unpack_from("<H", exe, pe + 20)[0]
@@ -47,7 +56,7 @@ def verify(folder, version):
         require(sorted(z.namelist()) == sorted(["Double Touch.exe", dll, "START HERE.txt", "NOTICES.txt"]),
                 "unexpected or missing Windows payload")
         check_windows(z.read("Double Touch.exe"), version)
-        require(z.read(dll).startswith(b"MZ"), "missing Windows WebRTC library")
+        check_x64(z.read(dll), dll, is_dll=True)
         notices = z.read("NOTICES.txt")
         instructions = z.read("START HERE.txt")
         require(notices and instructions.endswith(guide) and version.encode() in instructions, "Windows guide or notices")
@@ -61,7 +70,9 @@ def verify(folder, version):
         require((app / "Contents/Resources/NOTICES.txt").read_bytes() == notices, "Mac notices")
         require((Path(tmp) / "START HERE.txt").read_bytes() == instructions, "Mac guide")
         require(any((app / "Contents/Frameworks").glob("*webrtc*.framework")), "Mac WebRTC library")
-    print("Mac bundle, signature, version, WebRTC, notices and both installation guides verified")
+        encoder = app / "Contents/MacOS/epee-encode"
+        require(encoder.is_file() and os.access(encoder, os.X_OK), "Mac replay encoder")
+    print("Mac bundle, signature, version, encoder, WebRTC, notices and both installation guides verified")
 
 
 if __name__ == "__main__":

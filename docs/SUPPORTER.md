@@ -10,6 +10,8 @@ There is one game build per platform. All modes are free. The optional $5 USD Su
 
 Buying from the **Supporter Pack** badge alone leaves the current kit unchanged. For purchases outside the game, a new computer or an interrupted check, use **Restore purchase** from that badge with the same account. Restore never opens checkout. The pack follows account ownership while saved clothing choices stay on the computer.
 
+If verification finishes during a bout, the next desktop menu shows the result. A saved unlock stays visible on subsequent launches until dismissed. Dismissing this message leaves ownership and equipment intact. Stopping the game's ownership check does not cancel a payment in the browser.
+
 ## Store configuration
 
 The desktop game reads the public pack URL, project ID and OAuth client ID from the `[supporter]` section in [project.godot](../project.godot). No checkout runs on startup.
@@ -22,7 +24,7 @@ The desktop game reads the public pack URL, project ID and OAuth client ID from 
 
 1. Check seller settings, the price and the pack ID in the creator dashboard. Link the two listings. The [pack needs an available upload](https://itch.io/docs/creators/getting-started). A player guide explaining automatic activation and Restore purchase is sufficient. No manual activation file is involved.
 2. Test with a separate account. A [restricted listing](https://itch.io/docs/creators/access-control) and a claimed [download key](https://itch.io/docs/creators/download-keys) let you check restoring an owner without charging them. A draft cannot accept purchases. An unlisted public project is accessible by URL.
-3. Verify sign-in, $5 checkout, automatic confirmation, offline relaunch and cancellation with a non-owner account once the store is ready. Test the Windows build on Windows and plan Mac signing and notarization before distribution. The automated tests simulate ownership responses and cannot certify live payments.
+3. Verify sign-in, $5 checkout, automatic confirmation, offline relaunch and cancellation with a non-owner account once the store is ready. Test the [Windows build on Windows](WINDOWS_TEST.md). Check a fresh Mac download using the [installation guide](store/INSTALL.txt). This release uses ad hoc signing without notarization. The automated tests simulate ownership responses and cannot certify live payments.
 
 ## How ownership works
 
