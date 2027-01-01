@@ -23,7 +23,9 @@ var overlay := preload("res://ui/overlay.gd").new()
 var camera := Camera3D.new()
 const TouchReplay = preload("res://replay/touch_replay.gd")
 const ClipExporter = preload("res://replay/clip_exporter.gd")
+const PhoneShare = preload("res://replay/phone_share.gd")
 var exporter := ClipExporter.new()
+var phone_share := PhoneShare.new()
 var final_review := false
 var review := TouchReplay.new()
 var bout_capture := TouchReplay.new()
@@ -86,6 +88,7 @@ func _ready() -> void:
 	Input.use_accumulated_input = false
 	add_child(arena)
 	add_child(sound)
+	add_child(phone_share)
 	camera.near = 0.023
 	add_child(camera)
 	player = View.new(true)
@@ -112,6 +115,7 @@ func _ready() -> void:
 	review_ui.export_requested.connect(export_social_clip)
 	review_ui.studio_requested.connect(open_replay_studio.bind("Bout"))
 	review_ui.scrubbed.connect(render_review_frame)
+	review_ui.qr_ip_cycled.connect(_cycle_phone_share_ip)
 	menu = Menu.new(self)
 	add_child(menu)
 	configure()
@@ -426,6 +430,7 @@ func _notification(what: int) -> void:
 
 func shutdown() -> void:
 	active = false
+	phone_share.stop()
 	if online: online.close()
 	sound.shutdown()
 	# Give the mixer thread time to release the last playback references.
@@ -439,7 +444,9 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("ui_cancel"):
-		if final_review: finish_review()
+		if review_ui.qr_visible:
+			review_ui.hide_qr_modal()
+		elif final_review: finish_review()
 		elif active: pause()
 		elif menu.page=="Pause": resume()
 		elif menu.page in ["Profile","Welcome"]: menu.welcome.cancel(menu)
@@ -677,8 +684,18 @@ func export_social_clip(target: int,force_mov := false) -> String:
 	review_ui.set_export_busy(true,target)
 	return await exporter.export_and_share(self,target,force_mov)
 
+func _cycle_phone_share_ip() -> void:
+	if not phone_share.is_active(): return
+	var ips := phone_share.available_ips()
+	if ips.size()<=1: return
+	var idx := (ips.find(phone_share.active_ip)+1)%ips.size()
+	var url := phone_share.select_ip(ips[idx])
+	review_ui.show_qr_modal(url,ips,phone_share.active_ip)
+
 func finish_review() -> void:
 	if exporter.exporting: return
+	phone_share.stop()
+	review_ui.hide_qr_modal()
 	var was_playing := review.playing
 	var return_to_score := final_review and active
 	var target_page := browse_return

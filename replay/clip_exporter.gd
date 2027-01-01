@@ -6,7 +6,7 @@ const World = preload("res://simulation/world.gd")
 const TouchReplay = preload("res://replay/touch_replay.gd")
 const Steel = preload("res://audio/steel.gd")
 
-enum Target { SAVE_ONLY, TIKTOK, INSTAGRAM, YOUTUBE }
+enum Target { SAVE_ONLY, TIKTOK, INSTAGRAM, YOUTUBE, PHONE_QR }
 const TIKTOK_UPLOAD_URL := "https://www.tiktok.com/tiktokstudio/upload"
 const INSTAGRAM_URL := "https://www.instagram.com/"
 const YOUTUBE_UPLOAD_URL := "https://www.youtube.com/upload"
@@ -20,7 +20,10 @@ var progress := 0.0
 var status_text := ""
 var last_export_path := ""
 var last_copied_caption := ""
+var last_qr_url := ""
 var custom_output_dir := ""
+var _cached_key := ""
+var _cached_path := ""
 var _fallback_bank := {}
 
 func _audio_bank(app) -> Dictionary:
@@ -564,196 +567,204 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	var saved_format: int = clip.format
 	var saved_loop: bool = clip.loop_playback
 	var saved_paused: bool = clip.paused
-	# TikTok & Instagram always export vertical 9:16; YouTube & Save Video respect 16:9 or 9:16.
+	# TikTok, Instagram & Phone QR default to vertical 9:16 when currently in 16:9;
+	# if the player selected 16:9 for YouTube or Save Video, respect 16:9.
 	var export_format: int = clip.format
 	if target in [Target.TIKTOK,Target.INSTAGRAM] and export_format==TouchReplay.Format.WIDE:
 		export_format = TouchReplay.Format.VERTICAL_CUT
 	var is_vertical := export_format!=TouchReplay.Format.WIDE
 	var out_w := 720 if is_vertical else 1280
 	var out_h := 1280 if is_vertical else 720
-
-	# 1. Open browser & copy post caption IMMEDIATELY on click (0 ms delay) so the UI feels instant.
 	var paste_hint := "⌘V" if OS.get_name()=="macOS" else "Ctrl+V"
-	if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
-		last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
-		if not app.suppress_external_open and not app.headless:
-			DisplayServer.clipboard_set(last_copied_caption)
-		if target==Target.TIKTOK:
-			app.open_external(TIKTOK_UPLOAD_URL)
-			status_text = "TikTok opened + caption copied!\nPreparing video for Finder…"
-		elif target==Target.INSTAGRAM:
-			app.open_external(INSTAGRAM_URL)
-			status_text = "Instagram opened (click + Create on left)!\nPreparing video for Finder…"
-		elif target==Target.YOUTUBE:
-			app.open_external(YOUTUBE_UPLOAD_URL)
-			status_text = "YouTube Upload opened + caption copied!\nPreparing video for Finder…"
+
+	# Reuse already-rendered file instantaneously if the exact same clip & format was just exported.
+	var cache_key := "%d_%d_%d_%s"%[clip.get_instance_id(),export_format,int(force_mov),custom_output_dir]
+	var out_path := ""
+	if cache_key==_cached_key and not _cached_path.is_empty() and FileAccess.file_exists(_cached_path):
+		out_path = _cached_path
 	else:
-		status_text = "Preparing video…"
-
-	app.review_ui.export_progress = progress
-	app.review_ui.export_status = status_text
-	clip.loop_playback = false
-	clip.paused = false
-	clip.restart_playback(export_format)
-	app._sync_review_visibility()
-	app.review_ui.begin_offscreen_export(app.get_world_3d(),app.get_viewport().msaa_3d,Vector2i(out_w,out_h),target)
-
-	var stamp := Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")
-	var ratio_tag := "9x16" if is_vertical else "16x9"
-	var stem := "Double-Touch-%s-%s-%02d"%[ratio_tag,stamp,maxi(1,clip.touch_number)]
-	var use_web := OS.has_feature("web") and _start_web_export_capture(stem,out_w,out_h)
-
-	var job := EncodeJob.new()
-	var worker: Thread = null
-	if not use_web:
-		job.tmp_dir = ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
-		DirAccess.make_dir_recursive_absolute(job.tmp_dir)
-		job.out_dir = _resolve_output_dir()
-		job.stem = stem
-		job.out_w = out_w
-		job.out_h = out_h
-		job.force_mov = force_mov
-		job.helper_path = _mac_encoder_path() if OS.get_name()=="macOS" else ""
-		job.bank = _audio_bank(app)
-		if not app.headless:
-			worker = Thread.new()
-			worker.start(_encode_worker.bind(job))
-
-	var events: Array = []
-	var prev_landed := [false,false]
-	var prev_stage := -1
-	var tree: SceneTree = app.get_tree()
-	var frame_idx := 0
-	var saved_vsync := DisplayServer.VSYNC_ENABLED
-	var restore_vsync := false
-	if not app.headless and not OS.has_feature("web"):
-		saved_vsync = DisplayServer.window_get_vsync_mode()
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		restore_vsync = true
-
-	# Warm up one frame so the offscreen SubViewport renders frame 0 before capture starts.
-	app._process(1./float(FPS))
-	if not app.headless:
-		await tree.process_frame
-
-	while frame_idx<MAX_EXPORT_FRAMES:
-		var t_sec := float(frame_idx)/float(FPS)
-		if frame_idx>0:
-			for sub in 4:
-				var sub_t := t_sec+float(sub)*World.DT
-				var impact = clip.advance(World.DT)
-				if impact:
-					events.append([sub_t,impact.key,impact.db,impact.pitch])
-				if clip.cut_stage!=prev_stage:
-					prev_stage = clip.cut_stage
-					prev_landed = [clip.landed(0),clip.landed(1)]
-				for side in 2:
-					var now_landed: bool = clip.landed(side)
-					if now_landed and not prev_landed[side]:
-						events.append([sub_t,"tip",-7.0,1.0])
-						events.append([sub_t,"box",-9.0,1.0])
-					prev_landed[side] = now_landed
-				if clip.tick>=clip.last_tick and clip.hold>=clip.HOLD_SECONDS and (clip.format!=TouchReplay.Format.VERTICAL_CUT or clip.cut_stage==1):
-					break
-		else:
-			prev_stage = clip.cut_stage
-			prev_landed = [clip.landed(0),clip.landed(1)]
-
-		app._process(1./float(FPS))
-		progress = clampf(clip.progress*0.88,0.03,0.88)
+		status_text = "Rendering video…"
 		app.review_ui.export_progress = progress
-		app.review_ui.export_status = "Rendering clip… %d%%"%roundi(progress*100.)
+		app.review_ui.export_status = status_text
+		clip.loop_playback = false
+		clip.paused = false
+		clip.restart_playback(export_format)
+		app._sync_review_visibility()
+		app.review_ui.begin_offscreen_export(app.get_world_3d(),app.get_viewport().msaa_3d,Vector2i(out_w,out_h),target)
 
+		var stamp := Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")
+		var ratio_tag := "9x16" if is_vertical else "16x9"
+		var stem := "Double-Touch-%s-%s-%02d"%[ratio_tag,stamp,maxi(1,clip.touch_number)]
+		var use_web := OS.has_feature("web") and _start_web_export_capture(stem,out_w,out_h)
+
+		var job := EncodeJob.new()
+		var worker: Thread = null
+		if not use_web:
+			job.tmp_dir = ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
+			DirAccess.make_dir_recursive_absolute(job.tmp_dir)
+			job.out_dir = _resolve_output_dir()
+			job.stem = stem
+			job.out_w = out_w
+			job.out_h = out_h
+			job.force_mov = force_mov
+			job.helper_path = _mac_encoder_path() if OS.get_name()=="macOS" else ""
+			job.bank = _audio_bank(app)
+			if not app.headless:
+				worker = Thread.new()
+				worker.start(_encode_worker.bind(job))
+
+		var events: Array = []
+		var prev_landed := [false,false]
+		var prev_stage := -1
+		var tree: SceneTree = app.get_tree()
+		var frame_idx := 0
+		var saved_vsync := DisplayServer.VSYNC_ENABLED
+		var restore_vsync := false
+		if not app.headless and not OS.has_feature("web"):
+			saved_vsync = DisplayServer.window_get_vsync_mode()
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			restore_vsync = true
+
+		# Warm up one frame so the offscreen SubViewport renders frame 0 before capture starts.
+		app._process(1./float(FPS))
 		if not app.headless:
 			await tree.process_frame
-			var img: Image = app.review_ui.export_vp.get_texture().get_image()
-			if use_web:
-				img.convert(Image.FORMAT_RGBA8)
-				var b64 := Marshalls.raw_to_base64(img.get_data())
-				JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.pushRgba('%s',%d,%d);"%[b64,out_w,out_h],true)
+
+		while frame_idx<MAX_EXPORT_FRAMES:
+			var t_sec := float(frame_idx)/float(FPS)
+			if frame_idx>0:
+				for sub in 4:
+					var sub_t := t_sec+float(sub)*World.DT
+					var impact = clip.advance(World.DT)
+					if impact:
+						events.append([sub_t,impact.key,impact.db,impact.pitch])
+					if clip.cut_stage!=prev_stage:
+						prev_stage = clip.cut_stage
+						prev_landed = [clip.landed(0),clip.landed(1)]
+					for side in 2:
+						var now_landed: bool = clip.landed(side)
+						if now_landed and not prev_landed[side]:
+							events.append([sub_t,"tip",-7.0,1.0])
+							events.append([sub_t,"box",-9.0,1.0])
+						prev_landed[side] = now_landed
+					if clip.tick>=clip.last_tick and clip.hold>=clip.HOLD_SECONDS and (clip.format!=TouchReplay.Format.VERTICAL_CUT or clip.cut_stage==1):
+						break
 			else:
-				while true:
+				prev_stage = clip.cut_stage
+				prev_landed = [clip.landed(0),clip.landed(1)]
+
+			app._process(1./float(FPS))
+			progress = clampf(clip.progress*0.88,0.03,0.88)
+			app.review_ui.export_progress = progress
+			app.review_ui.export_status = "Rendering video… %d%%"%roundi(progress*100.)
+
+			if not app.headless:
+				await tree.process_frame
+				var img: Image = app.review_ui.export_vp.get_texture().get_image()
+				if use_web:
+					img.convert(Image.FORMAT_RGBA8)
+					var b64 := Marshalls.raw_to_base64(img.get_data())
+					JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.pushRgba('%s',%d,%d);"%[b64,out_w,out_h],true)
+				else:
+					while true:
+						job.mtx.lock()
+						var q_len := job.queue.size()
+						job.mtx.unlock()
+						if q_len<24: break
+						await tree.process_frame
 					job.mtx.lock()
-					var q_len := job.queue.size()
+					job.queue.append([frame_idx,img])
 					job.mtx.unlock()
-					if q_len<24: break
-					await tree.process_frame
+					job.sem.post()
+			else:
+				var synth_w := 360 if is_vertical else 640
+				var synth_h := 640 if is_vertical else 360
+				var synth_img := Image.create(synth_w,synth_h,false,Image.FORMAT_RGB8)
+				synth_img.fill(Color("081628") if clip.cut_stage==0 else Color("0d2238"))
 				job.mtx.lock()
-				job.queue.append([frame_idx,img])
+				job.queue.append([frame_idx,synth_img])
 				job.mtx.unlock()
 				job.sem.post()
-		else:
-			var synth_w := 360 if is_vertical else 640
-			var synth_h := 640 if is_vertical else 360
-			var synth_img := Image.create(synth_w,synth_h,false,Image.FORMAT_RGB8)
-			synth_img.fill(Color("081628") if clip.cut_stage==0 else Color("0d2238"))
+
+			frame_idx += 1
+			if clip.tick>=clip.last_tick and clip.hold>=clip.HOLD_SECONDS and (clip.format!=TouchReplay.Format.VERTICAL_CUT or clip.cut_stage==1):
+				break
+
+		if restore_vsync:
+			DisplayServer.window_set_vsync_mode(saved_vsync)
+
+		app.review_ui.end_offscreen_export()
+		clip.loop_playback = saved_loop
+		clip.restart_playback(saved_format)
+		clip.cursor = clip.last_tick
+		if saved_format==TouchReplay.Format.VERTICAL_CUT:
+			clip.cut_stage = 1
+		clip.paused = saved_paused
+		clip.pose()
+		app._sync_review_visibility()
+		app._process(1./float(FPS))
+
+		if use_web:
+			JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.stop();",true)
+			out_path = stem+".mp4"
+		elif app.headless:
+			job.frame_count = frame_idx
+			job.events = events
+			job.queue.append(null)
+			job.sem.post()
+			_encode_worker(job)
+			out_path = job.result_path
+		elif worker:
+			progress = 0.94
+			app.review_ui.export_progress = progress
+			app.review_ui.export_status = "Encoding MP4 + audio…"
+			app.review_ui.queue_redraw()
 			job.mtx.lock()
-			job.queue.append([frame_idx,synth_img])
+			job.frame_count = frame_idx
+			job.events = events
+			job.queue.append(null)
 			job.mtx.unlock()
 			job.sem.post()
+			while true:
+				job.mtx.lock()
+				var is_done := job.finished
+				job.mtx.unlock()
+				if is_done: break
+				await tree.process_frame
+			worker.wait_to_finish()
+			out_path = job.result_path
 
-		frame_idx += 1
-		if clip.tick>=clip.last_tick and clip.hold>=clip.HOLD_SECONDS and (clip.format!=TouchReplay.Format.VERTICAL_CUT or clip.cut_stage==1):
-			break
-
-	if restore_vsync:
-		DisplayServer.window_set_vsync_mode(saved_vsync)
-
-	# Restore Studio preview immediately while the background thread finishes muxing MP4 + audio.
-	app.review_ui.end_offscreen_export()
-	clip.loop_playback = saved_loop
-	clip.restart_playback(saved_format)
-	clip.cursor = clip.last_tick
-	if saved_format==TouchReplay.Format.VERTICAL_CUT:
-		clip.cut_stage = 1
-	clip.paused = saved_paused
-	clip.pose()
-	app._sync_review_visibility()
-	app._process(1./float(FPS))
-
-	var out_path := ""
-	if use_web:
-		JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.stop();",true)
-		out_path = stem+".mp4"
-	elif app.headless:
-		job.frame_count = frame_idx
-		job.events = events
-		job.queue.append(null)
-		job.sem.post()
-		_encode_worker(job)
-		out_path = job.result_path
-	elif worker:
-		progress = 0.94
-		app.review_ui.export_progress = progress
-		app.review_ui.export_status = "Finalizing MP4 + audio…"
-		app.review_ui.queue_redraw()
-		job.mtx.lock()
-		job.frame_count = frame_idx
-		job.events = events
-		job.queue.append(null)
-		job.mtx.unlock()
-		job.sem.post()
-		while true:
-			job.mtx.lock()
-			var is_done := job.finished
-			job.mtx.unlock()
-			if is_done: break
-			await tree.process_frame
-		worker.wait_to_finish()
-		out_path = job.result_path
+		if not out_path.is_empty() and not use_web:
+			_cached_key = cache_key
+			_cached_path = out_path
 
 	last_export_path = out_path
 	progress = 1.0
 	if out_path.is_empty():
 		status_text = "Could not save video. Check disk space and retry."
+	elif target==Target.PHONE_QR:
+		last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
+		last_qr_url = app.phone_share.serve_clip(out_path,last_copied_caption) if app.phone_share else ""
+		if last_qr_url.is_empty():
+			status_text = "Could not start local Wi-Fi share server."
+		else:
+			app.review_ui.show_qr_modal(last_qr_url,app.phone_share.available_ips(),app.phone_share.active_ip)
+			status_text = "Scan QR with your phone camera\nto save & share to any app"
 	else:
+		if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
+			last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
+			if not app.suppress_external_open and not app.headless:
+				DisplayServer.clipboard_set(last_copied_caption)
 		if not OS.has_feature("web") and not app.suppress_external_open and not app.headless:
 			OS.shell_show_in_file_manager(out_path)
 		if target==Target.TIKTOK:
+			app.open_external(TIKTOK_UPLOAD_URL)
 			status_text = "Ready in Finder + caption copied!\nDrag clip into TikTok Studio & press "+paste_hint
 		elif target==Target.INSTAGRAM:
+			app.open_external(INSTAGRAM_URL)
 			status_text = "Ready in Finder + caption copied!\nClick [ + Create ] on Instagram's left bar, drag clip & press "+paste_hint
 		elif target==Target.YOUTUBE:
+			app.open_external(YOUTUBE_UPLOAD_URL)
 			status_text = "Ready in Finder + caption copied!\nDrag clip into YouTube Upload & press "+paste_hint
 		else:
 			status_text = "Saved "+out_path.get_file()+" to "+out_path.get_base_dir().get_file()

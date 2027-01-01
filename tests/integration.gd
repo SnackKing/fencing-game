@@ -771,12 +771,32 @@ func check_director_and_web(game: Main) -> void:
 			and game.last_opened_url==game.ClipExporter.YOUTUBE_UPLOAD_URL and ui.export_status.contains("YouTube")
 			and game.exporter.last_copied_caption.contains("#Shorts"),
 			"Upload to YouTube exports clip, appends #Shorts caption for vertical clips, and opens YouTube upload")
+	# Verify Send to Phone (QR): offline QR matrix + LAN HTTP companion page + HTTP 206 byte-range video + attachment download.
+	var qr_mat: Array = ui.QRCode.encode_matrix("http://192.168.1.42:49180/k7m4p9")
+	check(qr_mat.size()==25 and int(qr_mat[0][0])==1 and int(qr_mat[0][6])==1 and int(qr_mat[3][3])==1,
+			"offline QR encoder produces valid Version-2 matrix with finder patterns")
+	var qr_clip_out := await game.export_social_clip(game.ClipExporter.Target.PHONE_QR,false)
+	check(not qr_clip_out.is_empty() and game.phone_share.is_active() and ui.qr_visible and ui.qr_image_rect.texture!=null,
+			"Send to Phone (QR) renders clip, starts LAN HTTP server, and opens in-Studio QR modal")
+	var tok: String = game.phone_share.token
+	var html_resp := game.phone_share._build_http_response("GET /%s HTTP/1.1\r\nHost: local"%tok).get_string_from_utf8()
+	check(html_resp.begins_with("HTTP/1.1 200 OK") and html_resp.contains("TikTok") and html_resp.contains("Instagram") and html_resp.contains("YouTube"),
+			"mobile QR landing page offers save, caption copy, and choice of TikTok, Instagram, or YouTube")
+	var range_resp := game.phone_share._build_http_response("GET /%s/video HTTP/1.1\r\nRange: bytes=0-63"%tok)
+	var range_hdr := range_resp.slice(0,220).get_string_from_utf8()
+	check(range_hdr.begins_with("HTTP/1.1 206 Partial Content") and range_hdr.contains("Content-Range: bytes 0-63/"),
+			"LAN phone server supports HTTP 206 Partial Content byte-range video streaming for iOS Safari")
+	var dl_hdr := game.phone_share._build_http_response("HEAD /%s/download HTTP/1.1"%tok).get_string_from_utf8()
+	check(dl_hdr.begins_with("HTTP/1.1 200 OK") and dl_hdr.contains("Content-Disposition: attachment"),
+			"LAN phone server serves downloadable MP4 attachment")
+	game._input(Controls.key(KEY_ESCAPE))
+	check(not ui.qr_visible and game.review.playing,"Esc dismisses QR modal without exiting Export Studio")
 	game.ClipExporter._cleanup_dir(export_dir)
 	game.exporter.custom_output_dir = ""
 
 	game._input(Controls.key(KEY_ESCAPE))
-	check(game.menu.page=="Touches" and not ui.split_holder.visible and game.player.jacket.layers==1 and game.opponent.jacket.layers==1,
-			"exit touch replay back to touch list and restore render layers")
+	check(game.menu.page=="Touches" and not game.phone_share.is_active() and not ui.split_holder.visible and game.player.jacket.layers==1 and game.opponent.jacket.layers==1,
+			"exit touch replay stops LAN phone server and restores render layers")
 	menu_button(game,"Back to results")
 	check(game.menu.page=="Results","return from touch list to results")
 
