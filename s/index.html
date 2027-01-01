@@ -55,6 +55,10 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
 
 <script>
 (function(){
+  var BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt"
+  ];
   var DEFAULT_CAP = "Double Touch \u2014 physics-based \u00e9p\u00e9e fencing\nPlay free: https://snackking.itch.io/double-touch #fencing #epee #indiegame";
   var token = (location.hash || "").replace(/^#/, "").split("&")[0].trim();
   if (!token) {
@@ -62,10 +66,137 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
     token = (q.get("t") || "").trim();
   }
 
-  var ws = null, pc = null, dc = null, timerId = null;
+  var mqttClients = [], pc = null, dc = null, timerId = null, readyInterval = null, backupTimer = null;
   var videoFile = null, blobUrl = "";
   var chunks = [], expectedSize = 0, receivedSize = 0;
   var clipName = "Double-Touch-Highlight.mp4", clipMime = "video/mp4";
+
+  var enc = new TextEncoder(), dec = new TextDecoder();
+
+  function mqttVarLen(n) {
+    var out = [];
+    do {
+      var d = n % 128;
+      n = Math.floor(n / 128);
+      if (n > 0) d |= 0x80;
+      out.push(d);
+    } while (n > 0);
+    return out;
+  }
+
+  function mqttStr(s) {
+    var b = enc.encode(s);
+    var out = new Uint8Array(2 + b.length);
+    out[0] = (b.length >> 8) & 0xff;
+    out[1] = b.length & 0xff;
+    out.set(b, 2);
+    return out;
+  }
+
+  function mqttPacket(typeByte, body) {
+    var vl = mqttVarLen(body.length);
+    var pkt = new Uint8Array(1 + vl.length + body.length);
+    pkt[0] = typeByte;
+    for (var i = 0; i < vl.length; i++) pkt[1 + i] = vl[i];
+    pkt.set(body, 1 + vl.length);
+    return pkt;
+  }
+
+  function connectMqttBroker(url, clientId, subTopic, onJsonMsg, onReady) {
+    var ws = null;
+    try { ws = new WebSocket(url, "mqtt"); } catch(e) { return null; }
+    ws.binaryType = "arraybuffer";
+    var rxBuf = new Uint8Array(0);
+    var ready = false, closed = false, pingTimer = null;
+
+    var client = {
+      isReady: function() { return ready && !closed && ws && ws.readyState === 1; },
+      publish: function(topic, obj) {
+        if (!client.isReady()) return;
+        var tBytes = mqttStr(topic);
+        var pBytes = enc.encode(JSON.stringify(obj));
+        var body = new Uint8Array(tBytes.length + pBytes.length);
+        body.set(tBytes, 0);
+        body.set(pBytes, tBytes.length);
+        try { ws.send(mqttPacket(0x30, body)); } catch(e){}
+      },
+      close: function() {
+        closed = true;
+        ready = false;
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        if (ws) { try { ws.close(); } catch(e){} ws = null; }
+      }
+    };
+
+    ws.onopen = function() {
+      if (closed) return;
+      var cidBytes = mqttStr(clientId);
+      var hdr = new Uint8Array([0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x3c]);
+      var body = new Uint8Array(hdr.length + cidBytes.length);
+      body.set(hdr, 0);
+      body.set(cidBytes, hdr.length);
+      try { ws.send(mqttPacket(0x10, body)); } catch(e){}
+    };
+
+    ws.onmessage = function(ev) {
+      if (closed || !ev.data) return;
+      var incoming = new Uint8Array(ev.data);
+      var merged = new Uint8Array(rxBuf.length + incoming.length);
+      merged.set(rxBuf, 0);
+      merged.set(incoming, rxBuf.length);
+      rxBuf = merged;
+
+      while (rxBuf.length >= 2) {
+        var mult = 1, rlen = 0, pos = 1, b = 0;
+        var incomplete = false;
+        do {
+          if (pos >= rxBuf.length) { incomplete = true; break; }
+          b = rxBuf[pos++];
+          rlen += (b & 0x7f) * mult;
+          mult *= 128;
+        } while ((b & 0x80) !== 0 && pos < 5);
+        if (incomplete || rxBuf.length < pos + rlen) break;
+
+        var hdrByte = rxBuf[0];
+        var pktType = hdrByte & 0xf0;
+        var body = rxBuf.subarray(pos, pos + rlen);
+        rxBuf = rxBuf.slice(pos + rlen);
+
+        if (pktType === 0x20) {
+          // CONNACK -> subscribe to client inbox topic
+          var tSub = mqttStr(subTopic);
+          var subBody = new Uint8Array(2 + tSub.length + 1);
+          subBody[0] = 0x00; subBody[1] = 0x01;
+          subBody.set(tSub, 2);
+          subBody[2 + tSub.length] = 0x00;
+          try { ws.send(mqttPacket(0x82, subBody)); } catch(e){}
+          pingTimer = setInterval(function() {
+            if (client.isReady()) {
+              try { ws.send(new Uint8Array([0xc0, 0x00])); } catch(e){}
+            }
+          }, 22000);
+        } else if (pktType === 0x90) {
+          // SUBACK -> ready to exchange WebRTC SDP!
+          ready = true;
+          if (onReady) onReady(client);
+        } else if (pktType === 0x30 && body.length >= 2) {
+          var tLen = (body[0] << 8) | body[1];
+          var qos = (hdrByte >> 1) & 0x03;
+          var pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+          if (pStart <= body.length) {
+            var jsonTxt = dec.decode(body.subarray(pStart));
+            var parsed = null;
+            try { parsed = JSON.parse(jsonTxt); } catch(e){}
+            if (parsed && onJsonMsg) onJsonMsg(parsed, client);
+          }
+        }
+      }
+    };
+
+    ws.onerror = function() {};
+    ws.onclose = function() { ready = false; };
+    return client;
+  }
 
   function setProgress(pct, msg, sub) {
     var p = Math.max(4, Math.min(100, Math.round(pct)));
@@ -89,9 +220,14 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
 
   function cleanupConn() {
     if (timerId) { clearTimeout(timerId); timerId = null; }
+    if (readyInterval) { clearInterval(readyInterval); readyInterval = null; }
+    if (backupTimer) { clearTimeout(backupTimer); backupTimer = null; }
     if (dc) { try { dc.close(); } catch(e){} dc = null; }
     if (pc) { try { pc.close(); } catch(e){} pc = null; }
-    if (ws) { try { ws.close(); } catch(e){} ws = null; }
+    for (var i = 0; i < mqttClients.length; i++) {
+      if (mqttClients[i]) mqttClients[i].close();
+    }
+    mqttClients = [];
   }
 
   function failConn(msg) {
@@ -99,6 +235,18 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
     document.getElementById("prepMsg").textContent = msg;
     document.getElementById("prepSub").textContent = "Make sure Export Studio is still open on your computer, then tap Retry.";
     document.getElementById("retryBtn").style.display = "flex";
+  }
+
+  function normalizeIceCand(candStr) {
+    if (!candStr) return "";
+    var s = String(candStr).trim();
+    if (s.indexOf("a=") === 0) s = s.slice(2);
+    // Fix libjuice IPv6 srflx raddr family mismatch for strict Chromium SDP parser
+    var parts = s.split(" ");
+    if (parts.length >= 6 && parts[4].indexOf(":") !== -1 && s.indexOf(" raddr 0.0.0.0 ") !== -1) {
+      s = s.replace(" raddr 0.0.0.0 ", " raddr :: ");
+    }
+    return s;
   }
 
   window.startSession = function() {
@@ -116,23 +264,29 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
     setProgress(8, "Connecting to Export Studio\u2026", "Streaming directly to memory \u00b7 Zero phone storage used");
 
     var cid = randId(6);
-    var hostTopic = "dt2_" + token + "_h";
-    var myTopic = "dt2_" + token + "_" + cid;
-    var remoteSet = false, pendingIce = [];
+    var hostTopic = "doubletouch/v3/" + token + "/h";
+    var myTopic = "doubletouch/v3/" + token + "/" + cid;
+    var gotOffer = false, remoteSet = false, pendingIce = [];
     var localSdp = "", localCands = [], bundleSent = false, bundleTimer = null;
+    var activeClient = null;
 
-    function postHost(obj) {
-      fetch("https://ntfy.sh/" + hostTopic, {
-        method: "POST",
-        body: JSON.stringify(obj)
-      }).catch(function(){});
+    function publishHost(obj) {
+      if (activeClient && activeClient.isReady()) {
+        activeClient.publish(hostTopic, obj);
+        return;
+      }
+      for (var i = 0; i < mqttClients.length; i++) {
+        if (mqttClients[i] && mqttClients[i].isReady()) {
+          mqttClients[i].publish(hostTopic, obj);
+        }
+      }
     }
 
     function flushAnswerBundle() {
       if (bundleSent || !localSdp) return;
       bundleSent = true;
       if (bundleTimer) { clearTimeout(bundleTimer); bundleTimer = null; }
-      postHost({ kind: "answer", cid: cid, sdp: localSdp, cands: localCands });
+      publishHost({ kind: "answer", cid: cid, sdp: localSdp, cands: localCands });
     }
 
     pc = new RTCPeerConnection({
@@ -146,6 +300,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
 
     dc.onopen = function() {
       if (timerId) { clearTimeout(timerId); timerId = null; }
+      if (readyInterval) { clearInterval(readyInterval); readyInterval = null; }
       setProgress(18, "Connected! Preparing clip\u2026");
     };
 
@@ -154,14 +309,14 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
       if (!u8.length) return;
       var tag = u8[0];
       if (tag === 0x10) {
-        var txt = new TextDecoder().decode(u8.subarray(1));
+        var txt = dec.decode(u8.subarray(1));
         var meta = {};
         try { meta = JSON.parse(txt); } catch(e){}
         if (meta.caption) showCaption(meta.caption);
         if (meta.state === "rendering") {
           var rp = meta.progress || 5;
           document.getElementById("hdr").textContent = "Double Touch \u00b7 Rendering Clip\u2026";
-          setProgress(10 + rp * 0.65, "Rendering 60 fps HD clip\u2026 " + rp + "%", "Encoding on your computer \u00b7 Ready in ~2 seconds");
+          setProgress(12 + rp * 0.64, "Rendering 60 fps HD clip\u2026 " + rp + "%", "Encoding on your computer \u00b7 Ready in ~2 seconds");
         } else if (meta.state === "meta") {
           chunks = [];
           receivedSize = 0;
@@ -193,25 +348,19 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
           localCands.push(item);
           if (!bundleTimer && localSdp) bundleTimer = setTimeout(flushAnswerBundle, 240);
         } else {
-          postHost({ kind: "ice", cid: cid, cand: item });
+          publishHost({ kind: "ice", cid: cid, cand: item });
         }
       } else if (localSdp && !bundleSent) {
         flushAnswerBundle();
       }
     };
 
-    ws = new WebSocket("wss://ntfy.sh/" + myTopic + "/ws");
-    ws.onopen = function() {
-      postHost({ kind: "ready", cid: cid });
-    };
-    ws.onmessage = function(ev) {
-      var outer = null;
-      try { outer = JSON.parse(ev.data); } catch(e){}
-      if (!outer || outer.event !== "message" || !outer.message) return;
-      var pl = null;
-      try { pl = JSON.parse(outer.message); } catch(e){}
+    function onSignalMsg(pl, srcClient) {
       if (!pl) return;
-      if (pl.kind === "offer" && pl.sdp) {
+      if (pl.kind === "offer" && pl.sdp && !gotOffer) {
+        gotOffer = true;
+        activeClient = srcClient;
+        if (readyInterval) { clearInterval(readyInterval); readyInterval = null; }
         setProgress(14, "Handshaking with Export Studio\u2026");
         pc.setRemoteDescription({ type: "offer", sdp: pl.sdp }).then(function() {
           remoteSet = true;
@@ -219,7 +368,8 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
           pendingIce = [];
           for (var i = 0; i < list.length; i++) {
             var c = list[i];
-            pc.addIceCandidate({ sdpMid: String(c[0] || "0"), sdpMLineIndex: Number(c[1] || 0), candidate: String(c[2]) }).catch(function(){});
+            var cs = normalizeIceCand(c[2]);
+            if (cs) pc.addIceCandidate({ sdpMid: String(c[0] || "0"), sdpMLineIndex: Number(c[1] || 0), candidate: cs }).catch(function(){});
           }
           return pc.createAnswer();
         }).then(function(ans) {
@@ -227,24 +377,50 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
         }).then(function() {
           localSdp = pc.localDescription.sdp;
           if (pc.iceGatheringState === "complete") flushAnswerBundle();
-          else if (!bundleTimer) bundleTimer = setTimeout(flushAnswerBundle, 260);
+          else if (!bundleTimer) bundleTimer = setTimeout(flushAnswerBundle, 240);
         }).catch(function(){});
       } else if (pl.kind === "ice" && pl.cand) {
         var ic = pl.cand;
+        var cs2 = normalizeIceCand(ic[2]);
+        if (!cs2) return;
         if (remoteSet) {
-          pc.addIceCandidate({ sdpMid: String(ic[0] || "0"), sdpMLineIndex: Number(ic[1] || 0), candidate: String(ic[2]) }).catch(function(){});
+          pc.addIceCandidate({ sdpMid: String(ic[0] || "0"), sdpMLineIndex: Number(ic[1] || 0), candidate: cs2 }).catch(function(){});
         } else {
           pendingIce.push(ic);
         }
       }
-    };
+    }
+
+    function sendReady(c) {
+      if (!gotOffer) c.publish(hostTopic, { kind: "ready", cid: cid });
+    }
+
+    var primary = connectMqttBroker(BROKERS[0], "dtp_" + cid + "_0", myTopic, onSignalMsg, sendReady);
+    if (primary) mqttClients.push(primary);
+
+    // Connect backup broker after 1.8s if offer hasn't arrived yet, and re-announce ready every 1.4s.
+    backupTimer = setTimeout(function() {
+      if (!gotOffer && BROKERS.length > 1) {
+        var backup = connectMqttBroker(BROKERS[1], "dtp_" + cid + "_1", myTopic, onSignalMsg, sendReady);
+        if (backup) mqttClients.push(backup);
+      }
+    }, 1800);
+
+    readyInterval = setInterval(function() {
+      if (gotOffer) {
+        clearInterval(readyInterval);
+        readyInterval = null;
+        return;
+      }
+      publishHost({ kind: "ready", cid: cid });
+    }, 1400);
 
     timerId = setTimeout(function() {
       if (!videoFile && (!dc || dc.readyState !== "open")) {
         cleanupConn();
         failConn("Could not reach Export Studio on your computer.");
       }
-    }, 11000);
+    }, 14000);
   };
 
   function finishReceive() {
@@ -302,7 +478,6 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
   window.shareToApp = function() {
     if (!videoFile) return;
     var cap = document.getElementById("capBox").value || DEFAULT_CAP;
-    // Copy caption non-blockingly so Transient User Activation is preserved for navigator.share!
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(cap).catch(function(){});
     }

@@ -816,8 +816,13 @@ func check_director_and_web(game: Main) -> void:
 		check(ui.qr_url.begins_with("https://snackking.github.io/fencing-game/s/#"),
 				"Export Studio inline QR defaults to HTTPS Secure Context URL for native OS Share Sheet")
 	var share_html := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("s/index.html"))
-	check(share_html.contains("navigator.share") and share_html.contains("files: [videoFile]") and not share_html.contains("instagram://camera"),
-			"HTTPS mobile receiver uses Web Share API file sharing without broken custom URL schemes")
+	check(share_html.contains("navigator.share") and share_html.contains("files: [videoFile]")
+			and share_html.contains("broker.emqx.io") and not share_html.contains("ntfy.sh") and not share_html.contains("instagram://camera"),
+			"HTTPS mobile receiver uses MQTT-over-WSS signaling and Web Share API file sharing without CORS-blocked POSTs")
+	var mqtt_link := game.PhoneShare.MqttLink.new()
+	mqtt_link.rx_buf.append_array(game.PhoneShare.mqtt_build_publish("doubletouch/v3/test/h","{\"kind\":\"ice\",\"cid\":\"noop\"}"))
+	game.phone_share._consume_mqtt_buffer(mqtt_link,0)
+	check(mqtt_link.rx_buf.is_empty(),"MQTT binary PUBLISH parser cleanly frames and consumes WebSocket signaling packets")
 	# Switch to unrendered 16:9 format and verify on-demand clip rendering + HTTP 206 fallback.
 	game.set_replay_format(0)
 	check(not game.phone_share.has_ready_clip() and ui.qr_visible,"unrendered format keeps inline QR visible and marks clip pending")
