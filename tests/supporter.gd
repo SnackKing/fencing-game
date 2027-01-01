@@ -97,6 +97,9 @@ func exercise() -> void:
 	game.checkout = store
 	root.add_child(game)
 	game.sound.voice = ""
+	var ivory := Color(Kit.LEATHER[Kit.EMPTY.glove])
+	check(game.player.weapon.glove.leather.get_shader_parameter("dye")==ivory,"first-person glove starts in Ivory")
+	check(game.opponent.weapon.glove.leather.get_shader_parameter("dye")==ivory,"first-launch preview wears the same Ivory")
 	check(not store.busy() and store.calls.is_empty() and store.login.is_empty(),"startup needs no Internet")
 	store.product_url = "https://example.itch.io.invalid/pack"
 	check(not store.configured(),"invalid checkout domain")
@@ -159,6 +162,7 @@ func exercise() -> void:
 	check(fresh.unlocked and fresh.equipped==look and fresh.notice_pending,"restart restores outfit and pending confirmation offline")
 	game.home()
 	check(game.opponent.outfit==look,"home model uses saved appearance")
+	check(game.opponent.weapon.glove.leather.get_shader_parameter("dye")==Color(Kit.LEATHER[look.glove]),"saved glove overrides Ivory")
 	check(is_instance_valid(game.menu.release_view.notice),"confirmation survives leaving the fitting room")
 	game.menu.show_page("Settings")
 	var notice := game.menu.release_view.notice
@@ -199,6 +203,7 @@ func exercise() -> void:
 	game.supporter.equip(look)
 	game.start(2,0)
 	check(game.player.outfit==look and game.opponent.outfit==Kit.EMPTY,"drill uses own kit and leaves coach alone")
+	check(game.opponent.weapon.glove.leather.get_shader_parameter("dye")==ivory,"returning to the standard kit restores the original Ivory")
 	game.home()
 	check(pack.write_bytes("supporter-v2.dat","truncated".to_ascii_buffer()),"simulate corrupt offline state")
 	pack.restore(PRODUCT)

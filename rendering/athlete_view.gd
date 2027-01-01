@@ -28,6 +28,8 @@ func _init(first_person := false) -> void:
 		shoes.append(Cut.shoe(self))
 	for item in arms+legs:
 		item.custom_aabb = AABB(-Vector3.ONE*.69,Vector3.ONE*1.38)
+	# The first dress() call can match the cached starter kit.
+	_apply_finishes(outfit)
 
 func set_first_person(enabled: bool) -> void:
 	hood.visible = not enabled
@@ -103,11 +105,14 @@ const Kit = preload("res://core/kit.gd")
 var outfit := Kit.EMPTY.duplicate()
 var marking: SubViewport
 
-func dress(kit: Dictionary) -> void:
-	if not Kit.valid(kit) or kit==outfit: return
+func _apply_finishes(kit: Dictionary) -> void:
 	hood.grille.set_shader_parameter("design",kit.mask)
 	weapon.finish.set_shader_parameter("finish",kit.guard)
 	weapon.glove.leather.set_shader_parameter("dye",Color(Kit.LEATHER[kit.glove]))
+
+func dress(kit: Dictionary) -> void:
+	if not Kit.valid(kit) or kit==outfit: return
+	_apply_finishes(kit)
 	if kit.shoe!=outfit.shoe:
 		for i in 2:
 			var previous: Node3D = shoes[i]
