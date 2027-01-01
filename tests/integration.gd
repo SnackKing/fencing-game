@@ -725,12 +725,16 @@ func check_director_and_web(game: Main) -> void:
 				rects.append(r)
 	game.set_replay_format(1)
 	check(clean_stage and zero_collision,"unified Export Studio controls never overlap video stage or collide in 16:9, 9:16 Cut, or 9:16 Split")
-	# Verify YouTube-style timeline scrubbing and export_mode control hiding.
+	# Verify YouTube-style timeline scrubbing, neutral initial share buttons, and non-hijacking offscreen export.
+	check(ui.active_export_target==-1 and ui.tiktok_btn.get_theme_color("font_color")==Color.WHITE,
+			"share buttons open in neutral unselected state")
 	game.review.seek_normalized(0.82)
 	check(game.review.cut_stage==1 and absf(game.review.progress-0.82)<0.03,"YouTube timeline scrubber seeks smoothly across 9:16 cut stages")
-	ui.set_export_mode(true)
-	check(not ui.scrubber.visible and not ui.play_btn.visible and not ui.tiktok_btn.visible,"export_mode hides all player seek and sidebar controls")
-	ui.set_export_mode(false)
+	ui.set_export_busy(true,2)
+	check(ui.scrubber.visible and ui.tiktok_btn.visible and ui.insta_btn.get_theme_color("font_color")==ui.MINT
+			and ui.tiktok_btn.get_theme_color("font_color")==Color.WHITE,
+			"active offscreen export highlights only the clicked share button while keeping Export Studio UI visible")
+	ui.set_export_busy(false)
 	game.review.restart_playback(1)
 	for step_i in (game.review.last_tick-game.review.first_tick)+ceili(game.TouchReplay.POV_HOLD/World.DT)+4:
 		game._physics_process(World.DT)

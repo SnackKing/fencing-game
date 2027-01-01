@@ -20,7 +20,6 @@ const GOLD := Color("ffce74")
 const MINT := Color("56efbc")
 const COLORS := [HUD.RED,HUD.GREEN]
 
-# Full-resolution export frames (centered at 960, 540).
 const FRAME_16_9 := Rect2(0,0,1920,1080)
 const FRAME_9_16 := Rect2(656,0,608,1080)
 # Unified Export Studio preview stages (both exact aspect ratio & centered at 960, 540).
@@ -28,10 +27,9 @@ const PREVIEW_9_16 := Rect2(708,92,504,896)
 const PREVIEW_16_9 := Rect2(384,216,1152,648)
 const LEFT_PANEL_W := 348.
 const RIGHT_PANEL_X := 1572.
-# Retained reference bounds inside full 9:16 (608x1080) for safe-zone checks.
+# Reference bounds inside full 9:16 (608x1080).
 const SAFE_BADGE := Rect2(674,88,224,44)
 const SAFE_BAR := Rect2(674,1010,572,56)
-# A quarter second of solved point positions, independent of playback speed.
 const TRAIL_TICKS := 60
 
 enum TransportIcon { PLAY_PAUSE, PREV, NEXT, LOOP }
@@ -56,7 +54,10 @@ var scrub_hover := false
 
 var export_status := ""
 var export_busy := false
-var export_mode := false
+var export_progress := 0.0
+var active_export_target := -1
+var offscreen_exporting := false
+
 var split_holder := Control.new()
 var sub_top := SubViewport.new()
 var sub_bottom := SubViewport.new()
@@ -64,6 +65,13 @@ var cam_top := Camera3D.new()
 var cam_bottom := Camera3D.new()
 var tex_top := TextureRect.new()
 var tex_bottom := TextureRect.new()
+
+# Dedicated offscreen export SubViewport so exporting never hides or hijacks the Studio UI.
+var export_vp := SubViewport.new()
+var export_cam := Camera3D.new()
+var export_split_top := TextureRect.new()
+var export_split_bot := TextureRect.new()
+var export_canvas := Control.new()
 
 var replay: Replay
 var camera: Camera3D
@@ -110,10 +118,10 @@ func _style_button(b: Button,selected: bool,left_pad := -1.) -> void:
 	b.set_meta("left_pad",pad_l)
 	for state in ["normal","hover","pressed","disabled"]:
 		var box := StyleBoxFlat.new()
-		if state=="disabled":
+		if state=="disabled" and not selected:
 			box.bg_color = Color("07122088")
 			box.border_color = Color("223345")
-		elif selected and state=="normal":
+		elif selected and state in ["normal","disabled"]:
 			box.bg_color = Color("183858")
 			box.border_color = MINT
 		else:
@@ -126,7 +134,7 @@ func _style_button(b: Button,selected: bool,left_pad := -1.) -> void:
 		b.add_theme_stylebox_override(state,box)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if pad_l>20. else HORIZONTAL_ALIGNMENT_CENTER
 	b.add_theme_color_override("font_color",MINT if selected else Color.WHITE)
-	b.add_theme_color_override("font_disabled_color",Color("546a80"))
+	b.add_theme_color_override("font_disabled_color",MINT if selected else Color("546a80"))
 
 func _style_icon_button(b: Button,active_tint: bool) -> void:
 	for state in ["normal","hover","pressed","disabled"]:
@@ -160,6 +168,22 @@ func _ready() -> void:
 		split_holder.add_child(rect)
 	split_holder.hide()
 
+	# Offscreen video exporter SubViewport (never modifies on-screen Studio layout).
+	export_vp.size = Vector2i(720,1280)
+	export_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	export_cam.near = 0.023
+	export_vp.add_child(export_cam)
+	for r in [export_split_top,export_split_bot]:
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.hide()
+		export_vp.add_child(r)
+	export_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	export_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	export_canvas.draw.connect(_draw_offscreen_export_overlay)
+	export_vp.add_child(export_canvas)
+	add_child(export_vp)
+
 	skip.custom_minimum_size = Vector2(276,54)
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -184,11 +208,10 @@ func _ready() -> void:
 	insta_btn = _make_button("Upload to Instagram",Vector2(276,52),func(): export_requested.emit(2),48.)
 	youtube_btn = _make_button("Upload to YouTube",Vector2(276,52),func(): export_requested.emit(3),48.)
 	save_btn = _make_button("Save Video",Vector2(276,48),func(): export_requested.emit(0),48.)
-	tiktok_btn.draw.connect(_draw_brand_icon.bind(tiktok_btn,BrandIcon.TIKTOK))
-	insta_btn.draw.connect(_draw_brand_icon.bind(insta_btn,BrandIcon.INSTAGRAM))
-	youtube_btn.draw.connect(_draw_brand_icon.bind(youtube_btn,BrandIcon.YOUTUBE))
-	save_btn.draw.connect(_draw_brand_icon.bind(save_btn,BrandIcon.DOWNLOAD))
-	_style_button(tiktok_btn,true,48.)
+	tiktok_btn.draw.connect(_draw_brand_icon.bind(tiktok_btn,BrandIcon.TIKTOK,1))
+	insta_btn.draw.connect(_draw_brand_icon.bind(insta_btn,BrandIcon.INSTAGRAM,2))
+	youtube_btn.draw.connect(_draw_brand_icon.bind(youtube_btn,BrandIcon.YOUTUBE,3))
+	save_btn.draw.connect(_draw_brand_icon.bind(save_btn,BrandIcon.DOWNLOAD,0))
 
 	play_btn = _make_icon_button(TransportIcon.PLAY_PAUSE,_toggle_pause)
 	prev_touch = _make_icon_button(TransportIcon.PREV,func(): touch_stepped.emit(-1))
@@ -207,8 +230,6 @@ func active_stage_rect() -> Rect2:
 	if not post_bout:
 		return FRAME_16_9
 	var wide := replay!=null and replay.format==Replay.Format.WIDE
-	if export_mode:
-		return FRAME_16_9 if wide else FRAME_9_16
 	return PREVIEW_16_9 if wide else PREVIEW_9_16
 
 func stage_height_ratio() -> float:
@@ -216,8 +237,7 @@ func stage_height_ratio() -> float:
 
 func _sync_split_rects() -> void:
 	var st := active_stage_rect()
-	var gap := 4. if export_mode else 3.
-	var half_h := floorf((st.size.y-gap)*.5)
+	var half_h := floorf((st.size.y-3.)*.5)
 	tex_top.position = st.position
 	tex_top.size = Vector2(st.size.x,half_h)
 	tex_bottom.position = Vector2(st.position.x,st.end.y-half_h)
@@ -245,7 +265,54 @@ func set_split_active(enabled: bool) -> void:
 		sub_top.world_3d = null
 		sub_bottom.world_3d = null
 
+func begin_offscreen_export(world_3d: World3D,msaa: int,out_size: Vector2i,target_id: int) -> void:
+	offscreen_exporting = true
+	active_export_target = target_id
+	export_progress = 0.0
+	export_vp.size = out_size
+	export_vp.world_3d = world_3d
+	export_vp.msaa_3d = msaa as Viewport.MSAA
+	export_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if replay and replay.format==Replay.Format.VERTICAL_SPLIT:
+		attach_world(world_3d,msaa)
+		set_split_active(true)
+		var half_h := floorf((float(out_size.y)-4.)*.5)
+		export_split_top.texture = sub_top.get_texture()
+		export_split_top.position = Vector2.ZERO
+		export_split_top.size = Vector2(out_size.x,half_h)
+		export_split_bot.texture = sub_bottom.get_texture()
+		export_split_bot.position = Vector2(0.,float(out_size.y)-half_h)
+		export_split_bot.size = Vector2(out_size.x,half_h)
+		export_split_top.show()
+		export_split_bot.show()
+	else:
+		export_split_top.hide()
+		export_split_bot.hide()
+		export_split_top.texture = null
+		export_split_bot.texture = null
+	_layout_controls()
+	queue_redraw()
+
+func update_offscreen_export(reduced: bool) -> void:
+	if not offscreen_exporting or not replay: return
+	replay.place_camera(export_cam,reduced,1.0)
+	export_canvas.queue_redraw()
+	for b in [tiktok_btn,insta_btn,youtube_btn,save_btn]:
+		if b: b.queue_redraw()
+
+func end_offscreen_export() -> void:
+	offscreen_exporting = false
+	export_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	export_split_top.hide()
+	export_split_bot.hide()
+	export_split_top.texture = null
+	export_split_bot.texture = null
+	export_vp.world_3d = null
+	_layout_controls()
+	queue_redraw()
+
 func _exit_tree() -> void:
+	end_offscreen_export()
 	set_split_active(false)
 
 func update_split_cameras() -> void:
@@ -257,7 +324,7 @@ func update_split_cameras() -> void:
 	cam_bottom.fov = 72.
 
 func _on_scrubber_input(e: InputEvent) -> void:
-	if not replay or export_busy or export_mode: return
+	if not replay or export_busy: return
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			scrubbing = true
@@ -308,18 +375,15 @@ func _toggle_pause() -> void:
 	_layout_controls()
 	queue_redraw()
 
-func set_export_mode(active_export: bool) -> void:
-	export_mode = active_export
-	scrubbing = false
-	_layout_controls()
-	queue_redraw()
-
-func set_export_busy(busy: bool) -> void:
+func set_export_busy(busy: bool,target_id := -1) -> void:
 	export_busy = busy
+	active_export_target = target_id if busy else -1
+	if not busy: export_progress = 0.0
 	for b in [skip,studio_btn,play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,tiktok_btn,insta_btn,youtube_btn,save_btn]+format_buttons:
 		if b: b.disabled = busy
-	if not busy and replay:
+	if replay:
 		_layout_controls()
+	queue_redraw()
 
 func present(clip: Replay,cam: Camera3D,points: Array,key: String,viewer := 0,browsing := false,index := 0,total := 0,origin := "Results") -> void:
 	replay = clip
@@ -331,7 +395,9 @@ func present(clip: Replay,cam: Camera3D,points: Array,key: String,viewer := 0,br
 	return_origin = origin
 	touch_index = index
 	touch_total = total
-	if not export_busy: export_status = ""
+	if not export_busy:
+		export_status = ""
+		active_export_target = -1
 	_layout_controls()
 	show()
 
@@ -339,14 +405,6 @@ func _layout_controls() -> void:
 	if not replay: return
 	var vertical := replay.format!=Replay.Format.WIDE
 	set_split_active(replay.format==Replay.Format.VERTICAL_SPLIT)
-
-	# During offline video capture, hide all interactive player controls so
-	# none of them ever enter the exported video file.
-	if export_mode:
-		scrubber.visible = false
-		for b in [skip,studio_btn,play_btn,prev_touch,next_touch,loop_btn,pov_btn,guide_btn,tiktok_btn,insta_btn,youtube_btn,save_btn]+format_buttons:
-			if b: b.visible = false
-		return
 
 	# Automatic 3-second mid-bout broadcast replay stays completely uncluttered:
 	# only two clean top-right prompts (Open Studio [R] and Skip replay [Enter]).
@@ -365,6 +423,7 @@ func _layout_controls() -> void:
 		return
 
 	# Unified Export Studio layout across 16:9, 9:16 Cut, and 9:16 Split.
+	# Studio UI ALWAYS stays visible (even while exporting in the background).
 	studio_btn.visible = false
 	skip.visible = true
 	for i in format_buttons.size():
@@ -392,14 +451,15 @@ func _layout_controls() -> void:
 	_style_button(skip,false)
 	_place_button(skip,Rect2(1608.,52.,276.,52.))
 
+	# All share/save buttons start completely neutral; only the clicked button highlights while exporting.
 	tiktok_btn.visible = true
 	insta_btn.visible = true
 	youtube_btn.visible = true
 	save_btn.visible = true
-	_style_button(tiktok_btn,true,48.)
-	_style_button(insta_btn,false,48.)
-	_style_button(youtube_btn,false,48.)
-	_style_button(save_btn,false,48.)
+	_style_button(tiktok_btn,export_busy and active_export_target==1,48.)
+	_style_button(insta_btn,export_busy and active_export_target==2,48.)
+	_style_button(youtube_btn,export_busy and active_export_target==3,48.)
+	_style_button(save_btn,export_busy and active_export_target==0,48.)
 	_place_button(tiktok_btn,Rect2(1608.,174.,276.,52.))
 	_place_button(insta_btn,Rect2(1608.,238.,276.,52.))
 	_place_button(youtube_btn,Rect2(1608.,302.,276.,52.))
@@ -421,8 +481,8 @@ func _layout_controls() -> void:
 	var multi := touch_total>1
 	prev_touch.visible = multi
 	next_touch.visible = multi
-	prev_touch.disabled = touch_index<=0
-	next_touch.disabled = touch_index>=touch_total-1
+	prev_touch.disabled = export_busy or touch_index<=0
+	next_touch.disabled = export_busy or touch_index>=touch_total-1
 	if multi:
 		_style_icon_button(prev_touch,false)
 		_style_icon_button(next_touch,false)
@@ -455,12 +515,14 @@ func _draw_transport_icon(b: Button,kind: int) -> void:
 			var tip := c+Vector2(cos(2.3),sin(2.3))*7.2
 			b.draw_colored_polygon(PackedVector2Array([tip+Vector2(-4,-2),tip+Vector2(3,-4),tip+Vector2(1,3)]),col)
 
-func _draw_brand_icon(b: Button,brand: int) -> void:
+func _draw_brand_icon(b: Button,brand: int,target_id: int) -> void:
+	var is_active := export_busy and active_export_target==target_id
+	if is_active and export_progress>0.01:
+		b.draw_rect(Rect2(3.,b.size.y-5.,(b.size.x-6.)*clampf(export_progress,0.,1.),3.),MINT)
 	var c := Vector2(26.,b.size.y*.5)
-	var dim := 0.45 if b.disabled else 1.0
+	var dim := 1.0 if (not b.disabled or is_active) else 0.42
 	match brand:
 		BrandIcon.TIKTOK:
-			# Dual-offset cyan + red-pink + white TikTok musical eighth-note glyph.
 			for pass_data in [[Vector2(-1.3,-1.0),Color(0.15,0.96,0.93,dim)],[Vector2(1.3,1.0),Color(1.0,0.17,0.33,dim)],[Vector2.ZERO,Color(1,1,1,dim)]]:
 				var o: Vector2 = c+pass_data[0]
 				var col: Color = pass_data[1]
@@ -468,7 +530,6 @@ func _draw_brand_icon(b: Button,brand: int) -> void:
 				b.draw_arc(o+Vector2(-3.2,4.6),4.0,0.,TAU,20,col,2.7,true)
 				b.draw_arc(o+Vector2(7.0,-10.0),5.2,PI*.5,PI,12,col,2.6,true)
 		BrandIcon.INSTAGRAM:
-			# Rounded camera outline + lens circle + flash dot in Instagram warm coral-magenta-gold.
 			var body_col := Color(0.96,0.33,0.52,dim)
 			var lens_col := Color(1.0,0.75,0.36,dim)
 			var r := 9.5
@@ -483,7 +544,6 @@ func _draw_brand_icon(b: Button,brand: int) -> void:
 			b.draw_arc(c,4.5,0.,TAU,20,Color(1,1,1,dim),2.0,true)
 			b.draw_circle(c+Vector2(5.0,-5.0),1.5,body_col)
 		BrandIcon.YOUTUBE:
-			# Rounded crimson YouTube play badge + white center triangle.
 			var yt_red := Color(1.0,0.12,0.20,dim)
 			b.draw_rect(Rect2(c.x-11.,c.y-7.5,22.,15.),yt_red)
 			b.draw_circle(c+Vector2(-8.5,-5.0),2.5,yt_red)
@@ -499,9 +559,12 @@ func _draw_brand_icon(b: Button,brand: int) -> void:
 			b.draw_line(c+Vector2(4.8,-1.2),c+Vector2(0.,3.6),col,2.3,true)
 			b.draw_line(c+Vector2(-7.5,7.5),c+Vector2(7.5,7.5),col,2.3,true)
 
-func label(at: Vector2,value: String,px: int,color := Color.WHITE,width := -1.) -> void:
+func label_on(canvas: CanvasItem,at: Vector2,value: String,px: int,color := Color.WHITE,width := -1.) -> void:
 	var align := HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT
-	draw_string(ThemeDB.fallback_font,at,value,align,width,px,color)
+	canvas.draw_string(ThemeDB.fallback_font,at,value,align,width,px,color)
+
+func label(at: Vector2,value: String,px: int,color := Color.WHITE,width := -1.) -> void:
+	label_on(self,at,value,px,color,width)
 
 func _clip_segment(a: Vector2,b: Vector2,bounds: Rect2) -> Array:
 	if bounds.has_point(a) and bounds.has_point(b): return [a,b]
@@ -536,40 +599,20 @@ static func _fmt_time(sec: float) -> String:
 	var rem := s-float(mins*60)
 	return "%d:%04.1f"%[mins,rem]
 
+func _draw_offscreen_export_overlay() -> void:
+	if not offscreen_exporting or not replay or not replay.playing: return
+	var full_st := Rect2(Vector2.ZERO,Vector2(export_vp.size))
+	var vertical := replay.format!=Replay.Format.WIDE
+	_draw_video_overlays_on(export_canvas,export_cam,full_st,vertical,true)
+
 func _draw() -> void:
 	if not replay or not replay.playing: return
 	var st := active_stage_rect()
 	var vertical := replay.format!=Replay.Format.WIDE
 
-	# 1. Draw in-video 3D tip trails, mask rims, mode badge, bottom score box & export watermark.
-	if replay.format==Replay.Format.VERTICAL_SPLIT:
-		var sy := st.size.y/1080.0
-		var gap := 4. if export_mode else 3.
-		var half_h := floorf((st.size.y-gap)*.5)
-		draw_rect(Rect2(st.position.x,st.position.y+half_h,st.size.x,st.size.y-half_h*2.),PILLAR)
-		_draw_mask_rim(Rect2(st.position.x,st.position.y,st.size.x,half_h),seat)
-		_draw_mask_rim(Rect2(st.position.x,st.end.y-half_h,st.size.x,half_h),1-seat)
-		var tag_h := roundf(28.*sy)
-		var tag_w1 := roundf(118.*sy)
-		var tag_w2 := roundf(152.*sy)
-		var top_tag_y := st.position.y+half_h-tag_h-roundf(10.*sy)
-		var bot_tag_y := st.end.y-half_h+roundf(10.*sy)
-		draw_rect(Rect2(st.position.x+roundf(14.*sy),top_tag_y,tag_w1,tag_h),SCORE_BG)
-		draw_rect(Rect2(st.position.x+roundf(14.*sy),top_tag_y,3.,tag_h),COLORS[seat])
-		label(Vector2(st.position.x+roundf(26.*sy),top_tag_y+roundf(20.*sy)),"YOU  ·  POV",maxi(12,roundi(14.*sy)),Color.WHITE)
-		draw_rect(Rect2(st.position.x+roundf(14.*sy),bot_tag_y,tag_w2,tag_h),SCORE_BG)
-		draw_rect(Rect2(st.position.x+roundf(14.*sy),bot_tag_y,3.,tag_h),COLORS[1-seat])
-		label(Vector2(st.position.x+roundf(26.*sy),bot_tag_y+roundf(20.*sy)),"OPPONENT  ·  POV",maxi(12,roundi(14.*sy)),MUTED)
-	elif replay.in_first_person():
-		_draw_mask_rim(st,replay.pov_side)
-		for side in 2:
-			if replay.landed(side):
-				draw_tip(side,camera,st,false)
-	else:
-		for side in 2:
-			draw_tip(side,camera,st,true)
+	_draw_video_overlays_on(self,camera,st,vertical,false)
 
-	# 2. Matte surround masking everything outside the active video stage.
+	# Matte surround masking everything outside the active preview stage.
 	if st.position.x>0.:
 		draw_rect(Rect2(0,0,st.position.x,1080),PILLAR)
 	if st.end.x<1920.:
@@ -579,39 +622,65 @@ func _draw() -> void:
 	if st.end.y<1080.:
 		draw_rect(Rect2(st.position.x,st.end.y,st.size.x,1080.-st.end.y),PILLAR)
 
-	# 3. Compact top-left mode badge & bottom-aligned score strip inside the video stage.
-	_draw_stage_badge(st,vertical)
-	_draw_stage_score(st,vertical)
-	if export_mode:
-		_draw_export_watermark(st,vertical)
-	elif vertical and show_safe_guides:
+	if vertical and show_safe_guides:
 		_draw_safe_guides(st)
-
-	# 4. Studio sidebars and YouTube-style seeking overlay (player-only, never exported).
-	if post_bout and not export_mode:
+	if post_bout:
 		_draw_studio_chrome(st)
 
-func _draw_stage_badge(st: Rect2,vertical: bool) -> void:
+func _draw_video_overlays_on(canvas: CanvasItem,cam: Camera3D,st: Rect2,vertical: bool,for_export: bool) -> void:
+	if replay.format==Replay.Format.VERTICAL_SPLIT:
+		var sy := st.size.y/1080.0
+		var gap := 4. if for_export else 3.
+		var half_h := floorf((st.size.y-gap)*.5)
+		canvas.draw_rect(Rect2(st.position.x,st.position.y+half_h,st.size.x,st.size.y-half_h*2.),PILLAR)
+		_draw_mask_rim_on(canvas,Rect2(st.position.x,st.position.y,st.size.x,half_h),seat)
+		_draw_mask_rim_on(canvas,Rect2(st.position.x,st.end.y-half_h,st.size.x,half_h),1-seat)
+		var tag_h := roundf(28.*sy)
+		var tag_w1 := roundf(118.*sy)
+		var tag_w2 := roundf(152.*sy)
+		var top_tag_y := st.position.y+half_h-tag_h-roundf(10.*sy)
+		var bot_tag_y := st.end.y-half_h+roundf(10.*sy)
+		canvas.draw_rect(Rect2(st.position.x+roundf(14.*sy),top_tag_y,tag_w1,tag_h),SCORE_BG)
+		canvas.draw_rect(Rect2(st.position.x+roundf(14.*sy),top_tag_y,3.,tag_h),COLORS[seat])
+		label_on(canvas,Vector2(st.position.x+roundf(26.*sy),top_tag_y+roundf(20.*sy)),"YOU  ·  POV",maxi(12,roundi(14.*sy)),Color.WHITE)
+		canvas.draw_rect(Rect2(st.position.x+roundf(14.*sy),bot_tag_y,tag_w2,tag_h),SCORE_BG)
+		canvas.draw_rect(Rect2(st.position.x+roundf(14.*sy),bot_tag_y,3.,tag_h),COLORS[1-seat])
+		label_on(canvas,Vector2(st.position.x+roundf(26.*sy),bot_tag_y+roundf(20.*sy)),"OPPONENT  ·  POV",maxi(12,roundi(14.*sy)),MUTED)
+	elif replay.in_first_person():
+		_draw_mask_rim_on(canvas,st,replay.pov_side)
+		for side in 2:
+			if replay.landed(side):
+				_draw_tip_on(canvas,side,cam,st,false)
+	else:
+		for side in 2:
+			_draw_tip_on(canvas,side,cam,st,true)
+
+	_draw_stage_badge_on(canvas,st,vertical,for_export)
+	_draw_stage_score_on(canvas,st,vertical,for_export)
+	if for_export:
+		_draw_export_watermark_on(canvas,st,vertical)
+
+func _draw_stage_badge_on(canvas: CanvasItem,st: Rect2,vertical: bool,for_export: bool) -> void:
 	var sy := st.size.y/1080.0
-	if not vertical and not post_bout:
-		draw_rect(Rect2(56,48,304,60),PANEL)
-		draw_rect(Rect2(56,48,5,60),GOLD)
+	if not vertical and not post_bout and not for_export:
+		canvas.draw_rect(Rect2(56,48,304,60),PANEL)
+		canvas.draw_rect(Rect2(56,48,5,60),GOLD)
 		var icon := Vector2(96,78)
-		draw_arc(icon,13.,-1.48,3.27,32,GOLD,2.8,true)
-		draw_colored_polygon(PackedVector2Array([Vector2(89,65),Vector2(99,58),Vector2(99,72)]),GOLD)
-		label(Vector2(126,86),"REPLAY",24)
-		draw_line(Vector2(244,62),Vector2(244,94),Color("476077"),2.)
+		canvas.draw_arc(icon,13.,-1.48,3.27,32,GOLD,2.8,true)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(89,65),Vector2(99,58),Vector2(99,72)]),GOLD)
+		label_on(canvas,Vector2(126,86),"REPLAY",24)
+		canvas.draw_line(Vector2(244,62),Vector2(244,94),Color("476077"),2.)
 		var rate := "1×" if replay.speed==1. else "¼×"
-		label(Vector2(248,86),"HIT" if replay.tick==replay.last_tick else rate,24,GOLD,108)
+		label_on(canvas,Vector2(248,86),"HIT" if replay.tick==replay.last_tick else rate,24,GOLD,108)
 		return
 	var pad_x := roundf(18.*sy)
-	var pad_y := roundf((86. if (vertical and export_mode) else 18.)*sy)
+	var pad_y := roundf((86. if (vertical and for_export) else 18.)*sy)
 	var bw := roundf(216.*sy)
 	var bh := roundf(42.*sy)
 	var bx := st.position.x+pad_x
 	var by := st.position.y+pad_y
-	draw_rect(Rect2(bx,by,bw,bh),SCORE_BG)
-	draw_rect(Rect2(bx,by,maxf(3.,roundf(4.*sy)),bh),GOLD)
+	canvas.draw_rect(Rect2(bx,by,bw,bh),SCORE_BG)
+	canvas.draw_rect(Rect2(bx,by,maxf(3.,roundf(4.*sy)),bh),GOLD)
 	var mode_tag := "REPLAY"
 	if replay.format==Replay.Format.VERTICAL_SPLIT:
 		mode_tag = "DUAL POV"
@@ -619,13 +688,13 @@ func _draw_stage_badge(st: Rect2,vertical: bool) -> void:
 		mode_tag = "MASK POV" if replay.in_first_person() else "SLOW-MO"
 	var f_main := maxi(13,roundi(18.*sy))
 	var split_x := bx+roundf(138.*sy)
-	label(Vector2(bx+roundf(14.*sy),by+roundf(28.*sy)),mode_tag,f_main,Color.WHITE)
-	draw_line(Vector2(split_x,by+roundf(9.*sy)),Vector2(split_x,by+bh-roundf(9.*sy)),Color("476077"),1.5)
+	label_on(canvas,Vector2(bx+roundf(14.*sy),by+roundf(28.*sy)),mode_tag,f_main,Color.WHITE)
+	canvas.draw_line(Vector2(split_x,by+roundf(9.*sy)),Vector2(split_x,by+bh-roundf(9.*sy)),Color("476077"),1.5)
 	var rate := "1×" if replay.speed==1. else "¼×"
 	var hit_now := replay.tick==replay.last_tick and not replay.in_first_person()
-	label(Vector2(split_x+4.,by+roundf(28.*sy)),"HIT" if hit_now else rate,f_main,GOLD,bw-(split_x-bx)-6.)
+	label_on(canvas,Vector2(split_x+4.,by+roundf(28.*sy)),"HIT" if hit_now else rate,f_main,GOLD,bw-(split_x-bx)-6.)
 
-func _draw_stage_score(st: Rect2,vertical: bool) -> void:
+func _draw_stage_score_on(canvas: CanvasItem,st: Rect2,vertical: bool,for_export: bool) -> void:
 	var sy := st.size.y/1080.0
 	var bar: Rect2
 	if vertical:
@@ -636,28 +705,27 @@ func _draw_stage_score(st: Rect2,vertical: bool) -> void:
 		var bw := roundf(740.*sy)
 		var bh := roundf(60.*sy)
 		bar = Rect2(st.position.x+(st.size.x-bw)*.5,st.end.y-bh-roundf(14.*sy),bw,bh)
-	draw_rect(bar,SCORE_BG)
+	canvas.draw_rect(bar,SCORE_BG)
 	var order := [seat,1-seat]
 	var accent_w := maxf(3.,roundf(5.*sy))
 	var side_col_w := roundf((78. if vertical else 156.)*sy)
 	for col in 2:
 		var side: int = order[col]
 		var edge_x := bar.position.x if col==0 else bar.end.x
-		var sign_x := 1. if col==0 else -1.
-		draw_rect(Rect2(edge_x-(accent_w if col==1 else 0.),bar.position.y,accent_w,bar.size.y),COLORS[side])
+		canvas.draw_rect(Rect2(edge_x-(accent_w if col==1 else 0.),bar.position.y,accent_w,bar.size.y),COLORS[side])
 		var num_px := maxi(16,roundi((26. if vertical else 31.)*sy))
 		var tag_px := maxi(10,roundi((11. if vertical else 14.)*sy))
 		if vertical:
 			var cx := bar.position.x+(side_col_w*.5 if col==0 else bar.size.x-side_col_w*.5)
-			label(Vector2(cx-24.*sy,bar.position.y+roundf(31.*sy)),"%02d"%score[side],num_px,Color.WHITE,48.*sy)
-			label(Vector2(cx-28.*sy,bar.position.y+roundf(47.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,56.*sy)
+			label_on(canvas,Vector2(cx-24.*sy,bar.position.y+roundf(31.*sy)),"%02d"%score[side],num_px,Color.WHITE,48.*sy)
+			label_on(canvas,Vector2(cx-28.*sy,bar.position.y+roundf(47.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,56.*sy)
 		else:
 			var num_x := bar.position.x+(18.*sy if col==0 else bar.size.x-68.*sy)
 			var tag_x := bar.position.x+(76.*sy if col==0 else bar.size.x-150.*sy)
-			label(Vector2(num_x,bar.position.y+roundf(41.*sy)),"%02d"%score[side],num_px,Color.WHITE,50.*sy)
-			label(Vector2(tag_x,bar.position.y+roundf(38.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,72.*sy)
+			label_on(canvas,Vector2(num_x,bar.position.y+roundf(41.*sy)),"%02d"%score[side],num_px,Color.WHITE,50.*sy)
+			label_on(canvas,Vector2(tag_x,bar.position.y+roundf(38.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,72.*sy)
 		var sep_x := bar.position.x+side_col_w if col==0 else bar.end.x-side_col_w
-		draw_line(Vector2(sep_x,bar.position.y+roundf(10.*sy)),Vector2(sep_x,bar.end.y-roundf(10.*sy)),Color("354b63"),1.5)
+		canvas.draw_line(Vector2(sep_x,bar.position.y+roundf(10.*sy)),Vector2(sep_x,bar.end.y-roundf(10.*sy)),Color("354b63"),1.5)
 
 	var lines := _decision_lines()
 	var result: String = lines[0]
@@ -665,28 +733,27 @@ func _draw_stage_score(st: Rect2,vertical: bool) -> void:
 	var center_x := bar.position.x+side_col_w+6.
 	var center_w := maxf(40.,bar.size.x-side_col_w*2.-12.)
 	var res_px := maxi(13,roundi((19. if vertical else 22.)*sy))
-	label(Vector2(center_x,bar.position.y+roundf((26. if caption else 36.)*sy)),result,res_px,Color.WHITE,center_w)
+	label_on(canvas,Vector2(center_x,bar.position.y+roundf((26. if caption else 36.)*sy)),result,res_px,Color.WHITE,center_w)
 	if caption:
 		var cap_px := maxi(10,roundi((14. if vertical else 16.)*sy))
 		var raw_w := ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,cap_px).x
 		var fit_px := maxi(10,mini(cap_px,floori(float(cap_px)*(center_w-8.)/maxf(1.,raw_w))))
-		label(Vector2(center_x,bar.position.y+roundf(46.*sy)),caption,fit_px,MUTED,center_w)
-	if not post_bout and not export_mode:
-		draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x,3.),Color("30455a"))
-		draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x*replay.progress,3.),GOLD)
+		label_on(canvas,Vector2(center_x,bar.position.y+roundf(46.*sy)),caption,fit_px,MUTED,center_w)
+	if not post_bout and not for_export:
+		canvas.draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x,3.),Color("30455a"))
+		canvas.draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x*replay.progress,3.),GOLD)
 
-func _draw_export_watermark(st: Rect2,vertical: bool) -> void:
+func _draw_export_watermark_on(canvas: CanvasItem,st: Rect2,vertical: bool) -> void:
 	var sy := st.size.y/1080.0
 	var ww := roundf(192.*sy)
 	var wh := roundf(48.*sy)
 	var wx := st.end.x-ww-roundf(16.*sy)
 	var wy := st.position.y+roundf((86. if vertical else 22.)*sy)
-	draw_rect(Rect2(wx,wy,ww,wh),Color(0.03,0.07,0.13,0.74))
-	draw_texture_rect(WORDMARK,Rect2(wx+roundf(12.*sy),wy+roundf(7.*sy),ww-roundf(24.*sy),roundf(19.*sy)),false,Color(1,1,1,0.92))
-	label(Vector2(wx,wy+roundf(40.*sy)),"snackking.itch.io",maxi(10,roundi(12.*sy)),MINT,ww)
+	canvas.draw_rect(Rect2(wx,wy,ww,wh),Color(0.03,0.07,0.13,0.74))
+	canvas.draw_texture_rect(WORDMARK,Rect2(wx+roundf(12.*sy),wy+roundf(7.*sy),ww-roundf(24.*sy),roundf(19.*sy)),false,Color(1,1,1,0.92))
+	label_on(canvas,Vector2(wx,wy+roundf(40.*sy)),"snackking.itch.io",maxi(10,roundi(12.*sy)),MINT,ww)
 
 func _draw_studio_chrome(st: Rect2) -> void:
-	# Dedicated Left and Right Export Studio sidebars.
 	draw_rect(Rect2(0,0,LEFT_PANEL_W,1080),SIDEBAR)
 	draw_rect(Rect2(RIGHT_PANEL_X,0,1920.-RIGHT_PANEL_X,1080),SIDEBAR)
 	draw_line(Vector2(LEFT_PANEL_W,0),Vector2(LEFT_PANEL_W,1080),Color("172a3f"),1.)
@@ -699,7 +766,7 @@ func _draw_studio_chrome(st: Rect2) -> void:
 	label(Vector2(1608,156),"SHARE & EXPORT",14,GOLD)
 	draw_line(Vector2(1608,369),Vector2(1884,369),Color("1a2f46"),1.)
 	if not export_status.is_empty():
-		draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,464),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,16,4,GOLD if export_busy else MINT)
+		draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,464),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
 
 	# YouTube-style scrub track & timecode overlay below the preview stage (never exported).
 	var track_y := scrubber.position.y+scrubber.size.y*.5
@@ -720,19 +787,19 @@ func _draw_studio_chrome(st: Rect2) -> void:
 	var time_y := loop_btn.position.y+25.
 	label(Vector2(time_x,time_y),time_str,16,MUTED)
 
-func _draw_mask_rim(bounds: Rect2,who: int) -> void:
+func _draw_mask_rim_on(canvas: CanvasItem,bounds: Rect2,who: int) -> void:
 	var sy := bounds.size.y/1080.0
 	for i in 10:
 		var alpha := 0.46-i*0.04
 		var band_h := maxf(1.5,3.*sy)
-		draw_rect(Rect2(bounds.position.x,bounds.position.y+float(i)*band_h,bounds.size.x,band_h),Color(0.015,0.025,0.04,alpha))
-		draw_rect(Rect2(bounds.position.x,bounds.end.y-float(i+1)*band_h,bounds.size.x,band_h),Color(0.015,0.025,0.04,alpha*0.5))
+		canvas.draw_rect(Rect2(bounds.position.x,bounds.position.y+float(i)*band_h,bounds.size.x,band_h),Color(0.015,0.025,0.04,alpha))
+		canvas.draw_rect(Rect2(bounds.position.x,bounds.end.y-float(i+1)*band_h,bounds.size.x,band_h),Color(0.015,0.025,0.04,alpha*0.5))
 	if replay.landed(who):
 		var lamp: Color = COLORS[who]
 		for band in 5:
 			var pad := 14.*sy
 			var step := maxf(3.,5.*sy)
-			draw_rect(Rect2(bounds.position.x+pad,bounds.position.y+4.*sy+float(band)*step,bounds.size.x-pad*2.,step),Color(lamp,0.16-band*0.028))
+			canvas.draw_rect(Rect2(bounds.position.x+pad,bounds.position.y+4.*sy+float(band)*step,bounds.size.x-pad*2.,step),Color(lamp,0.16-band*0.028))
 
 func _draw_safe_guides(st: Rect2) -> void:
 	var right_w := st.size.x*0.13
@@ -747,7 +814,7 @@ func _draw_safe_guides(st: Rect2) -> void:
 	label(Vector2(right_zone.position.x+12.,st.position.y+st.size.y*.38),"UI",14,Color(1.,.75,.75,.9))
 	label(Vector2(right_zone.position.x+9.,st.position.y+st.size.y*.38+20.),"13%",14,Color(1.,.75,.75,.9))
 
-func draw_tip(side: int,cam: Camera3D,bounds: Rect2,with_trail: bool) -> void:
+func _draw_tip_on(canvas: CanvasItem,side: int,cam: Camera3D,bounds: Rect2,with_trail: bool) -> void:
 	var hit := replay.touches[side]
 	var is_landed := replay.landed(side)
 	var end_tick := hit.tick if is_landed else replay.tick
@@ -766,23 +833,23 @@ func draw_tip(side: int,cam: Camera3D,bounds: Rect2,with_trail: bool) -> void:
 			if previous.distance_squared_to(point)>.16:
 				var seg := _clip_segment(previous,point,bounds)
 				if seg.size()==2:
-					draw_line(seg[0],seg[1],Color(Color("05111f"),strength*.65),(2.5+strength*3.6)*sy,true)
+					canvas.draw_line(seg[0],seg[1],Color(Color("05111f"),strength*.65),(2.5+strength*3.6)*sy,true)
 					if side==seat or age%16<10:
-						draw_line(seg[0],seg[1],Color(color,strength*.98),(1.+strength*3.2)*sy,true)
+						canvas.draw_line(seg[0],seg[1],Color(color,strength*.98),(1.+strength*3.2)*sy,true)
 				previous = point
 	if not bounds.has_point(p): return
-	draw_circle(p,maxf(5.5,8.5*sy),Color("061120"),true,-1.,true)
-	if side==seat: draw_circle(p,maxf(4.0,6.2*sy),color,true,-1.,true)
+	canvas.draw_circle(p,maxf(5.5,8.5*sy),Color("061120"),true,-1.,true)
+	if side==seat: canvas.draw_circle(p,maxf(4.0,6.2*sy),color,true,-1.,true)
 	else:
 		var r := maxf(5.0,7.5*sy)
-		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),color)
+		canvas.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r]),color)
 	if is_landed:
 		var ring_r := maxf(11.,16.*sy)
-		draw_arc(p,ring_r,0.,TAU,48,Color("081220"),maxf(3.5,5.5*sy),true)
-		draw_arc(p,ring_r,0.,TAU,48,color,maxf(2.,2.8*sy),true)
+		canvas.draw_arc(p,ring_r,0.,TAU,48,Color("081220"),maxf(3.5,5.5*sy),true)
+		canvas.draw_arc(p,ring_r,0.,TAU,48,color,maxf(2.,2.8*sy),true)
 		var pulse_t := replay.pov_hold if replay.in_first_person() else replay.hold
 		var pulse := minf(1.,pulse_t*2.8)
-		draw_arc(p,(21.+pulse*21.)*sy,0.,TAU,52,Color(color,1.-pulse),maxf(1.8,2.8*sy),true)
+		canvas.draw_arc(p,(21.+pulse*21.)*sy,0.,TAU,52,Color(color,1.-pulse),maxf(1.8,2.8*sy),true)
 
 func _decision_lines() -> Array:
 	var me_hit := replay.touches[seat]

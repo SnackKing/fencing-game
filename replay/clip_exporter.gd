@@ -432,16 +432,11 @@ static func _audio_trak(samples: int,movie_dur: int,offset: int) -> PackedByteAr
 	trak.append_array(_atom("mdia",mdia))
 	return _atom("trak",trak)
 
-func _start_web_capture(stem: String,is_vertical := true) -> bool:
+func _start_web_export_capture(stem: String,out_w: int,out_h: int) -> bool:
 	if not OS.has_feature("web"): return false
-	var out_w := 720 if is_vertical else 1280
-	var out_h := 1280 if is_vertical else 720
-	var src_ox := 656 if is_vertical else 0
-	var src_w := 608 if is_vertical else 1920
 	var js := """
 	(function() {
-		const src = document.getElementById('canvas') || document.querySelector('canvas');
-		if (!src || typeof MediaRecorder === 'undefined') return false;
+		if (typeof MediaRecorder === 'undefined') return false;
 		const out = document.createElement('canvas');
 		out.width = %d; out.height = %d;
 		const ctx = out.getContext('2d');
@@ -463,28 +458,112 @@ func _start_web_capture(stem: String,is_vertical := true) -> bool:
 		};
 		rec.start();
 		window.__dtRec = {
-			snap: () => {
-				const sc = Math.min(src.width / 1920, src.height / 1080);
-				const ox = (src.width - 1920 * sc) * 0.5 + %d * sc;
-				const oy = (src.height - 1080 * sc) * 0.5;
-				ctx.drawImage(src, ox, oy, %d * sc, 1080 * sc, 0, 0, %d, %d);
+			pushRgba: (b64, w, h) => {
+				const bin = atob(b64);
+				const arr = new Uint8ClampedArray(bin.length);
+				for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+				ctx.putImageData(new ImageData(arr, w, h), 0, 0);
 			},
 			stop: () => { if (rec.state !== 'inactive') rec.stop(); window.__dtRec = null; }
 		};
 		return true;
 	})();
-	""" % [out_w,out_h,stem,src_ox,src_w,out_w,out_h]
+	""" % [out_w,out_h,stem]
 	return JavaScriptBridge.eval(js,true)==true
+
+class EncodeJob:
+	var mtx := Mutex.new()
+	var sem := Semaphore.new()
+	var queue: Array = []
+	var tmp_dir := ""
+	var out_dir := ""
+	var stem := ""
+	var out_w := 720
+	var out_h := 1280
+	var force_mov := false
+	var helper_path := ""
+	var events: Array = []
+	var frame_count := 0
+	var bank := {}
+	var result_path := ""
+	var finished := false
+
+func _encode_worker(job: EncodeJob) -> void:
+	var use_raw_mac := not job.force_mov and OS.get_name()=="macOS" and not job.helper_path.is_empty()
+	var raw_path := job.tmp_dir.path_join("frames.rgba")
+	var raw_file: FileAccess = FileAccess.open(raw_path,FileAccess.WRITE) if use_raw_mac else null
+	var raw_images: Array[Image] = []
+	var jpegs: Array[PackedByteArray] = []
+	var last_size := Vector2i(job.out_w,job.out_h)
+	while true:
+		job.sem.wait()
+		job.mtx.lock()
+		var item = job.queue.pop_front()
+		job.mtx.unlock()
+		if item==null:
+			break
+		var idx: int = item[0]
+		var img: Image = item[1]
+		last_size = img.get_size()
+		if raw_file:
+			if img.get_format()!=Image.FORMAT_RGBA8:
+				img.convert(Image.FORMAT_RGBA8)
+			raw_file.store_buffer(img.get_data())
+			raw_images.append(img)
+		else:
+			var jpg := img.save_jpg_to_buffer(0.93)
+			jpegs.append(jpg)
+			var f := FileAccess.open(job.tmp_dir.path_join("f_%04d.jpg"%idx),FileAccess.WRITE)
+			if f:
+				f.store_buffer(jpg)
+				f.close()
+	if raw_file:
+		raw_file.close()
+
+	var pcm := mix_pcm_s16(job.events,job.frame_count,job.bank)
+	var wav_path := job.tmp_dir.path_join("audio.wav")
+	var wf := FileAccess.open(wav_path,FileAccess.WRITE)
+	if wf:
+		wf.store_buffer(build_wav(pcm))
+		wf.close()
+
+	var mp4_path := job.out_dir.path_join(job.stem+".mp4")
+	var encoded_mp4 := false
+	if use_raw_mac:
+		var out_logs := []
+		var code := OS.execute(job.helper_path,[job.tmp_dir,str(job.frame_count),str(FPS),str(last_size.x),str(last_size.y),wav_path,mp4_path],out_logs,true)
+		encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
+	elif not job.force_mov and OS.get_name()=="Windows":
+		var out_logs := []
+		var scale_arg := "scale=%d:%d:flags=lanczos,format=yuv420p"%[job.out_w,job.out_h]
+		var code := OS.execute("ffmpeg",["-y","-loglevel","error","-framerate",str(FPS),"-i",job.tmp_dir.path_join("f_%04d.jpg"),"-i",wav_path,"-vf",scale_arg,"-c:v","libx264","-preset","fast","-crf","18","-c:a","aac","-shortest","-movflags","+faststart",mp4_path],out_logs,true)
+		encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
+
+	var out_path := ""
+	if encoded_mp4:
+		out_path = mp4_path
+	else:
+		if jpegs.is_empty() and not raw_images.is_empty():
+			for rimg in raw_images:
+				jpegs.append(rimg.save_jpg_to_buffer(0.90))
+		var mov_path := job.out_dir.path_join(job.stem+".mov")
+		if write_quicktime_mov(mov_path,jpegs,last_size.x,last_size.y,pcm):
+			out_path = mov_path
+
+	_cleanup_dir(job.tmp_dir)
+	job.mtx.lock()
+	job.result_path = out_path
+	job.finished = true
+	job.mtx.unlock()
 
 func export_and_share(app,target: int,force_mov := false) -> String:
 	if exporting or not app or not app.review: return ""
 	exporting = true
-	progress = 0.0
-	status_text = "Preparing video…"
+	progress = 0.02
 	var clip = app.review
 	var saved_format: int = clip.format
 	var saved_loop: bool = clip.loop_playback
-	var saved_guides: bool = app.review_ui.show_safe_guides
+	var saved_paused: bool = clip.paused
 	# TikTok & Instagram always export vertical 9:16; YouTube & Save Video respect 16:9 or 9:16.
 	var export_format: int = clip.format
 	if target in [Target.TIKTOK,Target.INSTAGRAM] and export_format==TouchReplay.Format.WIDE:
@@ -492,28 +571,70 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 	var is_vertical := export_format!=TouchReplay.Format.WIDE
 	var out_w := 720 if is_vertical else 1280
 	var out_h := 1280 if is_vertical else 720
-	app.review_ui.show_safe_guides = false
-	app.review_ui.set_export_mode(true)
+
+	# 1. Open browser & copy post caption IMMEDIATELY on click (0 ms delay) so the UI feels instant.
+	var paste_hint := "⌘V" if OS.get_name()=="macOS" else "Ctrl+V"
+	if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
+		last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
+		if not app.suppress_external_open and not app.headless:
+			DisplayServer.clipboard_set(last_copied_caption)
+		if target==Target.TIKTOK:
+			app.open_external(TIKTOK_UPLOAD_URL)
+			status_text = "TikTok opened + caption copied!\nPreparing video for Finder…"
+		elif target==Target.INSTAGRAM:
+			app.open_external(INSTAGRAM_URL)
+			status_text = "Instagram opened (click + Create on left)!\nPreparing video for Finder…"
+		elif target==Target.YOUTUBE:
+			app.open_external(YOUTUBE_UPLOAD_URL)
+			status_text = "YouTube Upload opened + caption copied!\nPreparing video for Finder…"
+	else:
+		status_text = "Preparing video…"
+
+	app.review_ui.export_progress = progress
+	app.review_ui.export_status = status_text
 	clip.loop_playback = false
+	clip.paused = false
 	clip.restart_playback(export_format)
 	app._sync_review_visibility()
-	app.resume()
+	app.review_ui.begin_offscreen_export(app.get_world_3d(),app.get_viewport().msaa_3d,Vector2i(out_w,out_h),target)
 
 	var stamp := Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")
 	var ratio_tag := "9x16" if is_vertical else "16x9"
 	var stem := "Double-Touch-%s-%s-%02d"%[ratio_tag,stamp,maxi(1,clip.touch_number)]
-	var use_web := OS.has_feature("web") and _start_web_capture(stem,is_vertical)
-	var tmp_dir := ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
-	if not use_web:
-		DirAccess.make_dir_recursive_absolute(tmp_dir)
+	var use_web := OS.has_feature("web") and _start_web_export_capture(stem,out_w,out_h)
 
-	var jpegs: Array[PackedByteArray] = []
+	var job := EncodeJob.new()
+	var worker: Thread = null
+	if not use_web:
+		job.tmp_dir = ProjectSettings.globalize_path("user://export_tmp_%d"%Time.get_ticks_usec())
+		DirAccess.make_dir_recursive_absolute(job.tmp_dir)
+		job.out_dir = _resolve_output_dir()
+		job.stem = stem
+		job.out_w = out_w
+		job.out_h = out_h
+		job.force_mov = force_mov
+		job.helper_path = _mac_encoder_path() if OS.get_name()=="macOS" else ""
+		job.bank = _audio_bank(app)
+		if not app.headless:
+			worker = Thread.new()
+			worker.start(_encode_worker.bind(job))
+
 	var events: Array = []
 	var prev_landed := [false,false]
 	var prev_stage := -1
-	var crop_size := Vector2i(608,1080) if is_vertical else Vector2i(1280,720)
 	var tree: SceneTree = app.get_tree()
 	var frame_idx := 0
+	var saved_vsync := DisplayServer.VSYNC_ENABLED
+	var restore_vsync := false
+	if not app.headless and not OS.has_feature("web"):
+		saved_vsync = DisplayServer.window_get_vsync_mode()
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		restore_vsync = true
+
+	# Warm up one frame so the offscreen SubViewport renders frame 0 before capture starts.
+	app._process(1./float(FPS))
+	if not app.headless:
+		await tree.process_frame
 
 	while frame_idx<MAX_EXPORT_FRAMES:
 		var t_sec := float(frame_idx)/float(FPS)
@@ -539,121 +660,101 @@ func export_and_share(app,target: int,force_mov := false) -> String:
 			prev_landed = [clip.landed(0),clip.landed(1)]
 
 		app._process(1./float(FPS))
-		progress = clampf(clip.progress*0.85,0.02,0.85)
-		status_text = "Rendering video… %d%%"%roundi(progress*100.)
-		app.review_ui.export_status = status_text
-		app.review_ui.queue_redraw()
+		progress = clampf(clip.progress*0.88,0.03,0.88)
+		app.review_ui.export_progress = progress
+		app.review_ui.export_status = "Rendering clip… %d%%"%roundi(progress*100.)
 
 		if not app.headless:
 			await tree.process_frame
-			RenderingServer.force_draw(true,1./float(FPS))
+			var img: Image = app.review_ui.export_vp.get_texture().get_image()
 			if use_web:
-				JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.snap();",true)
+				img.convert(Image.FORMAT_RGBA8)
+				var b64 := Marshalls.raw_to_base64(img.get_data())
+				JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.pushRgba('%s',%d,%d);"%[b64,out_w,out_h],true)
 			else:
-				var full_img := tree.root.get_texture().get_image()
-				var rect := crop_rect_for_9_16(full_img.get_size()) if is_vertical else crop_rect_for_16_9(full_img.get_size())
-				var cropped := full_img.get_region(rect)
-				crop_size = cropped.get_size()
-				var jpg := cropped.save_jpg_to_buffer(0.95)
-				jpegs.append(jpg)
-				var f := FileAccess.open(tmp_dir.path_join("f_%04d.jpg"%frame_idx),FileAccess.WRITE)
-				if f:
-					f.store_buffer(jpg)
-					f.close()
+				while true:
+					job.mtx.lock()
+					var q_len := job.queue.size()
+					job.mtx.unlock()
+					if q_len<24: break
+					await tree.process_frame
+				job.mtx.lock()
+				job.queue.append([frame_idx,img])
+				job.mtx.unlock()
+				job.sem.post()
 		else:
-			# Headless verification generates a lightweight synthetic frame per step.
 			var synth_w := 360 if is_vertical else 640
 			var synth_h := 640 if is_vertical else 360
 			var synth_img := Image.create(synth_w,synth_h,false,Image.FORMAT_RGB8)
 			synth_img.fill(Color("081628") if clip.cut_stage==0 else Color("0d2238"))
-			crop_size = Vector2i(synth_w,synth_h)
-			var jpg := synth_img.save_jpg_to_buffer(0.90)
-			jpegs.append(jpg)
-			var f := FileAccess.open(tmp_dir.path_join("f_%04d.jpg"%frame_idx),FileAccess.WRITE)
-			if f:
-				f.store_buffer(jpg)
-				f.close()
+			job.mtx.lock()
+			job.queue.append([frame_idx,synth_img])
+			job.mtx.unlock()
+			job.sem.post()
 
 		frame_idx += 1
 		if clip.tick>=clip.last_tick and clip.hold>=clip.HOLD_SECONDS and (clip.format!=TouchReplay.Format.VERTICAL_CUT or clip.cut_stage==1):
 			break
 
-	var out_path := ""
-	if use_web:
-		JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.stop();",true)
-		out_path = stem+".mp4"
-	else:
-		progress = 0.92
-		status_text = "Encoding MP4 + audio…"
-		app.review_ui.export_status = status_text
-		app.review_ui.queue_redraw()
-		if not app.headless: await tree.process_frame
+	if restore_vsync:
+		DisplayServer.window_set_vsync_mode(saved_vsync)
 
-		var pcm := mix_pcm_s16(events,frame_idx,_audio_bank(app))
-		var wav_path := tmp_dir.path_join("audio.wav")
-		var wf := FileAccess.open(wav_path,FileAccess.WRITE)
-		if wf:
-			wf.store_buffer(build_wav(pcm))
-			wf.close()
-
-		var out_dir := _resolve_output_dir()
-		var mp4_path := out_dir.path_join(stem+".mp4")
-		var encoded_mp4 := false
-
-		if not force_mov and OS.get_name()=="macOS":
-			var helper := _mac_encoder_path()
-			if not helper.is_empty():
-				var out_logs := []
-				var code := OS.execute(helper,[tmp_dir,str(frame_idx),str(FPS),str(out_w),str(out_h),wav_path,mp4_path],out_logs,true)
-				encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
-		elif not force_mov and OS.get_name()=="Windows":
-			var out_logs := []
-			var scale_arg := "scale=%d:%d:flags=lanczos,format=yuv420p"%[out_w,out_h]
-			var code := OS.execute("ffmpeg",["-y","-loglevel","error","-framerate",str(FPS),"-i",tmp_dir.path_join("f_%04d.jpg"),"-i",wav_path,"-vf",scale_arg,"-c:v","libx264","-preset","fast","-crf","18","-c:a","aac","-shortest","-movflags","+faststart",mp4_path],out_logs,true)
-			encoded_mp4 = code==0 and FileAccess.file_exists(mp4_path) and FileAccess.get_file_as_bytes(mp4_path).size()>1024
-
-		if encoded_mp4:
-			out_path = mp4_path
-		else:
-			var mov_path := out_dir.path_join(stem+".mov")
-			if write_quicktime_mov(mov_path,jpegs,crop_size.x,crop_size.y,pcm):
-				out_path = mov_path
-
-		_cleanup_dir(tmp_dir)
-
-	# Restore Export Studio preview in place.
-	app.review_ui.set_export_mode(false)
-	app.review_ui.show_safe_guides = saved_guides
+	# Restore Studio preview immediately while the background thread finishes muxing MP4 + audio.
+	app.review_ui.end_offscreen_export()
 	clip.loop_playback = saved_loop
 	clip.restart_playback(saved_format)
 	clip.cursor = clip.last_tick
 	if saved_format==TouchReplay.Format.VERTICAL_CUT:
 		clip.cut_stage = 1
+	clip.paused = saved_paused
 	clip.pose()
 	app._sync_review_visibility()
 	app._process(1./float(FPS))
+
+	var out_path := ""
+	if use_web:
+		JavaScriptBridge.eval("if(window.__dtRec)window.__dtRec.stop();",true)
+		out_path = stem+".mp4"
+	elif app.headless:
+		job.frame_count = frame_idx
+		job.events = events
+		job.queue.append(null)
+		job.sem.post()
+		_encode_worker(job)
+		out_path = job.result_path
+	elif worker:
+		progress = 0.94
+		app.review_ui.export_progress = progress
+		app.review_ui.export_status = "Finalizing MP4 + audio…"
+		app.review_ui.queue_redraw()
+		job.mtx.lock()
+		job.frame_count = frame_idx
+		job.events = events
+		job.queue.append(null)
+		job.mtx.unlock()
+		job.sem.post()
+		while true:
+			job.mtx.lock()
+			var is_done := job.finished
+			job.mtx.unlock()
+			if is_done: break
+			await tree.process_frame
+		worker.wait_to_finish()
+		out_path = job.result_path
 
 	last_export_path = out_path
 	progress = 1.0
 	if out_path.is_empty():
 		status_text = "Could not save video. Check disk space and retry."
 	else:
-		var paste_hint := "⌘V" if OS.get_name()=="macOS" else "Ctrl+V"
-		if target in [Target.TIKTOK,Target.INSTAGRAM,Target.YOUTUBE]:
-			last_copied_caption = build_share_caption(clip,app.seat,target,is_vertical)
-			if not app.suppress_external_open and not app.headless:
-				DisplayServer.clipboard_set(last_copied_caption)
 		if not OS.has_feature("web") and not app.suppress_external_open and not app.headless:
 			OS.shell_show_in_file_manager(out_path)
 		if target==Target.TIKTOK:
-			app.open_external(TIKTOK_UPLOAD_URL)
-			status_text = "Saved clip + copied caption!\nDrag file into TikTok & press "+paste_hint
+			status_text = "Ready in Finder + caption copied!\nDrag clip into TikTok Studio & press "+paste_hint
 		elif target==Target.INSTAGRAM:
-			app.open_external(INSTAGRAM_URL)
-			status_text = "Saved clip + copied caption!\nDrag file into Instagram & press "+paste_hint
+			status_text = "Ready in Finder + caption copied!\nClick [ + Create ] on Instagram's left bar, drag clip & press "+paste_hint
 		elif target==Target.YOUTUBE:
-			app.open_external(YOUTUBE_UPLOAD_URL)
-			status_text = "Saved clip + copied caption!\nDrag file into YouTube & press "+paste_hint
+			status_text = "Ready in Finder + caption copied!\nDrag clip into YouTube Upload & press "+paste_hint
 		else:
 			status_text = "Saved "+out_path.get_file()+" to "+out_path.get_base_dir().get_file()
 	app.review_ui.export_status = status_text

@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import CoreGraphics
 import CoreVideo
 import Foundation
@@ -48,8 +49,12 @@ let videoSettings: [String: Any] = [
 let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
 videoInput.expectsMediaDataInRealTime = false
 
+let rawURL = framesDir.appendingPathComponent("frames.rgba")
+let rawHandle = try? FileHandle(forReadingFrom: rawURL)
+let useRawRGBA = (rawHandle != nil)
+
 let pixelAttrs: [String: Any] = [
-    kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32ARGB),
+    kCVPixelBufferPixelFormatTypeKey as String: Int(useRawRGBA ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_32ARGB),
     kCVPixelBufferWidthKey as String: outW,
     kCVPixelBufferHeightKey as String: outH,
     kCVPixelBufferCGImageCompatibilityKey as String: true,
@@ -124,20 +129,20 @@ var encodeFailed = false
 group.enter()
 var nextFrame = 0
 var videoFinished = false
+let rawFrameBytes = outW * outH * 4
+let permuteMap: [UInt8] = [2, 1, 0, 3]
 videoInput.requestMediaDataWhenReady(on: videoQueue) {
     if videoFinished { return }
     while videoInput.isReadyForMoreMediaData {
         if nextFrame >= frameCount {
+            try? rawHandle?.close()
             videoFinished = true
             videoInput.markAsFinished()
             group.leave()
             return
         }
-        let frameURL = framesDir.appendingPathComponent(String(format: "f_%04d.jpg", nextFrame))
-        guard let src = CGImageSourceCreateWithURL(frameURL as CFURL, nil),
-              let cgImg = CGImageSourceCreateImageAtIndex(src, 0, nil),
-              let pool = adaptor.pixelBufferPool else {
-            fputs("Failed to load frame \(nextFrame)\n", stderr)
+        guard let pool = adaptor.pixelBufferPool else {
+            fputs("Missing pixelBufferPool at \(nextFrame)\n", stderr)
             encodeFailed = true
             videoFinished = true
             videoInput.markAsFinished()
@@ -154,21 +159,63 @@ videoInput.requestMediaDataWhenReady(on: videoQueue) {
             group.leave()
             return
         }
-        CVPixelBufferLockBaseAddress(pb, [])
-        if let base = CVPixelBufferGetBaseAddress(pb),
-           let ctx = CGContext(
-               data: base,
-               width: outW,
-               height: outH,
-               bitsPerComponent: 8,
-               bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
-               space: colorSpace,
-               bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
-           ) {
-            ctx.interpolationQuality = .high
-            ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: outW, height: outH))
+        if useRawRGBA, let fh = rawHandle {
+            guard let frameData = try? fh.read(upToCount: rawFrameBytes),
+                  frameData.count == rawFrameBytes else {
+                fputs("Failed to read raw RGBA frame \(nextFrame)\n", stderr)
+                encodeFailed = true
+                videoFinished = true
+                videoInput.markAsFinished()
+                group.leave()
+                return
+            }
+            CVPixelBufferLockBaseAddress(pb, [])
+            if let dstBase = CVPixelBufferGetBaseAddress(pb) {
+                frameData.withUnsafeBytes { rawBuf in
+                    guard let srcPtr = rawBuf.baseAddress else { return }
+                    var srcV = vImage_Buffer(
+                        data: UnsafeMutableRawPointer(mutating: srcPtr),
+                        height: vImagePixelCount(outH),
+                        width: vImagePixelCount(outW),
+                        rowBytes: outW * 4
+                    )
+                    var dstV = vImage_Buffer(
+                        data: dstBase,
+                        height: vImagePixelCount(outH),
+                        width: vImagePixelCount(outW),
+                        rowBytes: CVPixelBufferGetBytesPerRow(pb)
+                    )
+                    vImagePermuteChannels_ARGB8888(&srcV, &dstV, permuteMap, vImage_Flags(kvImageNoFlags))
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(pb, [])
+        } else {
+            let frameURL = framesDir.appendingPathComponent(String(format: "f_%04d.jpg", nextFrame))
+            guard let src = CGImageSourceCreateWithURL(frameURL as CFURL, nil),
+                  let cgImg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                fputs("Failed to load frame \(nextFrame)\n", stderr)
+                encodeFailed = true
+                videoFinished = true
+                videoInput.markAsFinished()
+                group.leave()
+                return
+            }
+            CVPixelBufferLockBaseAddress(pb, [])
+            if let base = CVPixelBufferGetBaseAddress(pb),
+               let ctx = CGContext(
+                   data: base,
+                   width: outW,
+                   height: outH,
+                   bitsPerComponent: 8,
+                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                   space: colorSpace,
+                   bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+               ) {
+                ctx.interpolationQuality = .high
+                ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: outW, height: outH))
+            }
+            CVPixelBufferUnlockBaseAddress(pb, [])
         }
-        CVPixelBufferUnlockBaseAddress(pb, [])
         let pts = CMTime(value: CMTimeValue(nextFrame), timescale: fps)
         if !adaptor.append(pb, withPresentationTime: pts) {
             fputs("append failed at \(nextFrame): \(String(describing: writer.error))\n", stderr)

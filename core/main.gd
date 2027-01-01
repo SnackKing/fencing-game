@@ -674,7 +674,7 @@ func begin_review(mode_format := -1) -> void:
 
 func export_social_clip(target: int,force_mov := false) -> String:
 	if exporter.exporting or not review.playing: return ""
-	review_ui.set_export_busy(true)
+	review_ui.set_export_busy(true,target)
 	return await exporter.export_and_share(self,target,force_mov)
 
 func finish_review() -> void:
@@ -831,8 +831,10 @@ func render_review_frame() -> void:
 	set_score_lights(review.landed(0),review.landed(1))
 	player.update(review.a if seat==0 else review.b)
 	opponent.update(review.b if seat==0 else review.a)
-	review.place_camera(camera,bool(prefs.data.reduced),review_ui.stage_height_ratio())
+	var reduced := bool(prefs.data.reduced)
+	review.place_camera(camera,reduced,review_ui.stage_height_ratio())
 	review_ui.update_split_cameras()
+	review_ui.update_offscreen_export(reduced)
 	review_ui.queue_redraw()
 
 func _process(dt: float) -> void:
