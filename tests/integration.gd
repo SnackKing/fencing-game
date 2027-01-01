@@ -775,32 +775,94 @@ func check_director_and_web(game: Main) -> void:
 			and game.last_opened_url==game.ClipExporter.YOUTUBE_UPLOAD_URL and ui.export_status.contains("YouTube")
 			and game.exporter.last_copied_caption.contains("#Shorts"),
 			"Upload to YouTube exports clip, appends #Shorts caption for vertical clips, and opens YouTube upload")
-	# Verify Send to Phone (QR): on-demand phone scan render + cached instant serve + HTTP 206 byte-range video + attachment download.
+	# Verify Send to Phone (QR): HTTPS Share Sheet URL + WebRTC P2P memory streaming + offline LAN HTTP 206 fallback.
 	var qr_mat: Array = ui.QRCode.encode_matrix("http://192.168.1.42:49180/k7m4p9")
 	check(qr_mat.size()==25 and int(qr_mat[0][0])==1 and int(qr_mat[0][6])==1 and int(qr_mat[3][3])==1,
 			"offline QR encoder produces valid Version-2 matrix with finder patterns")
-	# Switch to unrendered 16:9 format and verify scanning the already-visible QR triggers on-demand clip rendering.
+	var https_qr_mat: Array = ui.QRCode.encode_matrix("https://snackking.github.io/fencing-game/s/#k7m4p9x2")
+	check(https_qr_mat.size()==29,"52-byte HTTPS Share Sheet QR URL fits in crisp 29x29 Version-3 QR matrix")
+	if game.phone_share.is_https_mode():
+		check(ui.qr_url.begins_with("https://snackking.github.io/fencing-game/s/#"),
+				"Export Studio inline QR defaults to HTTPS Secure Context URL for native OS Share Sheet")
+	var share_html := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("s/index.html"))
+	check(share_html.contains("navigator.share") and share_html.contains("files: [videoFile]") and not share_html.contains("instagram://camera"),
+			"HTTPS mobile receiver uses Web Share API file sharing without broken custom URL schemes")
+	# Switch to unrendered 16:9 format and verify on-demand clip rendering + HTTP 206 fallback.
 	game.set_replay_format(0)
 	check(not game.phone_share.has_ready_clip() and ui.qr_visible,"unrendered format keeps inline QR visible and marks clip pending")
 	var tok: String = game.phone_share.token
 	var prep_html := game.phone_share._build_http_response("GET /%s HTTP/1.1\r\nHost: local"%tok).get_string_from_utf8()
 	check(prep_html.begins_with("HTTP/1.1 200 OK") and prep_html.contains("Preparing Clip"),
-			"scanning inline QR before desktop export serves instant progress page and triggers background encode")
+			"scanning inline QR before desktop export triggers background encode")
 	await process_frame
 	var status_json := game.phone_share._build_http_response("GET /%s/status HTTP/1.1"%tok).get_string_from_utf8()
 	check(game.phone_share.has_ready_clip() and status_json.contains("\"ready\":true"),
 			"on-demand phone scan encode completes and flips /status endpoint to ready")
-	var html_resp := game.phone_share._build_http_response("GET /%s HTTP/1.1\r\nHost: local"%tok).get_string_from_utf8()
-	check(html_resp.begins_with("HTTP/1.1 200 OK") and html_resp.contains("Highlight Ready")
-			and html_resp.contains("TikTok") and html_resp.contains("Instagram") and html_resp.contains("YouTube"),
-			"ready mobile QR landing page offers save, caption copy, and choice of TikTok, Instagram, or YouTube")
+	# Verify offline local WebRTC P2P DataChannel streaming (0x10 meta + 0x01 binary chunks + 0x02 EOF) if WebRTC extension is present.
+	if ClassDB.class_exists("WebRTCLibPeerConnection"):
+		game.phone_share.local_rtc_test = true
+		var phone_pc := WebRTCPeerConnection.new()
+		phone_pc.initialize({})
+		var phone_dc := phone_pc.create_data_channel("clip",{"negotiated":true,"id":1,"ordered":true})
+		var pc_ref: WeakRef = weakref(phone_pc)
+		var phone_cands: Array = []
+		var phone_state := {"rem":false}
+		phone_pc.ice_candidate_created.connect(func(m,idx,cand):
+			if not cand.is_empty():
+				phone_cands.append([m,idx,cand])
+				game.phone_share.handle_signal_message({"kind":"ice","cid":"tphone","cand":[m,idx,cand]}))
+		phone_pc.session_description_created.connect(func(t,sdp):
+			var peer_obj: WebRTCPeerConnection = pc_ref.get_ref()
+			if peer_obj: peer_obj.set_local_description(t,sdp)
+			game.phone_share.handle_signal_message({"kind":"answer","cid":"tphone","sdp":sdp,"cands":phone_cands}))
+		var sig_cb := func(cid: String,pl: Dictionary):
+			var peer_obj: WebRTCPeerConnection = pc_ref.get_ref()
+			if cid!="tphone" or not peer_obj: return
+			if pl.get("kind")=="offer":
+				peer_obj.set_remote_description("offer",str(pl.get("sdp","")))
+				phone_state["rem"] = true
+				for c in pl.get("cands",[]):
+					peer_obj.add_ice_candidate(str(c[0]),int(c[1]),str(c[2]))
+			elif pl.get("kind")=="ice" and bool(phone_state["rem"]):
+				var ic: Array = pl["cand"]
+				peer_obj.add_ice_candidate(str(ic[0]),int(ic[1]),str(ic[2]))
+		game.phone_share.signal_out.connect(sig_cb)
+		game.phone_share.handle_signal_message({"kind":"ready","cid":"tphone"})
+		var rtc_recv := PackedByteArray()
+		var rtc_meta := {}
+		var rtc_eof := false
+		for _step in 60:
+			OS.delay_msec(12)
+			game.phone_share._process(0.016)
+			phone_pc.poll()
+			if phone_dc and phone_dc.get_ready_state()==WebRTCDataChannel.STATE_OPEN:
+				while phone_dc.get_available_packet_count()>0:
+					var pkt := phone_dc.get_packet()
+					if pkt.is_empty(): continue
+					if pkt[0]==0x10:
+						var parsed = JSON.parse_string(pkt.slice(1).get_string_from_utf8())
+						if typeof(parsed)==TYPE_DICTIONARY and parsed.get("state")=="meta": rtc_meta = parsed
+					elif pkt[0]==0x01:
+						rtc_recv.append_array(pkt.slice(1))
+					elif pkt[0]==0x02:
+						rtc_eof = true
+			if rtc_eof: break
+		game.phone_share.signal_out.disconnect(sig_cb)
+		if phone_dc:
+			phone_dc.close()
+			phone_dc = null
+		phone_pc.close()
+		phone_pc = null
+		game.phone_share.local_rtc_test = false
+		check(rtc_eof and rtc_recv.size()==game.phone_share.clip_bytes.size() and int(rtc_meta.get("size",0))==rtc_recv.size(),
+				"WebRTC DataChannel streams complete MP4 clip and caption metadata directly into phone memory")
 	var range_resp := game.phone_share._build_http_response("GET /%s/video HTTP/1.1\r\nRange: bytes=0-63"%tok)
 	var range_hdr := range_resp.slice(0,220).get_string_from_utf8()
 	check(range_hdr.begins_with("HTTP/1.1 206 Partial Content") and range_hdr.contains("Content-Range: bytes 0-63/"),
-			"LAN phone server supports HTTP 206 Partial Content byte-range video streaming for iOS Safari")
+			"offline LAN fallback server supports HTTP 206 Partial Content byte-range video streaming")
 	var dl_hdr := game.phone_share._build_http_response("HEAD /%s/download HTTP/1.1"%tok).get_string_from_utf8()
 	check(dl_hdr.begins_with("HTTP/1.1 200 OK") and dl_hdr.contains("Content-Disposition: attachment"),
-			"LAN phone server serves downloadable MP4 attachment")
+			"offline LAN fallback server serves downloadable MP4 attachment")
 	game.ClipExporter._cleanup_dir(export_dir)
 	game.exporter.custom_output_dir = ""
 

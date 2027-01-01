@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Double Touch — Share Highlight</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{background:#050d18;color:#fff;padding:20px 16px 38px;max-width:460px;margin:0 auto}
+.brand{color:#ffce74;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;text-align:center;margin-bottom:14px}
+.prep{background:#091728;border:1px solid #243b54;border-radius:12px;padding:24px 18px;text-align:center;margin-bottom:14px}
+.prep-title{font-size:15px;font-weight:600;color:#fff;margin-bottom:12px}
+.bar{width:100%;height:8px;background:#13263b;border-radius:4px;overflow:hidden;margin-bottom:10px}
+.fill{height:100%;background:#56efbc;transition:width .18s ease;width:4%}
+.prep-sub{font-size:12.5px;color:#9fb5cc;line-height:1.4}
+video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px solid #1f354d;display:block;margin-bottom:14px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px 16px;border-radius:10px;font-size:16px;font-weight:700;text-decoration:none;border:1px solid #3e5772;background:#0d2138;color:#fff;margin-bottom:10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn:active{transform:scale(0.99)}
+.btn.primary{background:#153a56;border:2px solid #56efbc;color:#56efbc;font-size:16.5px}
+.btn.secondary{padding:12px 14px;font-size:14px;font-weight:600;background:#09192c;color:#d6e4f2}
+.sub-note{color:#9fb5cc;font-size:12.5px;line-height:1.4;text-align:center;margin:-2px 0 12px}
+.cap-label{color:#9fb5cc;font-size:11.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;margin:8px 0 6px}
+.cap{width:100%;background:#091728;color:#c9daec;border:1px solid #243b54;border-radius:8px;padding:10px;font-size:13px;line-height:1.35;margin-bottom:8px;resize:none}
+.dl-link{display:block;text-align:center;color:#7f98b2;font-size:12.5px;text-decoration:underline;margin-top:12px;cursor:pointer}
+#toast{color:#56efbc;font-size:13px;text-align:center;min-height:18px;margin:2px 0 6px;font-weight:600}
+#retryBtn{display:none;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="brand" id="hdr">Double Touch &middot; Connecting&hellip;</div>
+
+<div class="prep" id="prepBox">
+  <div class="prep-title" id="prepMsg">Connecting to Export Studio&hellip;</div>
+  <div class="bar"><div class="fill" id="pFill"></div></div>
+  <div class="prep-sub" id="prepSub">Streaming directly to memory &middot; Zero phone storage used</div>
+  <button class="btn secondary" id="retryBtn" type="button" onclick="startSession()">Retry Connection</button>
+</div>
+
+<div id="readyBox" style="display:none">
+  <video id="vidEl" controls playsinline autoplay muted loop></video>
+  <button class="btn primary" id="shareBtn" type="button" onclick="shareToApp()">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+    <span>Share to App (TikTok &middot; Instagram &middot; YouTube)</span>
+  </button>
+  <div class="sub-note" id="shareNote">Opens your phone's native Share Sheet directly into the app &mdash; nothing saved to phone storage.</div>
+</div>
+
+<div id="capSection" style="display:none">
+  <div class="cap-label">Post Caption &amp; Game Link</div>
+  <textarea id="capBox" class="cap" rows="3" readonly></textarea>
+  <button class="btn secondary" type="button" onclick="copyCap(true)">Copy Caption &amp; Game Link</button>
+  <div id="toast"></div>
+  <a class="dl-link" id="dlLink" style="display:none">Save .mp4 file to device instead (optional)</a>
+</div>
+
+<script>
+(function(){
+  var DEFAULT_CAP = "Double Touch \u2014 physics-based \u00e9p\u00e9e fencing\nPlay free: https://snackking.itch.io/double-touch #fencing #epee #indiegame";
+  var token = (location.hash || "").replace(/^#/, "").split("&")[0].trim();
+  if (!token) {
+    var q = new URLSearchParams(location.search);
+    token = (q.get("t") || "").trim();
+  }
+
+  var ws = null, pc = null, dc = null, timerId = null;
+  var videoFile = null, blobUrl = "";
+  var chunks = [], expectedSize = 0, receivedSize = 0;
+  var clipName = "Double-Touch-Highlight.mp4", clipMime = "video/mp4";
+
+  function setProgress(pct, msg, sub) {
+    var p = Math.max(4, Math.min(100, Math.round(pct)));
+    document.getElementById("pFill").style.width = p + "%";
+    if (msg) document.getElementById("prepMsg").textContent = msg;
+    if (sub) document.getElementById("prepSub").textContent = sub;
+  }
+
+  function showCaption(text) {
+    if (!text) return;
+    var box = document.getElementById("capBox");
+    box.value = text;
+    document.getElementById("capSection").style.display = "block";
+  }
+
+  function randId(n) {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", s = "";
+    for (var i = 0; i < n; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+    return s;
+  }
+
+  function cleanupConn() {
+    if (timerId) { clearTimeout(timerId); timerId = null; }
+    if (dc) { try { dc.close(); } catch(e){} dc = null; }
+    if (pc) { try { pc.close(); } catch(e){} pc = null; }
+    if (ws) { try { ws.close(); } catch(e){} ws = null; }
+  }
+
+  function failConn(msg) {
+    document.getElementById("hdr").textContent = "Double Touch \u00b7 Connection Timed Out";
+    document.getElementById("prepMsg").textContent = msg;
+    document.getElementById("prepSub").textContent = "Make sure Export Studio is still open on your computer, then tap Retry.";
+    document.getElementById("retryBtn").style.display = "flex";
+  }
+
+  window.startSession = function() {
+    cleanupConn();
+    if (!token || token.length < 4) {
+      document.getElementById("hdr").textContent = "Double Touch \u00b7 Invalid Link";
+      document.getElementById("prepMsg").textContent = "Scan the QR code inside Export Studio in Double Touch.";
+      return;
+    }
+    chunks = []; expectedSize = 0; receivedSize = 0; videoFile = null;
+    document.getElementById("retryBtn").style.display = "none";
+    document.getElementById("prepBox").style.display = "block";
+    document.getElementById("readyBox").style.display = "none";
+    document.getElementById("hdr").textContent = "Double Touch \u00b7 Connecting\u2026";
+    setProgress(8, "Connecting to Export Studio\u2026", "Streaming directly to memory \u00b7 Zero phone storage used");
+
+    var cid = randId(6);
+    var hostTopic = "dt2_" + token + "_h";
+    var myTopic = "dt2_" + token + "_" + cid;
+    var remoteSet = false, pendingIce = [];
+    var localSdp = "", localCands = [], bundleSent = false, bundleTimer = null;
+
+    function postHost(obj) {
+      fetch("https://ntfy.sh/" + hostTopic, {
+        method: "POST",
+        body: JSON.stringify(obj)
+      }).catch(function(){});
+    }
+
+    function flushAnswerBundle() {
+      if (bundleSent || !localSdp) return;
+      bundleSent = true;
+      if (bundleTimer) { clearTimeout(bundleTimer); bundleTimer = null; }
+      postHost({ kind: "answer", cid: cid, sdp: localSdp, cands: localCands });
+    }
+
+    pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }
+      ]
+    });
+
+    dc = pc.createDataChannel("clip", { negotiated: true, id: 1, ordered: true });
+    dc.binaryType = "arraybuffer";
+
+    dc.onopen = function() {
+      if (timerId) { clearTimeout(timerId); timerId = null; }
+      setProgress(18, "Connected! Preparing clip\u2026");
+    };
+
+    dc.onmessage = function(ev) {
+      var u8 = new Uint8Array(ev.data);
+      if (!u8.length) return;
+      var tag = u8[0];
+      if (tag === 0x10) {
+        var txt = new TextDecoder().decode(u8.subarray(1));
+        var meta = {};
+        try { meta = JSON.parse(txt); } catch(e){}
+        if (meta.caption) showCaption(meta.caption);
+        if (meta.state === "rendering") {
+          var rp = meta.progress || 5;
+          document.getElementById("hdr").textContent = "Double Touch \u00b7 Rendering Clip\u2026";
+          setProgress(10 + rp * 0.65, "Rendering 60 fps HD clip\u2026 " + rp + "%", "Encoding on your computer \u00b7 Ready in ~2 seconds");
+        } else if (meta.state === "meta") {
+          chunks = [];
+          receivedSize = 0;
+          expectedSize = meta.size || 0;
+          clipName = meta.filename || "Double-Touch-Highlight.mp4";
+          clipMime = meta.mime || "video/mp4";
+          document.getElementById("hdr").textContent = "Double Touch \u00b7 Receiving Clip\u2026";
+          setProgress(78, "Receiving video\u2026");
+        } else if (meta.state === "error") {
+          failConn(meta.error || "Could not encode clip.");
+        }
+      } else if (tag === 0x01) {
+        var slice = u8.slice(1);
+        chunks.push(slice);
+        receivedSize += slice.byteLength;
+        if (expectedSize > 0) {
+          var pct = Math.min(99, Math.round((receivedSize / expectedSize) * 100));
+          setProgress(78 + pct * 0.21, "Receiving video\u2026 " + pct + "%");
+        }
+      } else if (tag === 0x02) {
+        finishReceive();
+      }
+    };
+
+    pc.onicecandidate = function(ev) {
+      if (ev.candidate && ev.candidate.candidate) {
+        var item = [ev.candidate.sdpMid || "0", ev.candidate.sdpMLineIndex || 0, ev.candidate.candidate];
+        if (!bundleSent) {
+          localCands.push(item);
+          if (!bundleTimer && localSdp) bundleTimer = setTimeout(flushAnswerBundle, 240);
+        } else {
+          postHost({ kind: "ice", cid: cid, cand: item });
+        }
+      } else if (localSdp && !bundleSent) {
+        flushAnswerBundle();
+      }
+    };
+
+    ws = new WebSocket("wss://ntfy.sh/" + myTopic + "/ws");
+    ws.onopen = function() {
+      postHost({ kind: "ready", cid: cid });
+    };
+    ws.onmessage = function(ev) {
+      var outer = null;
+      try { outer = JSON.parse(ev.data); } catch(e){}
+      if (!outer || outer.event !== "message" || !outer.message) return;
+      var pl = null;
+      try { pl = JSON.parse(outer.message); } catch(e){}
+      if (!pl) return;
+      if (pl.kind === "offer" && pl.sdp) {
+        setProgress(14, "Handshaking with Export Studio\u2026");
+        pc.setRemoteDescription({ type: "offer", sdp: pl.sdp }).then(function() {
+          remoteSet = true;
+          var list = (pl.cands || []).concat(pendingIce);
+          pendingIce = [];
+          for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            pc.addIceCandidate({ sdpMid: String(c[0] || "0"), sdpMLineIndex: Number(c[1] || 0), candidate: String(c[2]) }).catch(function(){});
+          }
+          return pc.createAnswer();
+        }).then(function(ans) {
+          return pc.setLocalDescription(ans);
+        }).then(function() {
+          localSdp = pc.localDescription.sdp;
+          if (pc.iceGatheringState === "complete") flushAnswerBundle();
+          else if (!bundleTimer) bundleTimer = setTimeout(flushAnswerBundle, 260);
+        }).catch(function(){});
+      } else if (pl.kind === "ice" && pl.cand) {
+        var ic = pl.cand;
+        if (remoteSet) {
+          pc.addIceCandidate({ sdpMid: String(ic[0] || "0"), sdpMLineIndex: Number(ic[1] || 0), candidate: String(ic[2]) }).catch(function(){});
+        } else {
+          pendingIce.push(ic);
+        }
+      }
+    };
+
+    timerId = setTimeout(function() {
+      if (!videoFile && (!dc || dc.readyState !== "open")) {
+        cleanupConn();
+        failConn("Could not reach Export Studio on your computer.");
+      }
+    }, 11000);
+  };
+
+  function finishReceive() {
+    var blob = new Blob(chunks, { type: clipMime });
+    chunks = [];
+    try {
+      videoFile = new File([blob], clipName, { type: clipMime, lastModified: Date.now() });
+    } catch(e) {
+      videoFile = null;
+    }
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(blob);
+
+    if (!document.getElementById("capBox").value) showCaption(DEFAULT_CAP);
+
+    var vid = document.getElementById("vidEl");
+    vid.src = blobUrl;
+    vid.load();
+    var pr = vid.play();
+    if (pr && pr.catch) pr.catch(function(){});
+
+    var dl = document.getElementById("dlLink");
+    dl.href = blobUrl;
+    dl.download = clipName;
+    dl.style.display = "block";
+
+    var canFileShare = !!(videoFile && navigator.share && (!navigator.canShare || navigator.canShare({ files: [videoFile] })));
+    if (!canFileShare) {
+      document.getElementById("shareBtn").querySelector("span").textContent = "Download Video (.mp4)";
+      document.getElementById("shareNote").textContent = "Your current browser doesn't support direct file Share Sheets; use Chrome or Safari.";
+    }
+
+    document.getElementById("hdr").textContent = "Double Touch \u00b7 Highlight Ready";
+    document.getElementById("prepBox").style.display = "none";
+    document.getElementById("readyBox").style.display = "block";
+    cleanupConn();
+  }
+
+  window.copyCap = function(showMsg) {
+    var el = document.getElementById("capBox");
+    var val = el.value || DEFAULT_CAP;
+    var ok = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).catch(function(){});
+      ok = true;
+    } else {
+      el.focus(); el.select(); el.setSelectionRange(0, 9999);
+      try { ok = document.execCommand("copy"); } catch(e){}
+    }
+    if (showMsg) {
+      document.getElementById("toast").textContent = ok ? "Copied caption & game link!" : "Tap & hold caption above to copy.";
+    }
+  };
+
+  window.shareToApp = function() {
+    if (!videoFile) return;
+    var cap = document.getElementById("capBox").value || DEFAULT_CAP;
+    // Copy caption non-blockingly so Transient User Activation is preserved for navigator.share!
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cap).catch(function(){});
+    }
+    if (navigator.share) {
+      var data = { files: [videoFile], text: cap };
+      if (navigator.canShare && !navigator.canShare(data)) {
+        data = { files: [videoFile] };
+      }
+      if (!navigator.canShare || navigator.canShare(data)) {
+        document.getElementById("toast").textContent = "Caption also copied \u2014 paste if your app doesn't pre-fill it.";
+        navigator.share(data).catch(function(err) {
+          if (err && err.name !== "AbortError") {
+            document.getElementById("dlLink").click();
+          }
+        });
+        return;
+      }
+    }
+    document.getElementById("dlLink").click();
+  };
+
+  startSession();
+})();
+</script>
+</body>
+</html>

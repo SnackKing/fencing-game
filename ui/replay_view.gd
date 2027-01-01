@@ -532,7 +532,7 @@ func _layout_controls() -> void:
 	if show_qr:
 		qr_image_rect.position = QR_IMG_RECT.position
 		qr_image_rect.size = QR_IMG_RECT.size
-	var multi_ip := show_qr and qr_ips.size()>1
+	var multi_ip := show_qr and not qr_url.begins_with("https://") and qr_ips.size()>1
 	qr_ip_btn.visible = multi_ip
 	if multi_ip:
 		qr_ip_btn.text = "Wi-Fi IP: "+qr_active_ip+"   ↻"
@@ -848,7 +848,8 @@ func _draw_studio_chrome(st: Rect2) -> void:
 	var show_qr := not OS.has_feature("web") and qr_visible and qr_image_rect.texture!=null
 	if show_qr:
 		label(Vector2(1608,430),"SEND TO PHONE",14,GOLD)
-		label(Vector2(1608,450),"Scan with Camera · Pick any app",13,MUTED)
+		var https_qr := qr_url.begins_with("https://")
+		label(Vector2(1608,450),"Scan with Camera · Zero phone storage" if https_qr else "Scan with Camera · Offline LAN",13,MUTED)
 		var pad := StyleBoxFlat.new()
 		pad.bg_color = Color.WHITE
 		pad.set_corner_radius_all(10)
@@ -860,12 +861,12 @@ func _draw_studio_chrome(st: Rect2) -> void:
 			var bar_r := Rect2(QR_PAD_RECT.position.x+4.,QR_PAD_RECT.end.y+10.,QR_PAD_RECT.size.x-8.,4.)
 			draw_rect(bar_r,Color("1a2f46"))
 			draw_rect(Rect2(bar_r.position,Vector2(bar_r.size.x*clampf(export_progress,0.,1.),bar_r.size.y)),MINT)
-		var offline_loopback := qr_active_ip=="127.0.0.1"
-		var hint_txt := "Connect to Wi-Fi to share to phone" if offline_loopback else "Same Wi-Fi · TikTok, IG, YouTube"
+		var offline_loopback := not https_qr and qr_active_ip=="127.0.0.1"
+		var hint_txt := "Native Share Sheet · TikTok, IG, YouTube" if https_qr else ("Connect to Wi-Fi to share to phone" if offline_loopback else "Same Wi-Fi · Offline LAN fallback")
 		var hint_col := Color("ffb89c") if offline_loopback else MUTED
 		label(Vector2(1608,752),hint_txt,13,hint_col,276.)
 		if not export_status.is_empty():
-			var status_y := 826. if qr_ips.size()>1 else 786.
+			var status_y := 826. if (not https_qr and qr_ips.size()>1) else 786.
 			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,status_y),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
 	else:
 		if not export_status.is_empty():

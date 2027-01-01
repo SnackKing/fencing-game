@@ -119,6 +119,7 @@ func _ready() -> void:
 	review_ui.pov_changed.connect(_sync_phone_share_session)
 	review_ui.qr_ip_cycled.connect(_cycle_phone_share_ip)
 	phone_share.clip_requested.connect(_on_phone_clip_requested)
+	phone_share.url_changed.connect(_sync_phone_share_session)
 	menu = Menu.new(self)
 	add_child(menu)
 	configure()
