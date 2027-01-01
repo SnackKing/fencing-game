@@ -13,6 +13,7 @@ body{background:#050d18;color:#fff;padding:20px 16px 38px;max-width:460px;margin
 .bar{width:100%;height:8px;background:#13263b;border-radius:4px;overflow:hidden;margin-bottom:10px}
 .fill{height:100%;background:#56efbc;transition:width .18s ease;width:4%}
 .prep-sub{font-size:12.5px;color:#9fb5cc;line-height:1.4}
+.prep-sub:empty{display:none}
 video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px solid #1f354d;display:block;margin-bottom:14px}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px 16px;border-radius:10px;font-size:16px;font-weight:700;text-decoration:none;border:1px solid #3e5772;background:#0d2138;color:#fff;margin-bottom:10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .btn:active{transform:scale(0.99)}
@@ -32,7 +33,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
 <div class="prep" id="prepBox">
   <div class="prep-title" id="prepMsg">Connecting to Export Studio&hellip;</div>
   <div class="bar"><div class="fill" id="pFill"></div></div>
-  <div class="prep-sub" id="prepSub">Streaming directly to memory &middot; Zero phone storage used</div>
+  <div class="prep-sub" id="prepSub"></div>
   <button class="btn secondary" id="retryBtn" type="button" onclick="startSession()">Retry Connection</button>
 </div>
 
@@ -40,9 +41,9 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
   <video id="vidEl" controls playsinline autoplay muted loop></video>
   <button class="btn primary" id="shareBtn" type="button" onclick="shareToApp()">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-    <span>Share to App (TikTok &middot; Instagram &middot; YouTube)</span>
+    <span>Share to App</span>
   </button>
-  <div class="sub-note" id="shareNote">Opens your phone's native Share Sheet directly into the app &mdash; nothing saved to phone storage.</div>
+  <div class="sub-note" id="shareNote">This doesn't download anything</div>
 </div>
 
 <div id="capSection" style="display:none">
@@ -202,7 +203,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
     var p = Math.max(4, Math.min(100, Math.round(pct)));
     document.getElementById("pFill").style.width = p + "%";
     if (msg) document.getElementById("prepMsg").textContent = msg;
-    if (sub) document.getElementById("prepSub").textContent = sub;
+    if (sub !== undefined) document.getElementById("prepSub").textContent = sub;
   }
 
   function showCaption(text) {
@@ -261,7 +262,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
     document.getElementById("prepBox").style.display = "block";
     document.getElementById("readyBox").style.display = "none";
     document.getElementById("hdr").textContent = "Double Touch \u00b7 Connecting\u2026";
-    setProgress(8, "Connecting to Export Studio\u2026", "Streaming directly to memory \u00b7 Zero phone storage used");
+    setProgress(8, "Connecting to Export Studio\u2026", "");
 
     var cid = randId(6);
     var hostTopic = "doubletouch/v3/" + token + "/h";
@@ -316,7 +317,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
         if (meta.state === "rendering") {
           var rp = meta.progress || 5;
           document.getElementById("hdr").textContent = "Double Touch \u00b7 Rendering Clip\u2026";
-          setProgress(12 + rp * 0.64, "Rendering 60 fps HD clip\u2026 " + rp + "%", "Encoding on your computer \u00b7 Ready in ~2 seconds");
+          setProgress(12 + rp * 0.64, "Rendering clip\u2026 " + rp + "%", "");
         } else if (meta.state === "meta") {
           chunks = [];
           receivedSize = 0;
@@ -324,7 +325,7 @@ video{width:100%;max-height:54vh;background:#000;border-radius:12px;border:1px s
           clipName = meta.filename || "Double-Touch-Highlight.mp4";
           clipMime = meta.mime || "video/mp4";
           document.getElementById("hdr").textContent = "Double Touch \u00b7 Receiving Clip\u2026";
-          setProgress(78, "Receiving video\u2026");
+          setProgress(78, "Receiving video\u2026", "");
         } else if (meta.state === "error") {
           failConn(meta.error || "Could not encode clip.");
         }

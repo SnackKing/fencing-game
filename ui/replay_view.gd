@@ -27,8 +27,8 @@ const FRAME_16_9 := Rect2(0,0,1920,1080)
 const FRAME_9_16 := Rect2(656,0,608,1080)
 const PREVIEW_9_16 := Rect2(708,92,504,896)
 const PREVIEW_16_9 := Rect2(384,216,1152,648)
-const QR_PAD_RECT := Rect2(1620,466,252,252)
-const QR_IMG_RECT := Rect2(1628,474,236,236)
+const QR_PAD_RECT := Rect2(1608,458,276,276)
+const QR_IMG_RECT := Rect2(1618,468,256,256)
 const LEFT_PANEL_W := 348.
 const RIGHT_PANEL_X := 1572.
 const SAFE_BADGE := Rect2(674,88,224,44)
@@ -537,7 +537,7 @@ func _layout_controls() -> void:
 	if multi_ip:
 		qr_ip_btn.text = "Wi-Fi IP: "+qr_active_ip+"   ↻"
 		_style_button(qr_ip_btn,false)
-		_place_button(qr_ip_btn,Rect2(1608.,764.,276.,36.))
+		_place_button(qr_ip_btn,Rect2(1608.,750.,276.,36.))
 
 	var st := active_stage_rect()
 	scrubber.visible = true
@@ -785,7 +785,7 @@ func _draw_stage_score_on(canvas: CanvasItem,st: Rect2,vertical: bool,for_export
 		var bh := roundf(60.*sy)
 		bar = Rect2(st.position.x+(st.size.x-bw)*.5,st.end.y-bh-roundf(14.*sy),bw,bh)
 	canvas.draw_rect(bar,SCORE_BG)
-	var order := [seat,1-seat]
+	var order := [0,1]
 	var accent_w := maxf(3.,roundf(5.*sy))
 	var side_col_w := roundf((78. if vertical else 156.)*sy)
 	for col in 2:
@@ -794,30 +794,24 @@ func _draw_stage_score_on(canvas: CanvasItem,st: Rect2,vertical: bool,for_export
 		canvas.draw_rect(Rect2(edge_x-(accent_w if col==1 else 0.),bar.position.y,accent_w,bar.size.y),COLORS[side])
 		var num_px := maxi(16,roundi((26. if vertical else 31.)*sy))
 		var tag_px := maxi(10,roundi((11. if vertical else 14.)*sy))
+		var role_tag := "YOU" if side==seat else "OPP"
 		if vertical:
 			var cx := bar.position.x+(side_col_w*.5 if col==0 else bar.size.x-side_col_w*.5)
 			label_on(canvas,Vector2(cx-24.*sy,bar.position.y+roundf(31.*sy)),"%02d"%score[side],num_px,Color.WHITE,48.*sy)
-			label_on(canvas,Vector2(cx-28.*sy,bar.position.y+roundf(47.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,56.*sy)
+			label_on(canvas,Vector2(cx-28.*sy,bar.position.y+roundf(47.*sy)),role_tag,tag_px,MUTED,56.*sy)
 		else:
 			var num_x := bar.position.x+(18.*sy if col==0 else bar.size.x-68.*sy)
 			var tag_x := bar.position.x+(76.*sy if col==0 else bar.size.x-150.*sy)
 			label_on(canvas,Vector2(num_x,bar.position.y+roundf(41.*sy)),"%02d"%score[side],num_px,Color.WHITE,50.*sy)
-			label_on(canvas,Vector2(tag_x,bar.position.y+roundf(38.*sy)),"YOU" if col==0 else "OPP",tag_px,MUTED,72.*sy)
+			label_on(canvas,Vector2(tag_x,bar.position.y+roundf(38.*sy)),role_tag,tag_px,MUTED,72.*sy)
 		var sep_x := bar.position.x+side_col_w if col==0 else bar.end.x-side_col_w
 		canvas.draw_line(Vector2(sep_x,bar.position.y+roundf(10.*sy)),Vector2(sep_x,bar.end.y-roundf(10.*sy)),Color("354b63"),1.5)
 
-	var lines := _decision_lines()
-	var result: String = lines[0]
-	var caption: String = lines[1]
+	var call_text := _decision_call()
 	var center_x := bar.position.x+side_col_w+6.
 	var center_w := maxf(40.,bar.size.x-side_col_w*2.-12.)
-	var res_px := maxi(13,roundi((19. if vertical else 22.)*sy))
-	label_on(canvas,Vector2(center_x,bar.position.y+roundf((26. if caption else 36.)*sy)),result,res_px,Color.WHITE,center_w)
-	if caption:
-		var cap_px := maxi(10,roundi((14. if vertical else 16.)*sy))
-		var raw_w := ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,cap_px).x
-		var fit_px := maxi(10,mini(cap_px,floori(float(cap_px)*(center_w-8.)/maxf(1.,raw_w))))
-		label_on(canvas,Vector2(center_x,bar.position.y+roundf(46.*sy)),caption,fit_px,MUTED,center_w)
+	var res_px := maxi(14,roundi((20. if vertical else 23.)*sy))
+	label_on(canvas,Vector2(center_x,bar.position.y+roundf(36.*sy)),call_text,res_px,Color.WHITE,center_w)
 	if not post_bout and not for_export:
 		canvas.draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x,3.),Color("30455a"))
 		canvas.draw_rect(Rect2(bar.position.x,bar.end.y,bar.size.x*replay.progress,3.),GOLD)
@@ -847,9 +841,8 @@ func _draw_studio_chrome(st: Rect2) -> void:
 
 	var show_qr := not OS.has_feature("web") and qr_visible and qr_image_rect.texture!=null
 	if show_qr:
-		label(Vector2(1608,430),"SEND TO PHONE",14,GOLD)
+		label(Vector2(1608,440),"SEND TO PHONE",20,GOLD)
 		var https_qr := qr_url.begins_with("https://")
-		label(Vector2(1608,450),"Scan with Camera · Zero phone storage" if https_qr else "Scan with Camera · Offline LAN",13,MUTED)
 		var pad := StyleBoxFlat.new()
 		pad.bg_color = Color.WHITE
 		pad.set_corner_radius_all(10)
@@ -861,12 +854,8 @@ func _draw_studio_chrome(st: Rect2) -> void:
 			var bar_r := Rect2(QR_PAD_RECT.position.x+4.,QR_PAD_RECT.end.y+10.,QR_PAD_RECT.size.x-8.,4.)
 			draw_rect(bar_r,Color("1a2f46"))
 			draw_rect(Rect2(bar_r.position,Vector2(bar_r.size.x*clampf(export_progress,0.,1.),bar_r.size.y)),MINT)
-		var offline_loopback := not https_qr and qr_active_ip=="127.0.0.1"
-		var hint_txt := "Native Share Sheet · TikTok, IG, YouTube" if https_qr else ("Connect to Wi-Fi to share to phone" if offline_loopback else "Same Wi-Fi · Offline LAN fallback")
-		var hint_col := Color("ffb89c") if offline_loopback else MUTED
-		label(Vector2(1608,752),hint_txt,13,hint_col,276.)
 		if not export_status.is_empty():
-			var status_y := 826. if (not https_qr and qr_ips.size()>1) else 786.
+			var status_y := 804. if (not https_qr and qr_ips.size()>1) else 764.
 			draw_multiline_string(ThemeDB.fallback_font,Vector2(1608,status_y),export_status,HORIZONTAL_ALIGNMENT_LEFT,276.,15,5,GOLD if export_busy else MINT)
 	else:
 		if not export_status.is_empty():
@@ -954,15 +943,10 @@ func _draw_tip_on(canvas: CanvasItem,side: int,cam: Camera3D,bounds: Rect2,with_
 		var pulse := minf(1.,pulse_t*2.8)
 		canvas.draw_arc(p,(21.+pulse*21.)*sy,0.,TAU,52,Color(color,1.-pulse),maxf(1.8,2.8*sy),true)
 
-func _decision_lines() -> Array:
-	var me_hit := replay.touches[seat]
-	var opp_hit := replay.touches[1-seat]
-	var result := "You score" if me_hit else "Opponent scores"
-	if me_hit and opp_hit:
-		result = "Double touch" if replay.awarded else "Double · No point"
-	var regions := PackedStringArray()
-	if replay.landed(1-seat):
-		regions.append("Your "+opp_hit.region.to_lower())
-	if replay.landed(seat):
-		regions.append("Their "+me_hit.region.to_lower())
-	return [result,"  ·  ".join(regions)]
+func _decision_call() -> String:
+	var left_hit := replay.touches[0]!=null
+	var right_hit := replay.touches[1]!=null
+	if left_hit and right_hit: return "Double touch"
+	if left_hit: return "Touch left"
+	if right_hit: return "Touch right"
+	return "Halte"
