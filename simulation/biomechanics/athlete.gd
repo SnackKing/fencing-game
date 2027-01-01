@@ -420,12 +420,13 @@ func step(c: Command,dt: float) -> void:
 	var lean_rate := 4.1 if phase=="cross" else (1.24 if phase in ["run","sprint"] else 1.9)
 	lean = move_toward(lean,inclination,dt*lean_rate)
 	crouch = move_toward(crouch,0.31 if c.duck else 0.0,dt*1.8)
+	var hips_reach := balance.hip_reach_axis(self)
 	var hips := balance.hip_axis(self)
 	var pelvis := center+Vector3.UP*(.855+lift-crouch-balance.drop)
 	if phase=="cross" and rear.y>0.:
 		# After an advance the push-off can start with a wider stance.
 		# Let the airborne leg swing through as it reaches extension.
-		var back := pelvis-hips-(rear+Vector3.UP*.08)
+		var back := pelvis-hips_reach-(rear+Vector3.UP*.08)
 		var reach: float = cfg.thigh+cfg.shin-.009
 		var available := sqrt(maxf(.0,reach*reach-back.slide(forward).length_squared()))
 		var excess := back.dot(forward)-available
@@ -433,7 +434,7 @@ func step(c: Command,dt: float) -> void:
 			rear += forward*(excess if excess>.04 else pow(excess+.04,2.)/.16)
 	for i in [1,-1]:
 		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
-		var hip := center+hips*float(i)
+		var hip := center+hips_reach*float(i)
 		var span := (ankle-hip).slide(Vector3.UP)
 		var limit: float = cfg.thigh+cfg.shin-0.005
 		if span.length()>limit-.07:
@@ -443,6 +444,12 @@ func step(c: Command,dt: float) -> void:
 		pelvis.y = minf(pelvis.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
 	var trunk: float = cfg.shoulder_height-.855
 	var chest := pelvis+Vector3.UP*sqrt(trunk*trunk-lean*lean)+forward*lean
+	var hip_center := pelvis+Vector3.UP*(.047*(1.-balance.lunge))
+	for i in [1,-1]:
+		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
+		var span := (ankle-(hip_center+hips*float(i))).slide(Vector3.UP)
+		var limit: float = cfg.thigh+cfg.shin-0.005
+		hip_center.y = minf(hip_center.y,ankle.y+sqrt(maxf(0.1,limit*limit-span.length_squared())))
 	# Let the shoulder follow a cross-body reach as the elbow opens.
 	# Rotate around the chest using the last solved arm pose, never the
 	# target or the opponent. The guard and aim stay in the body frame.
@@ -457,21 +464,24 @@ func step(c: Command,dt: float) -> void:
 	var raised := smoothstep(0.,.16,w.palm.y-shoulder.y)
 	var turn := raised*smoothstep(.3,1.35,-w.roll*hand)
 	var pole := (lateral*.42+Vector3.DOWN).lerp(lateral+Vector3.UP*.4,turn)
-	joints = {"hip":pelvis,"chest":chest,"head":chest+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
+	joints = {"hip":hip_center,"torso_base":pelvis,"chest":chest,"head":chest+Vector3.UP*(.184-.032*balance.flight)+forward*(.045+.086*balance.flight),
 		"shoulder":shoulder,"elbow":IK.hinge(shoulder,w.palm,pole,cfg.upper_arm,cfg.forearm),"hand":w.palm}
 	velocity = (center-before)/dt
 	balance.solve(self,dt)
 	for i in [1,-1]:
 		var key := "f" if i==1 else "b"
-		var hip := pelvis+hips*float(i)
+		var hip := hip_center+hips*float(i)
 		var ankle: Vector3 = (front if i==1 else rear)+Vector3.UP*.08
-		var heading := forward if i==1 else (-lateral).lerp(forward,balance.turn_foot).normalized()
+		var rear_knee_dir := (-lateral*.74+forward*.67).normalized()
+		var rear_foot_dir := (-lateral*.985+forward*.17).normalized()
+		var knee_heading := forward if i==1 else rear_knee_dir.lerp(forward,balance.turn_foot).normalized()
+		var heading := forward if i==1 else rear_foot_dir.lerp(forward,balance.turn_foot).normalized()
 		var roll: float = balance.heel if i==1 else balance.toe_down
 		# Roll over the ball of the supporting foot before leaving the ground.
 		if roll>0. and (i==1 or balance.running>0.):
 			var pivot := forward*.20-Vector3.UP*.08
 			ankle += pivot-pivot.rotated(Vector3.UP.cross(forward),roll)
-		var knee := IK.hinge(hip,ankle,heading,cfg.thigh,cfg.shin)
+		var knee := IK.hinge(hip,ankle,knee_heading,cfg.thigh,cfg.shin)
 		# Lift the front toe to clear the piste. Both ankle and foot target
 		# rotate back to the resting angle as soon as the foot is planted.
 		var flex := smoothstep(.0,.10,ankle.y-.08)*(.235 if i==1 else -.12)*(1.-balance.turn_foot)-roll
@@ -492,6 +502,7 @@ func build_targets() -> void:
 		targets.append([joints[key+"hip"],joints[key+"knee"],0.09])
 		targets.append([joints[key+"knee"],joints[key+"ankle"],0.065])
 		targets.append([joints[key+"ankle"],joints[key+"toe"],0.055])
-	for part in [["hip","chest",0.175],["free","shoulder",0.111],["mask","mask",0.142],["shoulder","elbow",0.068],["elbow","hand",0.052],["free","off_elbow",0.068],["off_elbow","off",0.05],["hand","hand",0.061]]:
+	targets.append([joints.get("torso_base",joints.hip),joints.chest,0.175])
+	for part in [["free","shoulder",0.111],["mask","mask",0.142],["shoulder","elbow",0.068],["elbow","hand",0.052],["free","off_elbow",0.068],["off_elbow","off",0.05],["hand","hand",0.061]]:
 		targets.append([joints[part[0]],joints[part[1]],part[2]])
 	targets.append([joints.off,joints.fingers,.033])

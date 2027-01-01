@@ -54,7 +54,7 @@ vec3 drape_thigh(vec3 q,vec3 hip_pt,vec3 knee_pt,float weight) {
 	float dist = max(length(d),.0001);
 	if (d.x*hip_pt.x>0.) d.x = 0.;
 	vec3 dir = normalize(vec3(d.x,max(d.y,.0001*step(0.,d.y)),d.z)+vec3(0.,.0001,0.));
-	float radius = mix(.107,.116,smoothstep(.0,.35,h));
+	float radius = mix(.099,.108,smoothstep(.0,.35,h));
 	return q + dir*(soft_pos(radius-dist,.012)*weight);
 }
 
@@ -108,7 +108,7 @@ void vertex() {
 		vec3 side = normalize(axis);
 		float arc = acos(bend);
 		float half_angle = tan(.5*arc);
-		float reach = min((kind==1 ? .087 : .108)*half_angle,
+		float reach = min((kind==1 ? .087 : .074)*half_angle,
 			.59*min(length(upper),length(lower)));
 		float distance_along = d*(d<0. ? length(upper) : length(lower));
 		float t = clamp(.5+.5*distance_along/reach,0.,1.);
@@ -171,13 +171,13 @@ void vertex() {
 			vec3 front = cross(ref_axis,down);
 			float inner = max(-circle.x,0.);
 			float h = (p.y+.24)/.64;
-			vec3 start = join-upper+ref_axis*.152*max(0.,circle.x)+front*.106*circle.y
-				+down*(.177*inner-.050);
-			vec3 first = start+down*mix(.106,.014,inner)+ref_axis*(.028*(1.-inner));
+			vec3 start = join-upper+ref_axis*.136*max(0.,circle.x)+front*.098*circle.y
+				+down*(.170*inner-.050);
+			vec3 first = start+down*mix(.102,.014,inner)+ref_axis*(.008*(1.-inner));
 			vec3 ray = ring*circle.x+cross(ring,u)*circle.y;
-			vec3 last = -.6*upper+ring*circle.x*.095+cross(ring,u)*circle.y*.101;
-			vec3 thigh_second = last-u*.108+ray*.009+join*.086;
-			vec3 shared_pelvis = join-upper+front*(.094*circle.y)+down*(.136*inner+.012);
+			vec3 last = -.6*upper+ring*circle.x*.082+cross(ring,u)*circle.y*.088;
+			vec3 thigh_second = last-u*.104+ray*.007+join*.074;
+			vec3 shared_pelvis = join-upper+front*(.086*circle.y)+down*(.130*inner+.012);
 			vec3 second = mix(thigh_second,shared_pelvis,smoothstep(.0,.72,inner)*.88);
 			VERTEX = curve(start,first,second,last,h);
 			vec3 root_n = normalize(ref_axis*max(0.,circle.x)+front*circle.y+down*inner);

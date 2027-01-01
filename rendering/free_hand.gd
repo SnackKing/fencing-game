@@ -50,7 +50,7 @@ func fit(body) -> void:
 	position = j.off
 	thumb.rotation = Vector3(-.69,.12,-.04-.37*opened)
 	for i in digits.size():
-		var curl := (.72+i*.161)*(1.-.92*opened)
+		var curl := (.56+i*.135)*(1.-.92*opened)
 		digits[i][0].rotation = Vector3(-curl*.75,0,(i-1.4)*(.039+.108*opened))
 		digits[i][1].rotation.x = -curl*1.25
 		digits[i][2].rotation.x = -curl*.56

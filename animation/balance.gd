@@ -66,12 +66,22 @@ func attack(body,dt: float) -> void:
 	var push := smoothstep(.11,.5,phase)*(1.-smoothstep(.51,.91,phase))
 	drop = .24*depth+.10*smoothstep(.74,1.03,depth)+.035*flight-.068*push
 
-func hip_axis(body) -> Vector3:
+func hip_reach_axis(body) -> Vector3:
 	var span: float = (body.front-body.rear).dot(body.forward)
 	var square := lunge*(1.-smoothstep(1.31,1.59,span))
 	var lead := lerpf(.115,.078,square)
 	lead = lerpf(lead,-.075,turn_hips)
 	var width := sqrt(.085*.085+.115*.115-lead*lead)
+	return body.forward*lead+body.lateral*width
+
+func hip_axis(body) -> Vector3:
+	var span: float = (body.front-body.rear).dot(body.forward)
+	var square := lunge*(1.-smoothstep(1.31,1.59,span))
+	var base_lead := lerpf(.076,.115,lunge)
+	var lead := lerpf(base_lead,.078,square)
+	lead = lerpf(lead,-.075,turn_hips)
+	var half_hip := lerpf(.096,.143,maxf(lunge,turn_hips))
+	var width := sqrt(maxf(.0016,half_hip*half_hip-lead*lead))
 	return body.forward*lead+body.lateral*width
 
 func solve(body,dt: float) -> void:
@@ -106,21 +116,29 @@ func solve(body,dt: float) -> void:
 	# Rotate both segments in the same plane beside the ribs. Angles are
 	# measured back from vertical in radians. A small shoulder swing carries
 	# the bent arm as a unit instead of pumping the wrist with each foot.
-	var rest := 1.12+.028*breath-.03*sway
+	var rest := .46+.022*breath-.025*sway
 	var swing := lerpf(.17,.04,reach_back)*counter
 	var upper := lerpf(lerpf(rest,.74,running),1.68+.17*flight,reach_back)-swing
-	var bend := lerpf(lerpf(1.61+.05*breath,1.69,running),.20,reach_back)
-	var outward := lerpf(.17+.03*body.w.extension,.23,reach_back)
+	var bend := lerpf(lerpf(1.46+.04*breath,1.69,running),.20,reach_back)
+	var outward := lerpf(.13+.025*body.w.extension,.23,reach_back)
 	var back := -f*cos(outward)-side*sin(outward)
 	var down := (Vector3.DOWN-side*outward).slide(back).normalized()
 	var arm := down*cos(upper)+back*sin(upper)
-	var fore := down*cos(upper-bend)+back*sin(upper-bend)
+	var fore_plane := down*cos(upper-bend)+back*sin(upper-bend)
+	var guard_relax := 1.-maxf(reach_back,running)
+	var chest_perp := (-side-arm*(-side).dot(arm)).normalized()
+	var plane_perp := (fore_plane-arm*fore_plane.dot(arm)).normalized()
+	var psi := .18*guard_relax
+	var fore := (arm*cos(bend)+(plane_perp*cos(psi)+chest_perp*sin(psi))*sin(bend)).normalized()
 	j.off_elbow = j.free+arm*body.cfg.upper_arm
 	j.off = j.off_elbow+fore*body.cfg.forearm
 
 	# The elbow plane remains well defined when the forearm points down.
 	# Using world up as the reference there would flip the palm over.
-	var across := down.cross(back).rotated(fore,body.hand*lerpf(1.39,.64,reach_back))
+	var plane_n := arm.cross(fore)
+	if plane_n.length_squared()<1e-6: plane_n = down.cross(back)
+	else: plane_n = -plane_n.normalized()
+	var across := plane_n.rotated(fore,body.hand*lerpf(1.12,.64,reach_back))
 	hand_basis = Basis(across*body.hand,fore,across.cross(fore))
 	var opened := hand_openness(body)
 	j.fingers = j.off+hand_basis*Vector3(0.,.042+.04*opened,-.046*(1.-opened))
