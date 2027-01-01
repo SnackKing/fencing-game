@@ -1,5 +1,4 @@
 shader_type spatial;
-uniform vec3 skin : source_color = vec3(.052,.022,.011);
 uniform vec3 signal_color : source_color = vec3(0.0);
 uniform sampler2D flags : source_color, filter_linear, repeat_disable;
 uniform int design = 0;
@@ -64,11 +63,7 @@ void fragment() {
 	float footprint = max(fwidth(cell.x),fwidth(cell.y));
 	float wires = mix(smoothstep(.29,.48,max(q.x,q.y)),.43,smoothstep(.55,1.42,footprint));
 	float front = smoothstep(.077,.115,p.z);
-	float eye = length(vec2((abs(p.x)-.033)*1.15,p.y-.021));
-	float brow = .25+.75*smoothstep(.009,.026,eye);
-	float cheek = (1.-smoothstep(.022,.084,length(p.xy*vec2(1.06,.84))))*front;
-	float nose = exp(-abs(p.x)*108.-abs(p.y+.011)*31.);
-	vec3 dark = vec3(.002,.003,.004)+skin*cheek*(.33*brow+.14*nose);
+	vec3 dark = vec3(.002,.003,.004);
 	vec3 metal = mix(vec3(.065,.075,.086),vec3(.042,.051,.061),front);
 	if (design>0) {
 		vec3 enamel = paint(angle);

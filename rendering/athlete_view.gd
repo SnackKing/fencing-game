@@ -29,8 +29,6 @@ func _init(first_person := false) -> void:
 	for item in arms+legs:
 		item.custom_aabb = AABB(-Vector3.ONE*.69,Vector3.ONE*1.38)
 
-	hood.grille.set_shader_parameter("skin",Color("aa7260"))
-
 func set_first_person(enabled: bool) -> void:
 	hood.visible = not enabled
 	jacket.visible = not enabled
