@@ -10,6 +10,9 @@ void fragment() {
 		scene.rgb = mix(bg,scene.rgb,scene.a);
 		scene.rgb = mix(scene.rgb,vec3(.22,.34,.44),smoothstep(-.0027,-.001,dist));
 		scene.a = 1.-smoothstep(-.001,.001,dist);
+	} else {
+		// Fade the full-body view at the sides so the blade never ends at a hard edge.
+		scene *= smoothstep(0.,.09,UV.x)*smoothstep(1.,.91,UV.x)*smoothstep(0.,.05,UV.y);
 	}
 	COLOR = scene;
 }

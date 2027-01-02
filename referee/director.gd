@@ -51,7 +51,9 @@ func halt(world: World,why: String,reset := true,exit_side := -1) -> void:
 
 func automatic(body,index: int) -> Command:
 	var c := Command.new()
-	c.aim.y = 1.94 if phase in ["Salute","Final salute"] else 0.65
+	if phase in ["Salute","Final salute"]: c.aim.y = 1.94
+	elif body.w.load_contact.part>=0: c.aim = body.w.last_aim
+	else: c.aim.y = 0.65
 	c.extension = 0.03
 	if body.phase=="lunged": c.move.y = -1
 	if phase=="Walk" and body.phase=="ready":

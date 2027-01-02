@@ -182,7 +182,7 @@ func show_page(name: String) -> void:
 			for i in 6: button(column,AI.LEVELS[i],app.start.bind(4 if practice else -1,i))
 			button(column,"Back",show_page.bind("Practice" if practice else "Home"),52)
 		"Practice":
-			button(column,"Coach bout   /   First to 5",app.start.bind(-1,0,0.,null,true),60)
+			button(column,"Coach bout   /   First to 5",app.start.bind(-1,0,0.,null,true))
 			for i in Drills.NAMES.size(): button(column,Drills.NAMES[i],select_drill.bind(i))
 			button(column,"Back",show_page.bind("Home"),52)
 		"Swap":
@@ -261,7 +261,7 @@ func show_page(name: String) -> void:
 			else:
 				button(column,"Resume",app.resume)
 				if not app.bout_replays.is_empty():
-					button(column,"9:16 Highlight   /   TikTok & Reels",app.open_replay_studio.bind("Pause"),56).add_theme_color_override("font_color",welcome.MINT)
+					button(column,"Highlight clip   /   Export video",app.open_replay_studio.bind("Pause"),56).add_theme_color_override("font_color",welcome.MINT)
 					button(column,"Touch replays   /   %d"%app.bout_replays.size(),open_touches.bind("Pause"),56)
 			if app.mode>=2:
 				var next_hand := "left" if app.world.b.hand>0 else "right"
@@ -302,12 +302,12 @@ func results() -> void:
 	spacer(15)
 	var pref_idx: int = app.preferred_highlight_index()
 	var pref_starred := false
-	var hl_text := "9:16 Highlight   /   TikTok & Reels   [R]"
+	var hl_text := "Highlight clip   /   Export video   [R]"
 	if pref_idx>=0:
 		var pref_clip = app.bout_replays[pref_idx]
 		pref_starred = bool(pref_clip.starred)
 		if pref_starred:
-			hl_text = "9:16 Highlight   /   ★ Touch #%02d   [R]"%int(pref_clip.touch_number)
+			hl_text = "Highlight clip   /   ★ Touch #%02d   [R]"%int(pref_clip.touch_number)
 	var hl_color := Color("ffce74") if pref_starred else welcome.MINT
 	if app.online:
 		var s = app.online
@@ -394,6 +394,7 @@ func courses() -> void:
 			follow.text = "Continue to Advanced after Basic"
 			follow.button_pressed = prefs.follow_basic
 			follow.add_theme_font_size_override("font_size",22)
+			follow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			follow.toggled.connect(func(on): prefs.follow_basic = on; prefs.save())
 			column.add_child(follow)
 		spacer(14)

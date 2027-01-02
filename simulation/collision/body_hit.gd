@@ -27,9 +27,10 @@ func acquire(w: Weapon,b: Athlete,dt: float) -> float:
 		load.part = i
 		load.fraction = hit.fb
 		load.normal = hit.normal
-		# The blade's soft axis follows forearm roll.
+		# The blade's soft axis follows forearm roll and upward set; only a strong
+		# upward tip whip (>2.5 cm) bows the belly downward.
 		load.plane = w.up
-		if w.beam.bend.y < -0.012: load.plane = -load.plane
+		if w.beam.bend.y > 0.025: load.plane = -load.plane
 		# On an oblique hit the surface reaction determines which way
 		# the blade bows. A downward thrust must not curl into the hip.
 		var outward := hit.normal.slide(w.axis)

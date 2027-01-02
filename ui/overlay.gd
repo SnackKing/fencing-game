@@ -21,6 +21,10 @@ func text_at(p: Vector2,s: String,font_size := 25,color := Color.WHITE,width := 
 				enlarged -= 1
 		font_size = enlarged
 	draw_string(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,font_size,color)
+# Referee calls sit over a bright gym or stadium. An outline keeps them legible.
+func call_at(p: Vector2,s: String,font_size: int,width: int) -> void:
+	draw_string_outline(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_CENTER,width,font_size,10,Color("06101ed0"))
+	draw_string(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_CENTER,width,font_size,Color.WHITE)
 func panel(x: float,y: float,w: float,h: float) -> void:
 	draw_rect(Rect2(x,y,w,h),PANEL)
 func explanation(ref) -> String:
@@ -70,18 +74,19 @@ func _draw() -> void:
 		panel(681,34,558,98)
 		var secs := ceili(maxf(0,ref.wait) if ref.phase=="Break" else r.remaining/1e6)
 		text_at(Vector2(871,89),"%d:%02d"%[secs/60,secs%60],42,Color.WHITE,178)
-		var other := "RIVAL" if app.online else "AI"
+		var coach_bout: bool = r.goal==5 and not app.online
+		var other := "COACH" if coach_bout else "RIVAL"
 		text_at(Vector2(871,117),"PERIOD  %d / 3"%r.period if r.priority<0 else ("PRIORITY   YOU" if r.priority==app.seat else "PRIORITY   "+other),17,ICE,178)
 		for i in 2:
 			var x := 681+i*379
 			var color := RED if i==0 else GREEN
 			draw_rect(Rect2(x,34,179,8 if not r.lights[i] else 96),Color(color,0.8))
 			text_at(Vector2(x,94),"%02d"%r.score[i],45,Color.WHITE,179)
-			var rival: String = "RIVAL" if app.online else app.bot.LEVELS[app.level].left(1)+"    /    AI"
+			var rival: String = other if app.online or coach_bout else str(app.bot.LEVELS[app.level]).substr(4).to_upper()
 			text_at(Vector2(x,118),"YOU" if i==app.seat else rival,17,Color.WHITE,179)
 		if r.passive>0: text_at(Vector2(761,155),"P-RED",16,RED,398)
 		if ref.phase!="Fence" or ref.wait>0:
-			text_at(Vector2(660,202),ref.subtitle,36,Color.WHITE,600)
+			call_at(Vector2(660,202),ref.subtitle,36,600)
 			if app.prefs.data.guidance and not app.online and (r.goal==5 or app.prefs.bout_count==0):
 				var line := explanation(ref)
 				if line:
@@ -145,18 +150,21 @@ func _draw() -> void:
 		var py := 36.
 		if mode<0 and app.ref and app.ref.rules.goal==5: py = 96.
 		elif mode>=0: py = 206.
-		panel(56,py,504,48)
-		draw_rect(Rect2(56,py,5,48),accent)
 		var prompt := ""
 		if app.online:
 			prompt = ("★  Touch #%02d saved for Results   ·   [R] Undo"%num) if latest.starred else ("[R]   ★ Bookmark Touch #%02d for Results"%num)
 		elif mode<0:
-			prompt = "[R]   Clip Touch #%02d  ·  Open Replay Studio"%num
+			prompt = "[R]   Replay touch %d"%num
 		else:
 			var pk: int = app.practice_studio_key()
 			var klabel: String = app.menu.key_name(pk) if pk!=0 else "ESC"
-			prompt = "[%s]   Clip Touch #%02d  ·  Open Replay Studio"%[klabel,num]
-		text_at(Vector2(68,py+32),prompt,20,accent,480)
+			prompt = "[%s]   Replay touch %d"%[klabel,num]
+		# Size the panel to the prompt so a short label does not float in a wide box.
+		var prompt_size: int = 20+int(app.prefs.data.ui_size)
+		var box := minf(504.,ThemeDB.fallback_font.get_string_size(prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,prompt_size).x+44.)
+		panel(56,py,box,48)
+		draw_rect(Rect2(56,py,5,48),accent)
+		text_at(Vector2(68,py+32),prompt,20,accent,int(box)-24)
 
 # The wearer sees a soft reflection on the inside of the upper binding.
 func draw_mask_reflection(center: Vector2,side: int) -> void:

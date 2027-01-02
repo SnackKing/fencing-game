@@ -1,14 +1,69 @@
 extends RefCounted
 const World = preload("res://simulation/world.gd")
 const Command = preload("res://controllers/command.gd")
+const WeaponView = preload("res://rendering/weapon_view.gd")
 
 func run(test: Callable) -> void:
 	low_hit(test)
+	elastica_shape(test)
 	for hand in [-1,1]:
 		for enemy in [-1,1]:
 			for french in [true,false]:
 				for attack in ["walk","bounce","thrust","lunge","fleche"]:
 					press(test,World.new(2,hand,french,enemy),attack)
+
+# Verify the tapered FIE elastica avoids S-curves/tip hooks and keeps the bell socket coaxial.
+func elastica_shape(test: Callable) -> void:
+	var world := World.new(2,1,false,1)
+	var a := world.a
+	var w := a.w
+	var c := Command.new()
+	c.aim.y = 1.24
+	var inflections_deep := 0
+	var tip_hook := false
+	var peak_foible_turn := 0.0
+	var peak_forte_turn := 0.0
+	var anchor_miss := 0.0
+	for i in 480:
+		c.tick = i
+		if i==120: c.extension = 1
+		if i==250: c.move.y = 1
+		world.step(c,world.drills.step(World.DT))
+		var lc := w.load_contact
+		if lc.part<0 or lc.shortening<0.052: continue
+		anchor_miss = maxf(anchor_miss,w.tip().distance_to(lc.anchor))
+		var chord := (lc.anchor-w.guard).normalized()
+		var plane := lc.plane.slide(chord).normalized()
+		var prev_turn := 0.0
+		var n := w.beam.n
+		var forte_turn := 0.0
+		var foible_turn := 0.0
+		for j in range(1,n):
+			var t0 := (w.points[j]-w.points[j-1]).normalized()
+			var t1 := (w.points[j+1]-w.points[j]).normalized()
+			var a0 := atan2(t0.dot(plane),t0.dot(chord))
+			var a1 := atan2(t1.dot(plane),t1.dot(chord))
+			var turn := a1-a0
+			if absf(turn)>1e-5:
+				if prev_turn!=0.0 and signf(turn)!=signf(prev_turn): inflections_deep += 1
+				prev_turn = turn
+			if j<n/3: forte_turn += absf(turn)
+			elif j>=2*n/3: foible_turn += absf(turn)
+		var tip_tangent := (w.points[n]-w.points[n-1]).normalized()
+		var tip_angle := absf(atan2(tip_tangent.dot(plane),tip_tangent.dot(chord)))
+		if tip_angle<deg_to_rad(15.0): tip_hook = true
+		peak_forte_turn = maxf(peak_forte_turn,forte_turn)
+		peak_foible_turn = maxf(peak_foible_turn,foible_turn)
+	test.call(inflections_deep==0 and not tip_hook and anchor_miss<0.000001,
+			"tapered elastica stays single-curved without a tip hook")
+	test.call(peak_foible_turn>peak_forte_turn*2.0,
+			"foible bends more than twice as much as the stiff forte")
+	var view := WeaponView.new()
+	view.update(w,a.joints.elbow)
+	var forte_dir := (w.points[1]-w.points[0]).normalized()
+	test.call((-view.bowl.basis.z).angle_to(forte_dir)<0.001,
+			"bell guard and socket align coaxially with the forte root")
+	view.free()
 
 # Continue to command an advance after the touch. Check the actual curve
 # against the torso, independently of the point used by the scoring switch.

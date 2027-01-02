@@ -60,7 +60,7 @@ func update(body: Body) -> void:
 	var j := body.joints
 	weapon.update(body.w,j.elbow)
 	hand.fit(body)
-	Cut.fit(arms[0],j.shoulder.lerp(j.chest,.145),j.elbow,j.hand.lerp(j.elbow,.34),j.chest)
+	Cut.fit(arms[0],j.shoulder.lerp(j.chest,.145),j.elbow,weapon.visual_palm.lerp(j.elbow,.34),j.chest)
 	Cut.fit(arms[1],j.free.lerp(j.chest,.155),j.off_elbow,j.off.lerp(j.off_elbow,.19),j.chest)
 	Cut.fit(legs[0],j.fhip,j.fknee,j.fankle,j.hip)
 	Cut.fit(legs[1],j.bhip,j.bknee,j.bankle,j.hip)

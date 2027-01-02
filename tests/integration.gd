@@ -205,6 +205,7 @@ func exercise() -> void:
 	game.home()
 	check(game.menu.page=="Home" and not game.active,"home")
 	check_career(game)
+	check_solo_handedness(game)
 	check_masks(game,false,false,"home clears the last touch")
 	print(checks," integration assertions, ",errors," failures")
 	DirAccess.remove_absolute(game.prefs.file)
@@ -998,9 +999,9 @@ func check_director_and_web(game: Main) -> void:
 	var frozen_clock := game.ref.rules.remaining
 	var frozen_tick := game.world.tick
 	game.pause()
-	menu_button(game,"9:16 Highlight")
+	menu_button(game,"Highlight clip")
 	check(game.review.playing and game.final_review and game.browse_return=="Pause" and game.review.loop_playback,
-			"open 9:16 Highlight from solo Pause")
+			"open Highlight clip from solo Pause")
 	for step_i in 60: game._physics_process(World.DT)
 	check(game.ref.rules.remaining==frozen_clock and game.world.tick==frozen_tick,"solo bout clock and world stay frozen during Pause highlight review")
 	game._input(Controls.key(KEY_ESCAPE))
@@ -1055,4 +1056,25 @@ func check_director_and_web(game: Main) -> void:
 	game.suppress_external_open = false
 	game.prefs.data.replay_format = 0
 	game.prefs.data.replays = 1
+	game.home()
+
+func check_solo_handedness(game: Main) -> void:
+	check(Main.solo_opponent_hand(0.0)<0. and Main.solo_opponent_hand(0.1999)<0.,
+			"lowest 20% roll selects a left-handed solo opponent")
+	check(Main.solo_opponent_hand(0.20)>0. and Main.solo_opponent_hand(0.9999)>0.,
+			"remaining 80% roll selects a right-handed solo opponent")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20270101
+	var left_count := 0
+	var samples := 2000
+	for _i in samples:
+		rng.randf()
+		if Main.solo_opponent_hand(rng.randf())<0.: left_count += 1
+	var left_ratio := float(left_count)/samples
+	check(left_ratio>0.175 and left_ratio<0.225,
+			"solo opponent draw approximates 20% left-handed and 80% right-handed")
+	game.prefs.data.coach_hand = 1
+	game.start(-1,0,0.,null,true)
+	check(game.world.b.hand<0.,"coach bout still honors saved coach hand")
+	game.prefs.data.coach_hand = 0
 	game.home()

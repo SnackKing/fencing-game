@@ -98,8 +98,11 @@ static func sweep(knots: Array,sizes: Array,across: Vector3) -> ArrayMesh:
 		return points[idx]+frames[idx]*Vector3(p.x,0.,p.z))
 
 func fit(w,elbow: Vector3) -> void:
-	transform = Transform3D(Basis(w.right*w.handed,w.up,-w.axis),w.palm)
-	if w.french:
+	fit_frame(w.right,w.up,w.axis,w.handed,w.french,w.palm,elbow)
+
+func fit_frame(right: Vector3,up: Vector3,axis: Vector3,handed: float,french: bool,palm: Vector3,elbow: Vector3) -> void:
+	transform = Transform3D(Basis(right*handed,up,-axis),palm)
+	if french:
 		# Fingers stack along the straight handle instead of the downturned branch.
 		basis *= Basis(Vector3.RIGHT,-.72)
 	var arm := basis.transposed()*(elbow-position).normalized()

@@ -18,6 +18,7 @@ var blade_mat := ShaderMaterial.new()
 var blade := ImmediateMesh.new()
 var surface := G.put(self,blade,blade_mat)
 var ring := PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
+var visual_palm := Vector3.ZERO
 
 func _init() -> void:
 	add_child(glove)
@@ -26,20 +27,26 @@ func _init() -> void:
 	blade_mat.shader = preload("res://rendering/blade.gdshader")
 
 func update(w,elbow: Vector3) -> void:
+	# Keep the bell, socket and grip coaxial with the forte leaving the guard.
 	var axis: Vector3 = w.axis
-	bowl.transform = Transform3D(Basis(w.right,w.up,-axis),w.guard)
+	if w.points.size()>1 and w.points[1].distance_squared_to(w.points[0])>1e-8:
+		axis = (w.points[1]-w.points[0]).normalized()
+	var turn := Quaternion(w.axis,axis)
+	var right: Vector3 = turn*w.right
+	var up: Vector3 = turn*w.up
+	visual_palm = w.guard-axis*w.grip
+	bowl.transform = Transform3D(Basis(right,up,-axis),w.guard)
 	G.align_part(socket,w.guard-axis*0.002,w.guard+axis*0.01)
 	G.align_part(liner,w.guard-axis*0.029,w.guard-axis*0.023)
-	G.align_part(grip,w.palm-axis*.032,w.guard-axis*.024)
+	G.align_part(grip,visual_palm-axis*.032,w.guard-axis*.024)
 	hook.visible = not w.french
-	hook.transform = Transform3D(bowl.basis,w.palm)
-	glove.fit(w,elbow)
+	hook.transform = Transform3D(bowl.basis,visual_palm)
+	glove.fit_frame(right,up,axis,w.handed,w.french,visual_palm,elbow)
 	var tangent: Vector3 = (w.tip()-w.points[-2]).normalized()
 	G.align_part(button,w.tip()-tangent*0.017,w.tip()-tangent*w.button.travel)
 	blade.clear_surfaces()
 	blade.surface_begin(Mesh.PRIMITIVE_TRIANGLES,blade_mat)
 	# Share a cross-section at each joint so the outside of a bend stays closed.
-	var up: Vector3 = w.up
 	for i in w.points.size():
 		var center: Vector3 = w.points[i]
 		tangent = (w.points[mini(i+1,w.beam.n)]-w.points[maxi(0,i-1)]).normalized()

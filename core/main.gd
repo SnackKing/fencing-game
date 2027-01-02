@@ -10,6 +10,10 @@ const Command = preload("res://controllers/command.gd")
 const G = preload("res://rendering/geometry.gd")
 const Record = preload("res://replay/recorder.gd")
 const Session = preload("res://network/session.gd")
+const SOLO_LEFT_HAND_CHANCE := 0.20
+
+static func solo_opponent_hand(roll: float) -> float:
+	return -1.0 if roll<SOLO_LEFT_HAND_CHANCE else 1.0
 var online: Session
 var seat := 0
 var network_revision := -1
@@ -308,7 +312,7 @@ func start(drill: int,rating: int,practice_hand := 0.,lesson: Tutorial = null,sh
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var enemy_grip := rng.randf()>0.5
-	var enemy_hand := 1.0 if rng.randf()>0.5 else -1.0
+	var enemy_hand := solo_opponent_hand(rng.randf())
 	if mode>=0 or short_bout:
 		enemy_hand = 1. if prefs.data.coach_hand==0 else -1.
 		if practice_hand!=0.: enemy_hand = practice_hand
@@ -426,7 +430,8 @@ func pause() -> void:
 		return
 	active = false
 	review_ui.hide()
-	if tutorial: overlay.hide()
+	# Keep practice panels from showing through the pause menu.
+	if tutorial or mode>=0: overlay.hide()
 	human.clear_keys()
 	if human.auto_center: human.center_hand()
 	menu.show_page("Pause")
