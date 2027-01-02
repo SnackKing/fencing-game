@@ -24,6 +24,7 @@ func _initialize() -> void:
 	preload("res://tests/balance.gd").new().run(check)
 	preload("res://tests/attacks.gd").new().run(check)
 	preload("res://tests/novice.gd").new().run(check)
+	preload("res://tests/opponent.gd").new().run(check)
 	preload("res://tests/sandbox.gd").new().run(check)
 	preload("res://tests/rules.gd").new().run(check)
 	preload("res://tests/edges.gd").new().run(check)
